@@ -34,11 +34,10 @@
   // Marks what the global build must not contain at all (see vite.config.js).
   const local = __LOCAL_ONLY__;
   // The global site opens on the list of Tsums, every Tsum together with few
-  // filters, and lists it first; the rest open on Stats.
+  // filters; the rest open on Stats. The menu is in the same order on all of them.
   const HOME = globalSite ? 'tsum' : 'stats';
-  const ROUTES = [['stats', 'Stats'], ['tsum', 'Tsums'], ['catalog', 'Catalog'], ['presets', 'Presets'], ['help', 'Help']]
-    .filter(([r]) => !(readOnly && r === 'help') && !(snapshot && r === 'presets'))
-    .sort(([a], [b]) => (b === HOME) - (a === HOME));
+  const ROUTES = [['tsum', 'Tsums'], ['stats', 'Stats'], ['catalog', 'Catalog'], ['presets', 'Presets'], ['help', 'Help']]
+    .filter(([r]) => !(readOnly && r === 'help') && !(snapshot && r === 'presets'));
   // The commit the site was built from (vite.config.js: siteBuild), for the footer.
   const build = __SITE_BUILD__;
   const buildText = `Site ${build.date} UTC${build.commit ? ` · ${build.commit}` : ''}${build.changed ? ' · with local changes' : ''}`;
