@@ -9,7 +9,10 @@
   "compatibility_date": "2026-10-01",
   // Pinned on purpose: a token for any other account fails the deploy.
   "account_id": "4e1503d021e5fc7f42355e245834e75b",
-  "workers_dev": false,
+  // On as a second address (tsum-global.<account subdomain>.workers.dev) for
+  // networks that cannot reach the custom domain's IPs: PLDT and Smart in the
+  // Philippines drop port 443 to them (seen 2026-11-29). Preview URLs stay off.
+  "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
 

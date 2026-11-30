@@ -321,7 +321,8 @@ Contributor ids are never handed out twice, so the first real contributor is
 In the personal account's dashboard, **Workers & Pages → tsum-global**:
 
 - **Settings → Domains & Routes**: the custom domain
-  `tsum-stats.gapscripts.app`, and no `workers.dev` or preview URL;
+  `tsum-stats.gapscripts.app`, the `workers.dev` address (a second way in for
+  networks that cannot reach the custom domain) and no preview URL;
 - **Settings → Trigger Events**: the cron `5 * * * *`;
 - **Settings → Variables and Secrets**: `DEVICE_KEY` and `ADMIN_KEY` as
   secrets.
@@ -490,7 +491,9 @@ Plans**. Nothing in the code changes. Then:
   password manager.
 - **A public URL or custom domain on the `tsum-global` bucket.** `archive/`
   holds every round as it was sent.
-- **`workers_dev` or `preview_urls`** turned on: the site has one address.
+- **`preview_urls`** turned on. The site has two addresses: the custom domain
+  and the `workers.dev` one, which is there for networks that cannot reach the
+  custom domain's IPs.
 - **A `build` command in `wrangler.jsonc`.** `wrangler deploy` runs it with
   the token in its environment. The Devkit card and `deploy.sh` refuse it.
 
