@@ -1,5 +1,5 @@
 {
- "script": "6.0b30",
+ "script": "6.0b39",
  "table": {
   "prefix": "TSUM4-",
   "otherPrefix": "TSUM[0-9]+-",
@@ -100,9 +100,11 @@
     "default": "burst",
     "label": "Skill Type",
     "ids": {
+     "alice_cheshire": "A",
      "burst": "b",
      "cabbage_mickey": "g",
      "colorful_mickey_set": "M",
+     "elsa_coronation": "e",
      "buzzl": "l",
      "buzzl_120": "L",
      "donald": "d",
@@ -114,23 +116,24 @@
      "villains_set": "v",
      "pair_tsum": "p",
      "woody2": "w",
-     "mickeysplus": "S",
      "burst_bubbles": "B",
      "cinderella": "c",
      "snowwhite": "s",
-     "elsa_coronation": "e",
      "beastda": "f",
      "gaston": "G",
      "cloud": "C",
      "auroraink": "a",
      "rapunzelplus": "R",
      "minnie12thplus": "t",
+     "mickeysplus": "S",
      "nokill": "n"
     },
     "options": {
+     "alice_cheshire": "Alice & Cheshire",
      "burst": "Burst",
      "cabbage_mickey": "Cabbage Mickey",
      "colorful_mickey_set": "Colorful Mickey (Set)",
+     "elsa_coronation": "Coronation Day Elsa",
      "buzzl": "Cpt. Lightyear",
      "buzzl_120": "Cpt. Lightyear 120",
      "donald": "Donald",
@@ -142,17 +145,16 @@
      "villains_set": "Disney Villains (Set)",
      "pair_tsum": "Pair Tsum",
      "woody2": "Sheriff Woody",
-     "mickeysplus": "Sorcerer Mickey+",
      "burst_bubbles": "Burst + clear bubbles",
      "cinderella": "Cinderella",
      "snowwhite": "Snow White",
-     "elsa_coronation": "Coronation Day Elsa",
      "beastda": "Formal Beast",
      "gaston": "Gaston",
      "cloud": "KH2 Cloud",
      "auroraink": "Lorcana Aurora",
      "rapunzelplus": "Rapunzel+",
      "minnie12thplus": "Tiara Minnie+",
+     "mickeysplus": "Sorcerer Mickey+",
      "nokill": "No Skill"
     }
    },
@@ -331,10 +333,10 @@
   {
    "name": "enums with ids",
    "values": {
-    "skillType": "cabbage_mickey",
+    "skillType": "alice_cheshire",
     "bubbleStrategy": "all_mid_chain"
    },
-   "code": "TSUM4-d6.QAQg.Og.Ta~",
+   "code": "TSUM4-16.QAQg.OA.Ta~",
    "decoded": {
     "useFan": false,
     "prioritizeMyTsum": true,
@@ -348,7 +350,7 @@
     "skillAutoTap": true,
     "lorcanaCard": false,
     "autoSkillLevel": true,
-    "skillType": "cabbage_mickey",
+    "skillType": "alice_cheshire",
     "bubbleStrategy": "all_mid_chain"
    }
   },
@@ -406,7 +408,7 @@
    }
   }
  ],
- "exportText": "Coins: TSUM4-16.QAQg~\nBurst: fast: TSUM4-d6.QAQg.Og.Ta~",
+ "exportText": "Coins: TSUM4-16.QAQg~\nBurst: fast: TSUM4-16.QAQg.OA.Ta~",
  "fromText": [
   {
    "name": "Coins",
@@ -452,7 +454,7 @@
     "bonusCombo": false,
     "skillWaitingTime": 0,
     "skillLevel": 6,
-    "skillType": "cabbage_mickey",
+    "skillType": "alice_cheshire",
     "noSkillLastFeverSec": 0,
     "skillAutoTap": true,
     "linkReachPercent": 190,

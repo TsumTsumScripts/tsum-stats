@@ -129,7 +129,7 @@ const SKILLS = {
   rapunzelplus: 'Rapunzel+', gaston: 'Gaston', auroraink: 'Lorcana Aurora', mickeysplus: 'Sorcerer Mickey+',
   nbc_set: 'Nightmare Before Christmas (Set)', villains_set: 'Disney Villains (Set)',
   colorful_mickey_set: 'Colorful Mickey (Set)', magic_wand_change: 'Magic Wand Change', cloud: 'KH2 Cloud',
-  pair_tsum: 'Pair Tsum', nokill: 'No Skill', unknown_skill: 'Unknown skill',
+  pair_tsum: 'Pair Tsum', alice_cheshire: 'Alice & Cheshire', nokill: 'No Skill', unknown_skill: 'Unknown skill',
 };
 /** A skill type as the script names it, or "Not recorded" ('' or '-'); an id it does not know reads as itself. */
 export const skillTypeName = t => (t === '' || t === '-' ? 'Not recorded' : SKILLS[t] ?? t);
