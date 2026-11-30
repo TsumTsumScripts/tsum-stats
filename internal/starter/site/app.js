@@ -702,8 +702,12 @@ function renderUpdate() {
   $('#update-banner').title = ready.map(k => `${k === 'stats' ? 'tsum-stats' : 'The starter'} ${all[k].latest} is out.`).join(' ');
   for (const row of $$('[data-update]')) {
     const u = all[row.dataset.update];
+    const btn = row.querySelector('[data-update-apply]');
+    // An installed tsum-stats waiting for its quiet moment can be put in use now.
+    const waiting = row.dataset.update === 'stats' && u.installed && auto('stats');
     row.querySelector('[data-update-line]').textContent = updateLine(u, auto(row.dataset.update));
-    row.querySelector('[data-update-apply]').hidden = !(u.available && !u.disabled);
+    btn.hidden = !((u.available && !u.disabled) || waiting);
+    btn.textContent = waiting ? 'Restart now' : 'Update';
   }
   $('#update-check').hidden = all.stats.disabled && all.starter.disabled;
   $('#update-checked').textContent = [
@@ -712,13 +716,29 @@ function renderUpdate() {
   ].filter(Boolean).join(' ');
 }
 
+// Someone is in the middle of something a reload would throw away: a dialog
+// is open, or a field they type in has the focus.
+function editing() {
+  return !!document.querySelector('dialog[open]')
+    || !!document.activeElement?.matches?.('textarea, select, [contenteditable], input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])');
+}
+
+// Reloads onto the restarted starter, once nobody is typing.
+function reloadWhenFree() {
+  if (editing()) setTimeout(reloadWhenFree, 2000);
+  else location.reload();
+}
+
 // Also how the page notices the starter restarted onto an update by itself:
 // a new process answers with a new boot, and the page reloads onto it.
 async function loadUpdate() {
   try {
     const u = await api('update');
     if (state.update && u.boot !== state.update.boot) {
-      location.reload();
+      if (!state.reloading) {
+        state.reloading = true;
+        reloadWhenFree();
+      }
       return;
     }
     state.update = u;
@@ -743,6 +763,7 @@ async function checkUpdate() {
 
 async function applyUpdate(kind) {
   const u = state.update?.[kind];
+  if (u?.installed && !u.available) return restartNow(u);
   if (state.busy || !u?.available) return;
   if (!confirm(`Update ${UPDATE_NAMES[kind]} to ${u.latest}?\n\n${u.canRestart
     ? 'The starter restarts, and this page and Stats reload in a few seconds.'
@@ -767,6 +788,35 @@ async function applyUpdate(kind) {
   }
   setBusy(false);
   await loadUpdate();
+}
+
+// Restarts onto an installed tsum-stats now, rather than at the quiet moment
+// the starter waits for by itself.
+async function restartNow(u) {
+  if (state.busy) return;
+  const why = state.update.waiting;
+  if (!confirm(`Restart the starter on tsum-stats ${u.latest} now?\n\n${why
+    ? `It is waiting because ${why}, which a restart now may cut short. `
+    : ''}This page and Stats reload in a few seconds.`)) return;
+  if (state.follow) state.follow.abort();
+  const before = state.update.boot;
+  setBusy(true);
+  const out = $('#update-log');
+  out.hidden = false;
+  out.textContent = 'Restarting ...\n';
+  let r;
+  try {
+    r = await post('update/restart', {});
+  } catch (e) {
+    r = {ok: false, json: async () => ({message: e.message})};
+  }
+  if (!r.ok) {
+    out.append(((await r.json().catch(() => ({}))).message || r.statusText) + '\n');
+    setBusy(false);
+    await loadUpdate();
+    return;
+  }
+  await waitForRestart(before, out);
 }
 
 // Polls until a new process answers, then reloads.

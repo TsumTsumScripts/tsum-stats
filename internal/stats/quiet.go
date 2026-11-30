@@ -33,16 +33,18 @@ type Quiet struct {
 }
 
 const (
-	// round.start comes on the pre-round screen, and the board that follows
-	// lasts a minute, so a round younger than this cannot end before a restart
-	// is over and the device has dialled back in.
-	roundStartGrace = 20 * time.Second
+	// round.start comes on the pre-round screen, the board that follows lasts a
+	// minute, and round.end waits for the score's tally after it. A round
+	// younger than this has over half a minute left, more than a restart and
+	// the device dialling back in take (it tries after 1 s, 3 s, 7 s, 15 s ...).
+	roundStartGrace = 30 * time.Second
 	// How long after a request that changed something the program counts as in use.
 	quietAfterWrite = time.Minute
 )
 
-// How often Hold looks again. A var so tests can shorten it.
-var quietPoll = 15 * time.Second
+// How often Hold looks again: often, since watch mode is busy for a few
+// seconds of every 15, and the checks are cheap. A var so tests can shorten it.
+var quietPoll = time.Second
 
 // Add makes check one more reason to wait: it returns why, or "" when it has none.
 func (q *Quiet) Add(check func() string) {
@@ -102,6 +104,13 @@ func (q *Quiet) Hold(until time.Time, waiting func(why string)) bool {
 	}
 }
 
+// Held: a restart is under way.
+func (q *Quiet) Held() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.held
+}
+
 // Release lets requests through again, after a Hold that did not end in a restart.
 func (q *Quiet) Release() {
 	q.mu.Lock()
@@ -139,10 +148,12 @@ func (q *Quiet) track(e *core.RequestEvent) error {
 }
 
 // StopServing ends the HTTP server once a reply has gone out, so the program
-// exits: for a restart onto a new version, or the starter's Stop button.
+// exits: for a restart onto a new version, or the starter's Stop button. It
+// waits a second at most, since the realtime streams never finish by themselves
+// and the devices are waiting to dial back in.
 func StopServing(server *http.Server) {
 	time.Sleep(300 * time.Millisecond)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	// The stats page's realtime stream never goes idle; cut it.
 	if server.Shutdown(ctx) != nil {

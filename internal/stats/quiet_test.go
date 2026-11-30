@@ -1,6 +1,8 @@
 package stats
 
 import (
+	"bufio"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -183,6 +185,12 @@ func TestRoundUnderway(t *testing.T) {
 		t.Fatalf("a round being tallied: %q", why)
 	}
 
+	ev.update("A", func(d *Device) { d.Paused = true })
+	if why := ev.roundUnderway(); why != "" {
+		t.Fatalf("a paused device sends no round.end: %q", why)
+	}
+	ev.update("A", func(d *Device) { d.Paused = false })
+
 	ev.update("A", func(d *Device) { d.conns = 0 })
 	if why := ev.roundUnderway(); why != "" {
 		t.Fatalf("an offline device: %q", why)
@@ -193,4 +201,47 @@ func TestRoundUnderway(t *testing.T) {
 	if why := ev.roundUnderway(); why != "" {
 		t.Fatalf("a device whose run stopped: %q", why)
 	}
+}
+
+func TestEventsCloseHangsUp(t *testing.T) {
+	ev := NewEvents(nil, "", nil, nil)
+	l, err := ev.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	conn, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.Write([]byte(`{"type":"hello","device":"A","active":true}` + "\n"))
+	deadline := time.Now().Add(5 * time.Second)
+	for len(ev.Devices()) == 0 || ev.Devices()[0].conns == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the hello was never read")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	ev.Close()
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := bufio.NewReader(conn).ReadByte(); err == nil || isTimeout(err) {
+		t.Fatalf("the device was not hung up on: %v", err)
+	}
+
+	late, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer late.Close()
+	late.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := bufio.NewReader(late).ReadByte(); err == nil || isTimeout(err) {
+		t.Fatalf("a device that dialled after Close was kept: %v", err)
+	}
+}
+
+func isTimeout(err error) bool {
+	ne, ok := err.(net.Error)
+	return ok && ne.Timeout()
 }

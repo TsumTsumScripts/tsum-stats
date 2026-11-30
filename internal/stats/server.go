@@ -93,6 +93,11 @@ func Register(app core.App, cfg *Config, embedded fs.FS) *Quiet {
 				return e.Next()
 			})
 		}
+		se.App.OnTerminate().BindFunc(func(e *core.TerminateEvent) error {
+			// Hang up on the devices too, so they dial whatever runs next.
+			events.Close()
+			return e.Next()
+		})
 		for _, addr := range cfg.EventsConnect {
 			go events.Dial(addr, stop)
 		}

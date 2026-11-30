@@ -188,7 +188,7 @@ func TestAutoInstall(t *testing.T) {
 		RestartCode: 75,
 	})
 	s.checkUpdates()
-	if s.restartPending() {
+	if s.restartPending(false) {
 		t.Fatal("a restart is pending before anything is installed")
 	}
 	s.installStats()
@@ -200,10 +200,10 @@ func TestAutoInstall(t *testing.T) {
 	if applied != 1 {
 		t.Fatal("an installed update was downloaded again")
 	}
-	if !s.restartPending() {
+	if !s.restartPending(false) {
 		t.Fatal("no restart pending with tsum-stats installed and a launcher waiting")
 	}
-	if code := s.installForRestart(); code != 75 {
+	if code := s.installForRestart(nil); code != 75 {
 		t.Fatalf("exit status %d, want the launcher's 75", code)
 	}
 }
@@ -219,7 +219,7 @@ func TestAutoInstallNoLauncher(t *testing.T) {
 	if !s.updateState().Stats.Installed {
 		t.Fatal("installed in place even with no launcher to restart it")
 	}
-	if s.restartPending() || s.installForRestart() != 0 {
+	if s.restartPending(false) || s.installForRestart(nil) != 0 {
 		t.Fatal("no launcher waits for a restart, so none is asked for")
 	}
 }
@@ -227,20 +227,44 @@ func TestAutoInstallNoLauncher(t *testing.T) {
 func TestAutoInstallScripts(t *testing.T) {
 	s := bundleFixture(t, scriptsArchive(t), "")
 	s.checkUpdates()
-	if s.restartPending() {
-		t.Fatal("scripts go in only with a launcher that restarts onto them")
+	if st := s.stageScripts(); st != nil || s.restartPending(false) {
+		t.Fatal("scripts are staged only for a launcher that restarts onto them")
 	}
 	t.Setenv("GAP_STARTER_RELOAD_CODE", "76")
-	if !s.restartPending() {
-		t.Fatal("newer scripts and a launcher that reloads: a restart is pending")
+	st := s.stageScripts()
+	if st == nil {
+		t.Fatal("newer scripts and a launcher that reloads: nothing staged")
 	}
 	if read(t, s, "bin/posix/gap.sh") != "old" {
-		t.Fatal("the scripts went in before the restart")
+		t.Fatal("staging changed the bundle before the restart")
 	}
-	if code := s.installForRestart(); code != 76 {
+	if !s.restartPending(true) {
+		t.Fatal("staged scripts and a launcher that reloads: no restart pending")
+	}
+	if code := s.installForRestart(st); code != 76 {
 		t.Fatalf("exit status %d, want the reload's 76", code)
 	}
 	if read(t, s, "bin/posix/gap.sh") != "new" || !s.updateState().Starter.Installed {
 		t.Fatal("the scripts were not installed")
+	}
+	if _, err := os.Stat(filepath.Join(s.bundle, ".update")); err == nil {
+		t.Error(".update was left behind")
+	}
+}
+
+func TestDiscardStagedScripts(t *testing.T) {
+	t.Setenv("GAP_STARTER_RELOAD_CODE", "76")
+	s := bundleFixture(t, scriptsArchive(t), "")
+	s.checkUpdates()
+	st := s.stageScripts()
+	if st == nil {
+		t.Fatal("nothing staged")
+	}
+	s.discardScripts(st)
+	if _, err := os.Stat(filepath.Join(s.bundle, ".update")); err == nil {
+		t.Error("a restart that did not come left its staging behind")
+	}
+	if read(t, s, "bin/posix/gap.sh") != "old" {
+		t.Error("discarding changed the bundle")
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/TsumTsumScripts/tsum-stats/internal/stats"
@@ -26,6 +27,20 @@ import (
 // per system), written by tools/build.sh. Set by the build; empty
 // turns updating off, as in a `go run` checkout.
 var updateURL = ""
+
+// This program's file, as it was when it started (main sets it first thing).
+// Asked later, Linux answers with where the running file went: after an update
+// that is the removed .old.
+var exePath string
+
+// executable is this program's file, symlinks resolved.
+func executable() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(exe)
+}
 
 // parsePin reads the pin's key=value lines; comments and blanks are skipped.
 func parsePin(text string) map[string]string {
@@ -108,12 +123,17 @@ func selfUpdate(pinURL string, log func(string, ...any)) (bool, error) {
 	if url == "" || want == "" {
 		return false, fmt.Errorf("version %s is not built for %s", pin["version"], key)
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return false, err
+	exe := exePath
+	if exe == "" {
+		if exe, err = executable(); err != nil {
+			return false, err
+		}
 	}
-	if exe, err = filepath.EvalSymlinks(exe); err != nil {
-		return false, err
+	// Already the published file, though it reports an older version (a build
+	// stamped wrong): installing it again would restart onto itself for ever.
+	if have, err := fileSHA256(exe); err == nil && have == want {
+		log("This copy is the published %s already, though it reports %s; not updating.", pin["version"], version)
+		return false, nil
 	}
 
 	log("Updating Tsum Tsum Stats %s -> %s ...", version, pin["version"])
@@ -140,9 +160,25 @@ func selfUpdate(pinURL string, log func(string, ...any)) (bool, error) {
 	return true, nil
 }
 
-// download saves url to path and returns the file's sha256.
+// fileSHA256 is the sha256 of the file at path.
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// download saves url to path and returns the file's sha256. A download that
+// stalls gives up, so an update running in the background cannot hang for ever.
 func download(url, path string) (string, error) {
-	resp, err := http.Get(url)
+	client := &http.Client{Timeout: 15 * time.Minute}
+	resp, err := client.Get(url)
 	if err != nil {
 		return "", err
 	}
@@ -204,11 +240,21 @@ func withoutOpen(args []string) []string {
 	return out
 }
 
-// restart runs the (just replaced) binary with args and exits with its status.
+// restart starts the (just replaced) binary with args in place of this one.
+// Where the system can, the process becomes the new program: same process, its
+// files and sockets closed on the way. Windows cannot, so there it runs the new
+// one and exits with its status.
 func restart(args []string) {
-	exe, err := os.Executable()
-	if err != nil {
-		return
+	exe := exePath
+	if exe == "" {
+		var err error
+		if exe, err = executable(); err != nil {
+			return
+		}
+	}
+	if runtime.GOOS != "windows" {
+		err := syscall.Exec(exe, append([]string{exe}, args...), os.Environ())
+		log.Printf("could not restart in place (%v); starting the new version beside this one", err)
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -223,8 +269,8 @@ func restart(args []string) {
 
 // clearOld removes the binaries earlier updates renamed away.
 func clearOld() {
-	if exe, err := os.Executable(); err == nil {
-		clearOldOf(exe)
+	if exePath != "" {
+		clearOldOf(exePath)
 	}
 }
 

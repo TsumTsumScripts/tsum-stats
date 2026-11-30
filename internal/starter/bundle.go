@@ -96,60 +96,93 @@ func (s *Starter) latestBundle() (string, error) {
 // newer. Every file is staged and checked first; a failure while moving them
 // in puts back the ones already moved.
 func (s *Starter) applyBundle(logf func(string)) (bool, error) {
+	st, err := s.stageBundle(logf)
+	if err != nil || st == nil {
+		return false, err
+	}
+	if err := s.commitBundle(st, logf); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// stagedBundle is the published scripts downloaded, checked and unpacked into
+// <bundle>/.update/new, waiting to be moved in.
+type stagedBundle struct {
+	dir     string // <bundle>/.update
+	version string
+}
+
+// stageBundle downloads, checks and unpacks the published scripts when they
+// are newer than this bundle's; nil when they are not. Nothing in the bundle
+// changes until commitBundle.
+func (s *Starter) stageBundle(logf func(string)) (*stagedBundle, error) {
 	pin, err := s.bundlePin()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	current, _ := s.bundleVersion()
 	want := kv(pin, "version")
 	if !newerVersion(want, current) {
-		return false, nil
+		return nil, nil
 	}
 	url, sum := kv(pin, "url"), strings.ToLower(kv(pin, "sha256"))
 	if url == "" || sum == "" {
-		return false, errors.New("the published starter.txt names no archive")
+		return nil, errors.New("the published starter.txt names no archive")
 	}
 
 	stage := filepath.Join(s.bundle, ".update")
 	if err := os.RemoveAll(stage); err != nil {
-		return false, err
+		return nil, err
 	}
-	defer os.RemoveAll(stage)
+	staged := false
+	defer func() {
+		if !staged {
+			os.RemoveAll(stage)
+		}
+	}()
 	if err := os.MkdirAll(stage, 0o755); err != nil {
-		return false, err
+		return nil, err
 	}
 
 	logf(fmt.Sprintf("Updating the starter %s -> %s ...", orUnknown(current), want))
 	archive := filepath.Join(stage, "scripts.tar.gz")
 	got, err := downloadFile(url, archive)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if got != sum {
-		return false, errors.New("the download did not match its checksum")
+		return nil, errors.New("the download did not match its checksum")
 	}
 	logf("sha256 ok")
 
 	fresh := filepath.Join(stage, "new")
 	if err := untar(archive, fresh); err != nil {
-		return false, fmt.Errorf("unpacking: %w", err)
+		return nil, fmt.Errorf("unpacking: %w", err)
 	}
 	for _, f := range bundleRequired {
 		if _, err := os.Stat(filepath.Join(fresh, filepath.FromSlash(f))); err != nil {
-			return false, fmt.Errorf("the archive has no %s", f)
+			return nil, fmt.Errorf("the archive has no %s", f)
 		}
 	}
 	b, _ := os.ReadFile(filepath.Join(fresh, bundleVersionFile))
 	if v := kv(strings.ReplaceAll(string(b), "\r", ""), "version"); v != want {
-		return false, fmt.Errorf("the archive says version %s, not %s", v, want)
+		return nil, fmt.Errorf("the archive says version %s, not %s", v, want)
 	}
+	staged = true
+	return &stagedBundle{dir: stage, version: want}, nil
+}
 
-	n, err := swapIn(fresh, s.bundle, filepath.Join(stage, "old"))
+// commitBundle moves the staged files into the bundle. The staging folder goes
+// either way.
+func (s *Starter) commitBundle(st *stagedBundle, logf func(string)) error {
+	defer os.RemoveAll(st.dir)
+	n, err := swapIn(filepath.Join(st.dir, "new"), s.bundle, filepath.Join(st.dir, "old"))
 	if err != nil {
-		return false, err
+		return err
 	}
-	logf(fmt.Sprintf("Installed starter %s (%d files).", want, n))
-	return true, nil
+	logf(fmt.Sprintf("Installed starter %s (%d files).", st.version, n))
+	return nil
 }
 
 func orUnknown(v string) string {

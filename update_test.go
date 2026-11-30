@@ -2,7 +2,10 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -127,5 +130,32 @@ func TestWithoutOpen(t *testing.T) {
 	want := []string{"serve", "--starter", "/b", "--import-dir", "x"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("withoutOpen: %q", got)
+	}
+}
+
+func TestSelfUpdateSkipsThePublishedFile(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "tsum-stats")
+	os.WriteFile(exe, []byte("the published build, stamped with an older version"), 0o755)
+	sum, err := fileSHA256(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func(p string) { exePath = p }(exePath)
+	exePath = exe
+
+	key := runtime.GOOS + "_" + runtime.GOARCH
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/pin" {
+			t.Errorf("downloaded %s: the file on disk already is the published one", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintf(w, "version=999.0\nurl_%s=http://%s/bin\nsha256_%s=%s\n", key, r.Host, key, sum)
+	}))
+	defer srv.Close()
+
+	done, err := selfUpdate(srv.URL+"/pin", func(string, ...any) {})
+	if err != nil || done {
+		t.Fatalf("selfUpdate = %v, %v; want no update and no error", done, err)
 	}
 }

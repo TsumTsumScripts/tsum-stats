@@ -82,11 +82,21 @@ the page reads it every 10 seconds and reloads when it changes.
 
 Nobody has to press the button: `autoUpdate` (`starter/update.go`) checks both
 pins every hour, installs a newer tsum-stats at once (`installStats`; the
-binary waits on disk), and when a launcher can restart onto what is new
-(`restartPending`) takes a quiet moment from `stats.Quiet` (`Hold`), installs
-the scripts (`installForRestart`) and leaves with the exit code. Without the
-starter, `autoUpdate` in `update.go` does the same for the binary alone and main
-starts it again itself (`restart`, without `--open`).
+binary waits on disk), stages newer scripts (`stageScripts`: `stageBundle`
+downloads, checks and unpacks into `.update/`), and when a launcher can restart
+onto what is new (`restartPending`) takes a quiet moment from `stats.Quiet`
+(`Hold`). Only renames are left by then (`installForRestart`, `commitBundle`),
+so the moment is not spent on the network; then it leaves with the exit code.
+A Hold that runs out discards the staging (`discardScripts`). **Restart now**
+is `POST /update/restart`, for an installed tsum-stats that is still waiting.
+Without the starter, `autoUpdate` in `update.go` does the same for the binary
+alone and main starts it again itself: `restart`, without `--open`, which on
+macOS and Linux is `syscall.Exec` (same process, every descriptor closed) and
+on Windows a child the old process waits for. `exePath` is read once at start:
+Linux answers `os.Executable` from `/proc/self/exe`, which after the swap names
+the removed `.old`. `selfUpdate` skips a pin whose sha256 is the file already
+on disk, so a build stamped with an older version than its pin cannot restart
+onto itself for ever.
 
 `stats.Quiet` (`internal/stats/quiet.go`) is the one place that knows what a
 restart could cut short. A middleware counts requests other than GET (bar
@@ -95,9 +105,17 @@ are added for a publish (`Publisher`), for rounds (`Events.roundUnderway`: a
 round more than `roundStartGrace` past `round.start`, one being tallied, or a
 device first heard mid-run that no round event has placed yet, for up to
 `roundUnknownFor`) and, from the starter, watch mode (`Watcher.working`). Once
-held, requests other than GET get a 503 until the process ends, so nothing new
-starts during the restart. `LiveRound.arrived` is this computer's clock, so a
-device's clock does not matter.
+held, requests other than GET get a 503 and watch mode's tick does nothing
+(`Held`) until the process ends, so nothing new starts during the restart.
+`Hold` looks every second: watch checks take a few seconds of every 15, and a
+15-second look would land in the same place each time. A paused device never
+counts as mid-round, since it sends nothing until it resumes.
+`LiveRound.arrived` is this computer's clock, so a device's clock does not
+matter. On the way out `Events.Close` hangs up on every device: a device keeps
+its connection until it fails, and one left open to the old process (the
+Windows restart keeps it alive) would never dial the new one. Both pages reload
+through `reloadWhenFree`, which waits while a dialog is open or a text field
+has the focus.
 
 ## Where the data comes from
 

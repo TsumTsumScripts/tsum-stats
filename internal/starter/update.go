@@ -156,21 +156,23 @@ func newerVersion(a, b string) bool {
 
 // autoUpdate looks for updates every updateEvery and puts them in by itself.
 // A newer tsum-stats is installed at once: the new binary waits on disk while
-// this process runs on. The bundle's scripts go in only together with the
-// restart, since the running program pushes them to devices. The restart waits
-// until nothing would be cut short (stats.Quiet); the launcher then starts the
-// new versions and the page reloads onto them. With no launcher that restarts
-// the program, the new tsum-stats is used from the next start and the scripts
-// wait for the page's button, as before.
+// this process runs on. The bundle's scripts are downloaded and unpacked ahead,
+// but moved in only together with the restart, since the running program
+// pushes them to devices. The restart waits until nothing would be cut short
+// (stats.Quiet), and what is left to do then takes moments; the launcher then
+// starts the new versions and the page reloads onto them. With no launcher
+// that restarts the program, the new tsum-stats is used from the next start
+// and the scripts wait for the page's button, as before.
 func (s *Starter) autoUpdate(server *http.Server) {
 	for {
 		next := time.Now().Add(updateEvery)
 		s.checkUpdates()
 		s.installStats()
-		if !s.restartPending() {
+		scripts := s.stageScripts()
+		if !s.restartPending(scripts != nil) {
 			s.noteWaiting("")
 		} else if s.quiet.Hold(next, s.noteWaiting) {
-			if code := s.installForRestart(); code != 0 {
+			if code := s.installForRestart(scripts); code != 0 {
 				s.upd.mu.Lock()
 				s.upd.exitCode = code
 				s.upd.mu.Unlock()
@@ -180,6 +182,7 @@ func (s *Starter) autoUpdate(server *http.Server) {
 			}
 			s.quiet.Release()
 		}
+		s.discardScripts(scripts)
 		time.Sleep(time.Until(next))
 	}
 }
@@ -212,37 +215,66 @@ func (s *Starter) installStats() {
 	}
 }
 
+// stageScripts downloads and unpacks newer bundle scripts ahead of the restart
+// that moves them in, when a launcher will restart onto them; nil otherwise.
+func (s *Starter) stageScripts() *stagedBundle {
+	s.upd.mu.Lock()
+	want := reloadCode() != 0 && s.upd.starter.Available
+	s.upd.mu.Unlock()
+	if !want || !s.upd.applying.TryLock() {
+		return nil
+	}
+	defer s.upd.applying.Unlock()
+	st, err := s.stageBundle(func(line string) { log.Print(line) })
+	if err != nil {
+		s.upd.mu.Lock()
+		s.upd.starter.Error = "the update failed (tried again within the hour): " + err.Error()
+		s.upd.mu.Unlock()
+		log.Printf("The starter update failed and is tried again within the hour: %v", err)
+	}
+	return st
+}
+
+// discardScripts removes scripts staged for a restart that did not come,
+// unless the page's own update is using the staging folder.
+func (s *Starter) discardScripts(st *stagedBundle) {
+	if st == nil || !s.upd.applying.TryLock() {
+		return
+	}
+	defer s.upd.applying.Unlock()
+	os.RemoveAll(st.dir)
+}
+
 // restartPending: an update waits for a restart the launcher can do.
-func (s *Starter) restartPending() bool {
+// scripts: newer bundle scripts are staged.
+func (s *Starter) restartPending(scripts bool) bool {
 	s.upd.mu.Lock()
 	defer s.upd.mu.Unlock()
 	statsReady := s.upd.u != nil && s.upd.u.RestartCode != 0 && s.upd.stats.Installed
-	scripts := reloadCode() != 0 && s.upd.starter.Available
-	return statsReady || scripts
+	return statsReady || (scripts && reloadCode() != 0)
 }
 
-// installForRestart runs under the Hold: it installs the bundle's scripts when
-// newer and returns the exit status that has the launcher start what is new;
-// 0 when there is nothing to restart onto.
-func (s *Starter) installForRestart() int {
+// installForRestart runs under the Hold: it moves staged scripts in and
+// returns the exit status that has the launcher start what is new; 0 when
+// there is nothing to restart onto.
+func (s *Starter) installForRestart(scripts *stagedBundle) int {
 	if !s.upd.applying.TryLock() {
 		return 0 // the page's own update is running
 	}
 	defer s.upd.applying.Unlock()
 	s.upd.mu.Lock()
-	scripts := reloadCode() != 0 && s.upd.starter.Available
 	code := 0
 	if s.upd.u != nil && s.upd.stats.Installed {
 		code = s.upd.u.RestartCode
 	}
 	s.upd.mu.Unlock()
-	if scripts {
-		done, err := s.applyBundle(func(line string) { log.Print(line) })
+	if scripts != nil && reloadCode() != 0 {
+		err := s.commitBundle(scripts, func(line string) { log.Print(line) })
 		s.upd.mu.Lock()
 		if err != nil {
 			s.upd.starter.Error = "the update failed (tried again within the hour): " + err.Error()
 			log.Printf("The starter update failed and is tried again within the hour: %v", err)
-		} else if done {
+		} else {
 			s.upd.starter.Installed, s.upd.starter.Available = true, false
 			code = reloadCode()
 		}
@@ -308,6 +340,22 @@ func (s *Starter) mountUpdates(se *core.ServeEvent, g *router.RouterGroup[*core.
 			return e.BadRequestError("This build cannot update itself.", nil)
 		}
 		return apply(e, "tsum-stats", &s.upd.stats, s.upd.u.RestartCode, s.upd.u.Apply)
+	})
+
+	// Restarts onto a tsum-stats already installed now, rather than at the
+	// quiet moment autoUpdate waits for.
+	g.POST("/update/restart", func(e *core.RequestEvent) error {
+		s.upd.mu.Lock()
+		ok := s.upd.u != nil && s.upd.u.RestartCode != 0 && s.upd.stats.Installed
+		if ok {
+			s.upd.exitCode = s.upd.u.RestartCode
+		}
+		s.upd.mu.Unlock()
+		if !ok {
+			return e.BadRequestError("No installed update is waiting for a restart.", nil)
+		}
+		go stats.StopServing(server)
+		return e.JSON(http.StatusOK, map[string]any{"ok": true})
 	})
 
 	g.POST("/update/starter", func(e *core.RequestEvent) error {

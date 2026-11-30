@@ -220,6 +220,10 @@ func (w *Watcher) dev(serial string) *watchDevice {
 // tick checks every watched device, each in its own goroutine so a slow
 // emulator restart does not hold up the others.
 func (w *Watcher) tick(ctx context.Context) {
+	// The program is restarting onto an update: start nothing it would cut short.
+	if q := w.s.quiet; q != nil && q.Held() {
+		return
+	}
 	w.mu.Lock()
 	w.load()
 	var serials []string

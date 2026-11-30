@@ -33,6 +33,7 @@ func main() {
 	// Double-clicked or started with no command: update if a newer one is out,
 	// then serve and open the site.
 	launched := len(os.Args) == 1
+	exePath, _ = executable()
 	clearOld()
 	if launched {
 		if alreadyRunning(siteURL) {

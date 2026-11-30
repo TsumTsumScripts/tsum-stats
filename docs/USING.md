@@ -84,17 +84,20 @@ versions every hour and puts them in with no button pressed:
 - **tsum-stats**: the new version is downloaded, its sha256 checked and put in
   place at once; the running copy carries on until the restart. The restart
   exits with `TSUM_STATS_RESTART_CODE`, and the launcher starts the new version.
-- **The starter's scripts**: at the restart, the bundle's `starter-version.txt`
-  (`version=`, `update_url=`) names a `starter.txt`, whose scripts `.tar.gz` is
-  downloaded, checked against its sha256 and moved into the bundle (never
+- **The starter's scripts**: the bundle's `starter-version.txt` (`version=`,
+  `update_url=`) names a `starter.txt`, whose scripts `.tar.gz` is downloaded,
+  checked against its sha256 and unpacked into the bundle's `.update/` folder
+  ahead of time. At the restart its files are moved into the bundle (never
   `adb/`, `apk/`, `collected/`, `server/`, `channel.txt`, `last-device.txt`,
-  `watch.json`, `watch.log`, `watch.1.log` or `Start-Windows.cmd`). It then
-  exits with `GAP_STARTER_RELOAD_CODE`, and the launcher starts itself again.
-  They wait for the restart because the running program pushes them to devices.
+  `watch.json`, `watch.log`, `watch.1.log` or `Start-Windows.cmd`), and the
+  program exits with `GAP_STARTER_RELOAD_CODE`; the launcher starts itself
+  again. They wait for the restart because the running program pushes them to
+  devices.
 
 The restart waits for a moment that cuts nothing short (below); the Updates
 section says what it is waiting for. Its **Update** buttons do the same at
-once, and **Check for updates** looks now rather than within the hour. The page
+once, an installed tsum-stats that is waiting has **Restart now**, and **Check
+for updates** looks now rather than within the hour. The page
 reloads once the new process answers. Without those variables (a hand-started
 `serve --starter`) a new tsum-stats is put in place and used from the next
 start, and the scripts wait for the button. A bundle with no `update_url`, or
@@ -105,22 +108,33 @@ buttons still work.
 #### Updating while it runs
 
 With or without the starter, the restart onto an update waits until all of
-these hold, looking again every 15 seconds:
+these hold, looking again every second:
 
 - no page is waiting on something it asked for (an import, an action, an
-  export), and nothing was asked for in the last minute;
+  export, a **Follow live** log left running), and nothing was asked for in the
+  last minute;
 - no publish to GitHub Pages is running;
 - watch mode is not checking or acting on a device;
-- no device sending events is more than 20 seconds into a round, or counting
+- no device sending events is more than 30 seconds into a round, or counting
   its score. A device does not hold events back while it dials in again, so a
   round ending during the restart would reach Stats only when its CSV is
-  imported. A round lasts a minute after `round.start`, so one under 20 seconds
-  old cannot end before the program is back. A device first heard from with its
-  script running counts as mid-round until a round event says otherwise, for
-  up to five minutes.
+  imported. A round lasts over a minute after `round.start`, so one under 30
+  seconds old cannot end before the program is back and the device has dialled
+  in again. A paused device sends nothing until it resumes, so it never holds
+  the restart back. A device first heard from with its script running counts
+  as mid-round until a round event says otherwise, for up to five minutes.
 
-Then requests that would change something are refused ("restarting on a new
-version") for the second or two the restart takes, and the open pages reload.
+Everything that needs the network is done before that moment. Then requests
+that would change something are refused ("restarting on a new version") and
+watch mode starts nothing, for the second or two the restart takes. The
+program hangs up on the devices, so they dial the new one, and the open pages
+reload (after a dialog is closed or a field loses focus, if one is in use).
+
+Many devices playing round after round line up like that less often: with
+eight or more it can take hours. The new tsum-stats is already on disk by then
+and is used from the next start anyway; **Restart now** puts it in use at once.
+Without the starter, tsum-stats restarts itself in place (macOS and Linux) or
+starts the new version from the old one (Windows).
 
 #### Watch mode
 

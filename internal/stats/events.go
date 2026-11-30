@@ -90,13 +90,28 @@ type Events struct {
 	token   string
 	mu      sync.Mutex
 	devices map[string]*Device
+	open    map[net.Conn]bool // the devices' connections, closed by Close
+	closed  bool
 	// devicesChanged and roundStored feed the site's realtime updates.
 	devicesChanged func([]Device)
 	roundStored    func(Round)
 }
 
 func NewEvents(app core.App, token string, devicesChanged func([]Device), roundStored func(Round)) *Events {
-	return &Events{app: app, token: token, devices: map[string]*Device{}, devicesChanged: devicesChanged, roundStored: roundStored}
+	return &Events{app: app, token: token, devices: map[string]*Device{}, open: map[net.Conn]bool{},
+		devicesChanged: devicesChanged, roundStored: roundStored}
+}
+
+// Close hangs up on every device and refuses new connections. A device keeps
+// a connection until it fails, so one left open to a program that has stopped
+// would never dial the one that replaced it.
+func (ev *Events) Close() {
+	ev.mu.Lock()
+	defer ev.mu.Unlock()
+	ev.closed = true
+	for conn := range ev.open {
+		conn.Close()
+	}
 }
 
 // Listen accepts devices dialling in (EVENTS.md case 3).
@@ -163,12 +178,16 @@ func (ev *Events) snapshotLocked() []Device {
 // sending events is being tallied, or is past the first roundStartGrace of a
 // round, so its round.end could come while the program is down; or it was
 // running its script when first heard from and has not shown yet whether it
-// is in a round. "" when none.
+// is in a round. A paused device holds nothing back. "" when none.
 func (ev *Events) roundUnderway() string {
 	ev.mu.Lock()
 	defer ev.mu.Unlock()
 	for _, d := range ev.snapshotLocked() {
 		if !d.Online {
+			continue
+		}
+		// A paused script sends nothing, round.end included, until it resumes.
+		if d.Paused {
 			continue
 		}
 		if r := d.Round; r != nil && (r.Tally || time.Since(r.arrived) >= roundStartGrace) {
@@ -183,6 +202,18 @@ func (ev *Events) roundUnderway() string {
 
 func (ev *Events) consume(conn net.Conn) {
 	defer conn.Close()
+	ev.mu.Lock()
+	if ev.closed {
+		ev.mu.Unlock()
+		return
+	}
+	ev.open[conn] = true
+	ev.mu.Unlock()
+	defer func() {
+		ev.mu.Lock()
+		delete(ev.open, conn)
+		ev.mu.Unlock()
+	}()
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	device := ""
