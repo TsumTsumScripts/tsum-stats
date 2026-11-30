@@ -133,6 +133,9 @@
       toast(`Imported ${fmt(res.files)} file(s): ${fmt(res.rounds)} rounds, ${fmt(res.lists)} Tsum list(s)`);
     });
     onReconnect(async () => {
+      // The program restarted onto an update (it does so by itself): load its page.
+      const s = await api('status').catch(() => null);
+      if (version && s?.version && s.version !== version) return location.reload();
       shared.devices = await api('devices');
       stats?.refresh();
       tsum?.refresh();

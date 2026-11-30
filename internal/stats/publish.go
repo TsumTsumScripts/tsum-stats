@@ -88,6 +88,16 @@ type Publisher struct {
 	busy  bool // a publish is running
 }
 
+// publishing is why a restart now would cut a publish short (Quiet), or "".
+func (p *Publisher) publishing() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.busy {
+		return "a publish is running"
+	}
+	return ""
+}
+
 // NewPublisher reads any saved sign-in from dataDir.
 func NewPublisher(dataDir string, site fs.FS, db func() dbx.Builder, version string, notify func(PublishState)) *Publisher {
 	p := &Publisher{

@@ -178,3 +178,69 @@ func TestSourceTreeNeverUpdates(t *testing.T) {
 		t.Fatal("the source tree must not overwrite itself")
 	}
 }
+
+func TestAutoInstall(t *testing.T) {
+	s := &Starter{version: "0.14", bundle: t.TempDir()}
+	applied := 0
+	s.SetUpdater(Updater{
+		Latest:      func() (string, error) { return "0.15", nil },
+		Apply:       func(func(string)) (bool, error) { applied++; return true, nil },
+		RestartCode: 75,
+	})
+	s.checkUpdates()
+	if s.restartPending() {
+		t.Fatal("a restart is pending before anything is installed")
+	}
+	s.installStats()
+	if st := s.updateState().Stats; applied != 1 || !st.Installed || st.Available {
+		t.Fatalf("not installed at once: applied %d, %+v", applied, st)
+	}
+	s.checkUpdates()
+	s.installStats()
+	if applied != 1 {
+		t.Fatal("an installed update was downloaded again")
+	}
+	if !s.restartPending() {
+		t.Fatal("no restart pending with tsum-stats installed and a launcher waiting")
+	}
+	if code := s.installForRestart(); code != 75 {
+		t.Fatalf("exit status %d, want the launcher's 75", code)
+	}
+}
+
+func TestAutoInstallNoLauncher(t *testing.T) {
+	s := &Starter{version: "0.14", bundle: t.TempDir()}
+	s.SetUpdater(Updater{
+		Latest: func() (string, error) { return "0.15", nil },
+		Apply:  func(func(string)) (bool, error) { return true, nil },
+	})
+	s.checkUpdates()
+	s.installStats()
+	if !s.updateState().Stats.Installed {
+		t.Fatal("installed in place even with no launcher to restart it")
+	}
+	if s.restartPending() || s.installForRestart() != 0 {
+		t.Fatal("no launcher waits for a restart, so none is asked for")
+	}
+}
+
+func TestAutoInstallScripts(t *testing.T) {
+	s := bundleFixture(t, scriptsArchive(t), "")
+	s.checkUpdates()
+	if s.restartPending() {
+		t.Fatal("scripts go in only with a launcher that restarts onto them")
+	}
+	t.Setenv("GAP_STARTER_RELOAD_CODE", "76")
+	if !s.restartPending() {
+		t.Fatal("newer scripts and a launcher that reloads: a restart is pending")
+	}
+	if read(t, s, "bin/posix/gap.sh") != "old" {
+		t.Fatal("the scripts went in before the restart")
+	}
+	if code := s.installForRestart(); code != 76 {
+		t.Fatalf("exit status %d, want the reload's 76", code)
+	}
+	if read(t, s, "bin/posix/gap.sh") != "new" || !s.updateState().Starter.Installed {
+		t.Fatal("the scripts were not installed")
+	}
+}

@@ -1,7 +1,7 @@
 package starter
 
 import (
-	"context"
+	"log"
 	"net/http"
 	"os"
 	"strconv"
@@ -11,6 +11,8 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/router"
+
+	"github.com/TsumTsumScripts/tsum-stats/internal/stats"
 )
 
 // Updater is how the page updates the program serving it. main supplies it,
@@ -24,7 +26,7 @@ type Updater struct {
 }
 
 // How often the running program looks for newer versions by itself.
-const updateEvery = 6 * time.Hour
+const updateEvery = time.Hour
 
 // UpdateState is what the page shows about one of the two updates.
 type UpdateState struct {
@@ -44,6 +46,10 @@ type Updates struct {
 	Starter UpdateState `json:"starter"`
 	Checked string      `json:"checked,omitempty"` // RFC 3339
 	Boot    string      `json:"boot"`              // this process; a restart changes it
+	// Auto: updates are looked for every updateEvery and put in by themselves
+	// (autoUpdate). Waiting is why the restart onto them has not happened yet.
+	Auto    bool   `json:"auto"`
+	Waiting string `json:"waiting,omitempty"`
 }
 
 // Tells the page a restarted starter from the one it asked to restart.
@@ -55,6 +61,8 @@ type updates struct {
 	stats    UpdateState
 	starter  UpdateState
 	checked  string
+	auto     bool   // autoUpdate is running
+	waiting  string // why autoUpdate has not restarted yet
 	applying sync.Mutex
 	exitCode int // set once an update asked the launcher for a restart
 }
@@ -88,7 +96,7 @@ func (s *Starter) updateState() Updates {
 	bs.Current, _ = s.bundleVersion()
 	bs.Disabled = !s.bundleUpdatable()
 	bs.CanRestart = reloadCode() != 0
-	return Updates{Stats: st, Starter: bs, Checked: s.upd.checked, Boot: boot}
+	return Updates{Stats: st, Starter: bs, Checked: s.upd.checked, Boot: boot, Auto: s.upd.auto, Waiting: s.upd.waiting}
 }
 
 // checkUpdates asks both pins for their newest version and remembers the answers.
@@ -146,17 +154,110 @@ func newerVersion(a, b string) bool {
 	return false
 }
 
+// autoUpdate looks for updates every updateEvery and puts them in by itself.
+// A newer tsum-stats is installed at once: the new binary waits on disk while
+// this process runs on. The bundle's scripts go in only together with the
+// restart, since the running program pushes them to devices. The restart waits
+// until nothing would be cut short (stats.Quiet); the launcher then starts the
+// new versions and the page reloads onto them. With no launcher that restarts
+// the program, the new tsum-stats is used from the next start and the scripts
+// wait for the page's button, as before.
+func (s *Starter) autoUpdate(server *http.Server) {
+	for {
+		next := time.Now().Add(updateEvery)
+		s.checkUpdates()
+		s.installStats()
+		if !s.restartPending() {
+			s.noteWaiting("")
+		} else if s.quiet.Hold(next, s.noteWaiting) {
+			if code := s.installForRestart(); code != 0 {
+				s.upd.mu.Lock()
+				s.upd.exitCode = code
+				s.upd.mu.Unlock()
+				log.Print("Restarting the starter on the new version ...")
+				stats.StopServing(server)
+				return
+			}
+			s.quiet.Release()
+		}
+		time.Sleep(time.Until(next))
+	}
+}
+
+func (s *Starter) noteWaiting(why string) {
+	s.upd.mu.Lock()
+	defer s.upd.mu.Unlock()
+	s.upd.waiting = why
+}
+
+// installStats puts a newer tsum-stats on disk as soon as one is out.
+func (s *Starter) installStats() {
+	s.upd.mu.Lock()
+	want := s.upd.u != nil && s.upd.stats.Available
+	s.upd.mu.Unlock()
+	if !want || !s.upd.applying.TryLock() {
+		return
+	}
+	defer s.upd.applying.Unlock()
+	done, err := s.upd.u.Apply(func(line string) { log.Print(line) })
+	s.upd.mu.Lock()
+	defer s.upd.mu.Unlock()
+	if err != nil {
+		s.upd.stats.Error = "the update failed (tried again within the hour): " + err.Error()
+		log.Printf("The tsum-stats update failed and is tried again within the hour: %v", err)
+		return
+	}
+	if done {
+		s.upd.stats.Installed, s.upd.stats.Available = true, false
+	}
+}
+
+// restartPending: an update waits for a restart the launcher can do.
+func (s *Starter) restartPending() bool {
+	s.upd.mu.Lock()
+	defer s.upd.mu.Unlock()
+	statsReady := s.upd.u != nil && s.upd.u.RestartCode != 0 && s.upd.stats.Installed
+	scripts := reloadCode() != 0 && s.upd.starter.Available
+	return statsReady || scripts
+}
+
+// installForRestart runs under the Hold: it installs the bundle's scripts when
+// newer and returns the exit status that has the launcher start what is new;
+// 0 when there is nothing to restart onto.
+func (s *Starter) installForRestart() int {
+	if !s.upd.applying.TryLock() {
+		return 0 // the page's own update is running
+	}
+	defer s.upd.applying.Unlock()
+	s.upd.mu.Lock()
+	scripts := reloadCode() != 0 && s.upd.starter.Available
+	code := 0
+	if s.upd.u != nil && s.upd.stats.Installed {
+		code = s.upd.u.RestartCode
+	}
+	s.upd.mu.Unlock()
+	if scripts {
+		done, err := s.applyBundle(func(line string) { log.Print(line) })
+		s.upd.mu.Lock()
+		if err != nil {
+			s.upd.starter.Error = "the update failed (tried again within the hour): " + err.Error()
+			log.Printf("The starter update failed and is tried again within the hour: %v", err)
+		} else if done {
+			s.upd.starter.Installed, s.upd.starter.Available = true, false
+			code = reloadCode()
+		}
+		s.upd.mu.Unlock()
+	}
+	return code
+}
+
 // mountUpdates adds /api/starter/update{,/check,/apply,/starter} and the
-// background check.
+// background updates.
 func (s *Starter) mountUpdates(se *core.ServeEvent, g *router.RouterGroup[*core.RequestEvent]) {
 	server := se.Server
 	if os.Getenv("TSUM_STATS_NO_UPDATE") == "" && (s.upd.u != nil || s.bundleUpdatable()) {
-		go func() {
-			for {
-				s.checkUpdates()
-				time.Sleep(updateEvery)
-			}
-		}()
+		s.upd.auto = true
+		go s.autoUpdate(server)
 	}
 
 	g.GET("/update", func(e *core.RequestEvent) error {
@@ -197,7 +298,7 @@ func (s *Starter) mountUpdates(se *core.ServeEvent, g *router.RouterGroup[*core.
 			return Result{OK: true, Msg: "Updated. Close this window's terminal and start the starter again to use it."}
 		})
 		if restart {
-			go stopServing(server)
+			go stats.StopServing(server)
 		}
 		return err
 	}
@@ -215,16 +316,4 @@ func (s *Starter) mountUpdates(se *core.ServeEvent, g *router.RouterGroup[*core.
 		}
 		return apply(e, "starter", &s.upd.starter, reloadCode(), s.applyBundle)
 	})
-}
-
-// stopServing ends the HTTP server once the reply has gone out, so main can
-// exit: with the restart code after an update, else 0.
-func stopServing(server *http.Server) {
-	time.Sleep(300 * time.Millisecond)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	// The stats page's realtime stream never goes idle; cut it.
-	if server.Shutdown(ctx) != nil {
-		server.Close()
-	}
 }

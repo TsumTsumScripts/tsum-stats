@@ -81,7 +81,7 @@ Cloudflare account only, never the GAP one (`global/README.md`,
 |:--|:--|
 | `main.go` | The command line: PocketBase app, every flag (`--events-addr`, `--import-dir`, `--web-dir`, `--global-url`, `--starter`, ...), `serve` when launched bare, the `web export`, `snapshot` and `update` commands; embeds `web/` |
 | `launch.go` | The data folder (`dataDir`), opening the browser, the already-running checks |
-| `update.go` | Self-update from the pin (`updateURL`, set by the build): compare versions, download, check sha256, swap (retries a locked rename, steps around a locked `.old`), restart |
+| `update.go` | Self-update from the pin (`updateURL`, set by the build): compare versions, download, check sha256, swap (retries a locked rename, steps around a locked `.old`), restart; `autoUpdate`, the hourly update while serving without the starter |
 | `update_test.go` | Version order, pin parsing, and swapping the binary (locked `.old`, retries, access denied) |
 
 ### `internal/stats/` -- the stats server
@@ -107,6 +107,7 @@ Cloudflare account only, never the GAP one (`global/README.md`,
 | `internal/stats/snapshot.go` | `ExportSnapshot`: the `snapshot` command's static site and monthly data files (`SnapshotFormat`) |
 | `internal/stats/github.go` | GitHub API calls for Share: who is signed in, the repo, one commit of the snapshot, Pages |
 | `internal/stats/publish.go` | `Publisher`: Share's saved token and choices, the background publish, topic `ts/publish` |
+| `internal/stats/quiet.go` | `Quiet`: when a restart onto an update cuts nothing short (requests running or just made, a publish, a round underway, the starter's checks), `Hold` and the 503 while it restarts; `StopServing` |
 | `internal/stats/presets.go` | The preset gallery from this computer (CONTRACT §2.7, §7.3): submit, mine and delete with the saved contributor key; `galleryError` (the site's code for the page) |
 | `internal/stats/globaldata.go` | `GlobalData`: the global site's published files, fetched and kept a while for the page's own global engine (`/api/stats/global-data/`) |
 | `internal/stats/globallists.go` | The forwarder's Tsum Lists and account links (CONTRACT §2.8, §7.2): every list once (`ts_global_lists`), a link per device tag this computer knows the account of (`ts_global_links`), `GlobalEvidence` |
@@ -122,7 +123,7 @@ origin), `global_test.go` (the forwarder against a
 fake Worker), `skillfix_test.go` (`TestSkillFixParity` runs
 `ui/tests/skill-fix-parity.mjs`; `TestRefile`, the correction through the
 tables and the figures), `accounts_test.go` (lists into accounts, list bounds,
-linking, the player's answers; `TestAccountsParity` runs `ui/tests/accounts-parity.mjs`), `presets_test.go` (the gallery calls, same fake), `globaldata_test.go` (the global files kept and passed on), `global_parity_test.go` (`TestGlobalParity`, which runs
+linking, the player's answers; `TestAccountsParity` runs `ui/tests/accounts-parity.mjs`), `quiet_test.go` (the request count and the hold through the router, rounds that hold a restart back), `presets_test.go` (the gallery calls, same fake), `globaldata_test.go` (the global files kept and passed on), `global_parity_test.go` (`TestGlobalParity`, which runs
 `global/test/parity.test.ts`).
 
 ### `internal/starter/` -- the service starter's website
@@ -138,7 +139,7 @@ starter is the long form.
 | `internal/starter/device.go` | Listing and probing devices, emulator ports, the bundle's `gap-service.sh` verbs, the per-device lock, the catalogue source |
 | `internal/starter/apk.go` | The bundled APKs per ABI, installing one, the release channel and its manifest |
 | `internal/starter/export.go` | The zip export (script, service, stats, lists), the save dialog, reveal in folder |
-| `internal/starter/update.go` | `Updater` and the `/update` routes: the program's and the bundle's updates, the restart code |
+| `internal/starter/update.go` | `Updater` and the `/update` routes: the program's and the bundle's updates, the restart code; `autoUpdate`, the hourly install and the restart at a quiet moment |
 | `internal/starter/bundle.go` | Updating the bundle's own scripts from `starter-version.txt`: staged, then swapped in |
 | `internal/starter/watch.go` | `Watcher`: watch mode's loop over `watch.json`, `gap-service.sh watch`, acting on a decision |
 | `internal/starter/watchpolicy.go` | `observe`, `decide`, `record`, `WatchLimits`: watch mode's pure, table-tested policy |

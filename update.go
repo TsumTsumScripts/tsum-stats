@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -15,7 +16,10 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/TsumTsumScripts/tsum-stats/internal/stats"
 )
 
 // The pin file Tsum Tsum Stats updates itself from (version, then url_/sha256_/size_
@@ -158,14 +162,55 @@ func download(url, path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// restart runs the (just replaced) binary with the same arguments and exits
-// with its status.
-func restart() {
+// How often a running tsum-stats looks for a newer version.
+const updateEvery = time.Hour
+
+// autoUpdate is tsum-stats serving without the starter (which has its own,
+// internal/starter/update.go): every updateEvery it installs a newer version
+// as soon as one is out (the new binary waits on disk while this one runs on),
+// then, once a restart would cut nothing short (stats.Quiet), stops the server
+// so main starts the new binary.
+func autoUpdate(server *http.Server, quiet *stats.Quiet, relaunch *atomic.Bool) {
+	installed := false
+	for {
+		next := time.Now().Add(updateEvery)
+		if !installed {
+			done, err := selfUpdate(updateURL, log.Printf)
+			if err != nil {
+				log.Printf("update check skipped: %v", err)
+			}
+			installed = done
+		}
+		if installed && quiet.Hold(next, nil) {
+			log.Printf("Restarting on the new version ...")
+			relaunch.Store(true)
+			stats.StopServing(server)
+			return
+		}
+		time.Sleep(time.Until(next))
+	}
+}
+
+// withoutOpen is args less --open: a restart's page is already open, and
+// reloads itself.
+func withoutOpen(args []string) []string {
+	out := make([]string, 0, len(args))
+	for _, a := range args {
+		if a == "--open" || strings.HasPrefix(a, "--open=") {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// restart runs the (just replaced) binary with args and exits with its status.
+func restart(args []string) {
 	exe, err := os.Executable()
 	if err != nil {
 		return
 	}
-	cmd := exec.Command(exe, os.Args[1:]...)
+	cmd := exec.Command(exe, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {

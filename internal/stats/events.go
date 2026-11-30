@@ -23,6 +23,10 @@ type Device struct {
 	LastSeen      time.Time  `json:"lastSeen"`
 	Round         *LiveRound `json:"round,omitempty"`
 	conns         int
+	// For Quiet: when this process first heard from the device, and whether a
+	// round event (or a stopped script) has said if it is in a round since.
+	firstSeen  time.Time
+	roundKnown bool
 }
 
 // LiveRound is a round that has started and not yet ended.
@@ -35,11 +39,18 @@ type LiveRound struct {
 	StartedAt string `json:"startedAt"`
 	// Tally is true once the board is over and the score is being counted.
 	Tally bool `json:"tally"`
+	// When round.start arrived, by this computer's clock (Quiet).
+	arrived time.Time
 }
 
 // A device that has sent nothing for this long is shown offline; the host
 // sends a heartbeat every 15s.
 const staleAfter = 45 * time.Second
+
+// A device first heard from with its script running may be in the middle of a
+// round this process never saw start. If no round event has said otherwise in
+// this long, longer than a round that is not paused, it is taken as not.
+const roundUnknownFor = 5 * time.Minute
 
 // wireLine is one line of docs/EVENTS.md's wire format.
 type wireLine struct {
@@ -148,6 +159,28 @@ func (ev *Events) snapshotLocked() []Device {
 	return out
 }
 
+// roundUnderway is why a restart now could lose a round (Quiet): a device
+// sending events is being tallied, or is past the first roundStartGrace of a
+// round, so its round.end could come while the program is down; or it was
+// running its script when first heard from and has not shown yet whether it
+// is in a round. "" when none.
+func (ev *Events) roundUnderway() string {
+	ev.mu.Lock()
+	defer ev.mu.Unlock()
+	for _, d := range ev.snapshotLocked() {
+		if !d.Online {
+			continue
+		}
+		if r := d.Round; r != nil && (r.Tally || time.Since(r.arrived) >= roundStartGrace) {
+			return "a round is being played on " + d.Device
+		}
+		if d.Active && !d.roundKnown && time.Since(d.firstSeen) < roundUnknownFor {
+			return "waiting to see whether " + d.Device + " is in a round"
+		}
+	}
+	return ""
+}
+
 func (ev *Events) consume(conn net.Conn) {
 	defer conn.Close()
 	sc := bufio.NewScanner(conn)
@@ -187,7 +220,7 @@ func (ev *Events) handle(device string, line wireLine) {
 		ev.update(device, func(d *Device) {
 			d.Script, d.Active, d.Paused = line.Script, line.Active, line.Paused
 			if !d.Active {
-				d.Round = nil
+				d.Round, d.roundKnown = nil, true
 			}
 		})
 	case "heartbeat":
@@ -206,10 +239,12 @@ func (ev *Events) handleEvent(device string, line wireLine) {
 	case "run.started":
 		ev.update(device, func(d *Device) { d.ScriptVersion = data.Version })
 	case "run.stopped":
-		ev.update(device, func(d *Device) { d.Round = nil })
+		ev.update(device, func(d *Device) { d.Round, d.roundKnown = nil, true })
 	case "round.start":
 		ev.update(device, func(d *Device) {
-			d.Round = &LiveRound{ID: data.ID, Round: data.Round, Tsum: data.MyTsum, Skill: data.Skill, Build: data.Build, StartedAt: line.At}
+			d.Round = &LiveRound{ID: data.ID, Round: data.Round, Tsum: data.MyTsum, Skill: data.Skill, Build: data.Build,
+				StartedAt: line.At, arrived: time.Now()}
+			d.roundKnown = true
 		})
 	case "round.over":
 		ev.update(device, func(d *Device) {
@@ -252,7 +287,7 @@ func (ev *Events) roundEnd(device string, line wireLine, data roundData) {
 				r.SkillType = d.Round.Skill
 			}
 		}
-		d.Round = nil
+		d.Round, d.roundKnown = nil, true
 	})
 	if err := upsertRound(ev.app.DB(), r); err != nil {
 		ev.app.Logger().Error("Could not store a round from an event", slog.String("id", r.ID), slog.String("error", err.Error()))
@@ -272,7 +307,7 @@ func (ev *Events) update(device string, fn func(*Device)) {
 	ev.mu.Lock()
 	d := ev.devices[device]
 	if d == nil {
-		d = &Device{Device: device}
+		d = &Device{Device: device, firstSeen: time.Now()}
 		ev.devices[device] = d
 	}
 	d.LastSeen = time.Now()

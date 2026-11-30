@@ -37,6 +37,11 @@ This is the manual. For how the program is built and how to change it, see
 Stop it with Ctrl+C in its window. Starting it again while it runs just opens
 the page.
 
+While it runs it looks for a newer version every hour. One that is out is
+downloaded and checked at once, and the program restarts onto it at the first
+moment that cuts nothing short (see [Updating while it runs](#updating-while-it-runs));
+the open page reloads by itself. `TSUM_STATS_NO_UPDATE=1` turns this off too.
+
 It needs no adb and no device of its own: **Import from devices** finds adb
 itself (`--adb` points it at one). When none is on the PC, the program
 downloads Google's platform-tools for your system in the background on start,
@@ -72,24 +77,50 @@ devices too, and imports what it copies into the bundle's `collected/` folder.
 Without `--starter` nothing changes. The page's **Stop** button ends the
 program (exit 0), which also ends the launcher and closes its window.
 
-The starter keeps this program and its own scripts current. Each launch runs
-`tsum-stats update` first, and while it runs the page looks for newer versions
-every six hours and has a **Check for updates** button.
+The starter keeps this program and its own scripts current by itself. Each
+launch runs `tsum-stats update` first, and while it runs it looks for newer
+versions every hour and puts them in with no button pressed:
 
-- **Update tsum-stats** downloads the new version, checks its sha256 and exits
-  with `TSUM_STATS_RESTART_CODE`; the launcher starts the new version.
-- **Update the starter** reads the bundle's `starter-version.txt`
-  (`version=`, `update_url=`), fetches the `starter.txt` it names, downloads
-  that scripts `.tar.gz`, checks its sha256 and moves its files into the
-  bundle (never `adb/`, `apk/`, `collected/`, `server/`, `channel.txt`,
-  `last-device.txt`, `watch.json`, `watch.log`, `watch.1.log` or `Start-Windows.cmd`). It then exits with
-  `GAP_STARTER_RELOAD_CODE`, and the launcher starts itself again.
+- **tsum-stats**: the new version is downloaded, its sha256 checked and put in
+  place at once; the running copy carries on until the restart. The restart
+  exits with `TSUM_STATS_RESTART_CODE`, and the launcher starts the new version.
+- **The starter's scripts**: at the restart, the bundle's `starter-version.txt`
+  (`version=`, `update_url=`) names a `starter.txt`, whose scripts `.tar.gz` is
+  downloaded, checked against its sha256 and moved into the bundle (never
+  `adb/`, `apk/`, `collected/`, `server/`, `channel.txt`, `last-device.txt`,
+  `watch.json`, `watch.log`, `watch.1.log` or `Start-Windows.cmd`). It then
+  exits with `GAP_STARTER_RELOAD_CODE`, and the launcher starts itself again.
+  They wait for the restart because the running program pushes them to devices.
 
-The page reloads once the new process answers. Without those variables (a
-hand-started `serve --starter`) an update is installed and takes effect on the
-next start. A bundle with no `update_url`, or the source tree (it still has
-`build-starter.sh`), does not update its scripts. `TSUM_STATS_NO_UPDATE=1`
-turns off the launch update and the background checks; the buttons still work.
+The restart waits for a moment that cuts nothing short (below); the Updates
+section says what it is waiting for. Its **Update** buttons do the same at
+once, and **Check for updates** looks now rather than within the hour. The page
+reloads once the new process answers. Without those variables (a hand-started
+`serve --starter`) a new tsum-stats is put in place and used from the next
+start, and the scripts wait for the button. A bundle with no `update_url`, or
+the source tree (it still has `build-starter.sh`), does not update its scripts.
+`TSUM_STATS_NO_UPDATE=1` turns off the launch update and the hourly one; the
+buttons still work.
+
+#### Updating while it runs
+
+With or without the starter, the restart onto an update waits until all of
+these hold, looking again every 15 seconds:
+
+- no page is waiting on something it asked for (an import, an action, an
+  export), and nothing was asked for in the last minute;
+- no publish to GitHub Pages is running;
+- watch mode is not checking or acting on a device;
+- no device sending events is more than 20 seconds into a round, or counting
+  its score. A device does not hold events back while it dials in again, so a
+  round ending during the restart would reach Stats only when its CSV is
+  imported. A round lasts a minute after `round.start`, so one under 20 seconds
+  old cannot end before the program is back. A device first heard from with its
+  script running counts as mid-round until a round event says otherwise, for
+  up to five minutes.
+
+Then requests that would change something are refused ("restarting on a new
+version") for the second or two the restart takes, and the open pages reload.
 
 #### Watch mode
 

@@ -43,6 +43,7 @@ type Starter struct {
 	downloads sync.Mutex
 	upd       updates
 	watch     *Watcher
+	quiet     *stats.Quiet // when a restart onto an update cuts nothing short
 }
 
 type importOutcome struct {
@@ -94,7 +95,9 @@ func (s *Starter) useADB() adbInfo {
 
 // Mount is stats.StarterHook: it adds the page and the routes, and shares the
 // stats site's device import.
-func (s *Starter) Mount(se *core.ServeEvent, puller *stats.Puller) {
+func (s *Starter) Mount(se *core.ServeEvent, puller *stats.Puller, quiet *stats.Quiet) {
+	s.quiet = quiet
+	quiet.Add(s.watch.working)
 	s.setADB = puller.SetADB
 	s.importer = func(ctx context.Context, serial string) importOutcome {
 		res, err := puller.Pull(ctx, []string{serial})
@@ -168,7 +171,7 @@ func (s *Starter) Mount(se *core.ServeEvent, puller *stats.Puller) {
 
 	// The page's Stop button: ends the program, and with it the launcher's window.
 	g.POST("/quit", func(e *core.RequestEvent) error {
-		go stopServing(se.Server)
+		go stats.StopServing(se.Server)
 		return e.JSON(http.StatusOK, map[string]any{"ok": true})
 	})
 

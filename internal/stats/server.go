@@ -36,9 +36,10 @@ type Config struct {
 }
 
 // StarterHook mounts the service starter (internal/starter) beside the stats
-// site. It supplies the adb, so the stats site does not download its own.
+// site. It supplies the adb, so the stats site does not download its own, and
+// restarts onto updates through quiet.
 type StarterHook interface {
-	Mount(se *core.ServeEvent, puller *Puller)
+	Mount(se *core.ServeEvent, puller *Puller, quiet *Quiet)
 }
 
 // Realtime topics the page subscribes to through PocketBase's /api/realtime.
@@ -50,12 +51,14 @@ const (
 )
 
 // Register wires the tables, the listener, the importer, the routes and the
-// site (see SiteFS) into app.
-func Register(app core.App, cfg *Config, embedded fs.FS) {
+// site (see SiteFS) into app. The Quiet it returns says when a restart would
+// cut nothing short; it knows the site's work once the app serves.
+func Register(app core.App, cfg *Config, embedded fs.FS) *Quiet {
 	var (
 		events   *Events
 		importer *Importer
 		stop     = make(chan struct{})
+		quiet    = &Quiet{}
 	)
 
 	app.OnBootstrap().BindFunc(func(e *core.BootstrapEvent) error {
@@ -69,11 +72,13 @@ func Register(app core.App, cfg *Config, embedded fs.FS) {
 		// No superuser prompt on first run: the site needs no login, and the
 		// admin UI stays reachable through `tsum-stats superuser upsert`.
 		se.InstallerFunc = nil
+		se.Router.BindFunc(quiet.track)
 
 		bc := newBroadcaster(se.App, stop)
 		events = NewEvents(se.App, cfg.EventsToken,
 			func(d []Device) { bc.send(TopicDevices, d) },
 			func(r Round) { bc.send(TopicRounds, r) })
+		quiet.Add(events.roundUnderway)
 		if cfg.EventsAddr != "" {
 			l, err := events.Listen(cfg.EventsAddr)
 			if err != nil {
@@ -104,7 +109,7 @@ func Register(app core.App, cfg *Config, embedded fs.FS) {
 		puller := NewPuller(cfg.ADB, cfg.DeviceStorage, pullDest, importer)
 		go importer.Run(cfg.ScanInterval, stop)
 		if cfg.Starter != nil {
-			cfg.Starter.Mount(se, puller)
+			cfg.Starter.Mount(se, puller, quiet)
 		} else if puller.ADB() == "" {
 			go puller.InstallADB(filepath.Join(se.App.DataDir(), "adb"))
 		}
@@ -119,6 +124,7 @@ func Register(app core.App, cfg *Config, embedded fs.FS) {
 		}
 		publisher := NewPublisher(se.App.DataDir(), site, se.App.DB, cfg.Version,
 			func(st PublishState) { bc.send(TopicPublish, st) })
+		quiet.Add(publisher.publishing)
 		contributor := NewContributor(se.App.DataDir(), cfg.GlobalURL, CatalogMedalTsums(embedded), se.App.DB, cfg.Version,
 			func(st GlobalState) { bc.send(TopicGlobal, st) })
 		go contributor.Run(stop)
@@ -126,6 +132,7 @@ func Register(app core.App, cfg *Config, embedded fs.FS) {
 		se.Router.GET("/{path...}", serveSite(site))
 		return se.Next()
 	})
+	return quiet
 }
 
 func registerRoutes(se *core.ServeEvent, events *Events, importer *Importer, puller *Puller, publisher *Publisher, contributor *Contributor, overlay *Overlay, embedded fs.FS, cfg *Config) {

@@ -257,6 +257,19 @@ func (w *Watcher) tick(ctx context.Context) {
 	}
 }
 
+// working is why a restart now would cut watch mode short (stats.Quiet): a
+// device is being checked, or acted on. "" when none.
+func (w *Watcher) working() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for serial, d := range w.devs {
+		if d.busy {
+			return "watch mode is checking " + serial
+		}
+	}
+	return ""
+}
+
 // check looks at one device and does what decide() says. It holds the device
 // lock, and skips the device while a page action holds it.
 func (w *Watcher) check(ctx context.Context, serial, adbState string) {

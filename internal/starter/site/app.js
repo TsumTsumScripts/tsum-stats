@@ -682,10 +682,12 @@ async function setChannel(url) {
 
 const UPDATE_NAMES = {stats: 'tsum-stats', starter: 'the starter'};
 
-function updateLine(u) {
+// auto: the starter puts this update in and restarts onto it by itself.
+function updateLine(u, auto) {
   return u.disabled ? `${u.current || 'this copy'}: does not update itself (a local build or the source folder).`
-    : u.installed ? `${u.latest} is installed. Close this window's terminal and start the starter again to use it.`
-    : u.available ? `${u.current || '?'}, and ${u.latest} is available.`
+    : u.installed ? (auto ? `${u.latest} is installed. The starter restarts on it by itself once nothing is running.`
+      : `${u.latest} is installed. Close this window's terminal and start the starter again to use it.`)
+    : u.available ? `${u.current || '?'}, and ${u.latest} is available.${auto ? ' It goes in by itself once nothing is running.' : ''}`
     : u.error ? `${u.current || '?'}. Could not check: ${u.error}`
     : u.latest ? `${u.current}, the newest version.`
     : `${u.current || '?'}.`;
@@ -694,23 +696,34 @@ function updateLine(u) {
 function renderUpdate() {
   const all = state.update;
   if (!all) return;
-  const ready = Object.keys(UPDATE_NAMES).filter(k => all[k].available && !all[k].disabled);
+  const auto = k => all.auto && all[k].canRestart && !all[k].disabled;
+  const ready = Object.keys(UPDATE_NAMES).filter(k => !all[k].disabled && (all[k].available || (all[k].installed && auto(k))));
   $('#update-banner').hidden = !ready.length;
   $('#update-banner').title = ready.map(k => `${k === 'stats' ? 'tsum-stats' : 'The starter'} ${all[k].latest} is out.`).join(' ');
   for (const row of $$('[data-update]')) {
     const u = all[row.dataset.update];
-    row.querySelector('[data-update-line]').textContent = updateLine(u);
+    row.querySelector('[data-update-line]').textContent = updateLine(u, auto(row.dataset.update));
     row.querySelector('[data-update-apply]').hidden = !(u.available && !u.disabled);
   }
   $('#update-check').hidden = all.stats.disabled && all.starter.disabled;
-  $('#update-checked').textContent = all.checked ? `Checked ${since(all.checked)}.` : '';
+  $('#update-checked').textContent = [
+    all.checked ? `Checked ${since(all.checked)}${all.auto ? ', and every hour by itself' : ''}.` : '',
+    all.waiting ? `The restart waits for now: ${all.waiting}.` : '',
+  ].filter(Boolean).join(' ');
 }
 
+// Also how the page notices the starter restarted onto an update by itself:
+// a new process answers with a new boot, and the page reloads onto it.
 async function loadUpdate() {
   try {
-    state.update = await api('update');
+    const u = await api('update');
+    if (state.update && u.boot !== state.update.boot) {
+      location.reload();
+      return;
+    }
+    state.update = u;
     renderUpdate();
-  } catch { /* the page still works without it */ }
+  } catch { /* down while it restarts; the page still works without it */ }
 }
 
 async function checkUpdate() {
@@ -822,7 +835,8 @@ async function init() {
   renderStatus();
   loadDevices();
   loadUpdate();
-  setInterval(loadUpdate, 10 * 60 * 1000);
+  setInterval(() => { if (!document.hidden) loadUpdate(); }, 10 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadUpdate(); });
   // Watch mode works in the background; its state is re-read while the page is open.
   setInterval(() => { if (!document.hidden) loadWatch(); }, 10 * 1000);
 }

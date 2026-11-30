@@ -121,3 +121,11 @@ func TestRetryRename(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWithoutOpen(t *testing.T) {
+	got := withoutOpen([]string{"serve", "--open", "--starter", "/b", "--open=true", "--import-dir", "x"})
+	want := []string{"serve", "--starter", "/b", "--import-dir", "x"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("withoutOpen: %q", got)
+	}
+}

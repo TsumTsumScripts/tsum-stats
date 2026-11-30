@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/TsumTsumScripts/tsum-stats/internal/starter"
@@ -43,7 +44,7 @@ func main() {
 			if done, err := selfUpdate(updateURL, log.Printf); err != nil {
 				log.Printf("update check skipped: %v", err)
 			} else if done {
-				restart()
+				restart(os.Args[1:])
 			}
 		}
 		os.Args = append(os.Args, "serve")
@@ -121,7 +122,16 @@ func main() {
 		fmt.Println("Starter:", home, "  Stats:", base+"/")
 		return se.Next()
 	})
-	stats.Register(app, cfg, embedded)
+	quiet := stats.Register(app, cfg, embedded)
+	// Without the starter, which has its own (internal/starter/update.go),
+	// look for updates while serving and restart onto them.
+	var relaunch atomic.Bool
+	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
+		if starterDir == "" && os.Getenv("TSUM_STATS_NO_UPDATE") == "" && updateURL != "" {
+			go autoUpdate(se.Server, quiet, &relaunch)
+		}
+		return se.Next()
+	})
 	if launched {
 		app.OnServe().BindFunc(func(se *core.ServeEvent) error {
 			go openWhenUp(siteURL, siteURL)
@@ -135,6 +145,10 @@ func main() {
 	// The page installed an update: the launcher starts the new version.
 	if st != nil && st.RestartCode() != 0 {
 		os.Exit(st.RestartCode())
+	}
+	// An update went in while serving: start it, on the page already open.
+	if relaunch.Load() {
+		restart(withoutOpen(os.Args[1:]))
 	}
 }
 

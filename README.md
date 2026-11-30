@@ -38,7 +38,8 @@ has `tsum-stats-windows-amd64.zip`.
 
 It opens in your browser at <http://127.0.0.1:8090>. Starting it again while it
 runs just opens the page. Stop it with Ctrl+C in its window. It updates itself
-from new releases, checking a sha256 before replacing itself;
+from new releases, checking a sha256 before replacing itself: on each start,
+and within the hour while it runs, restarting once no round is about to end;
 `TSUM_STATS_NO_UPDATE=1` turns that off. Data lives in your user config folder
 under `TsumTsumStats/data` (`--dir` changes it).
 

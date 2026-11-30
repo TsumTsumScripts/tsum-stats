@@ -77,7 +77,27 @@ place, so a shell still reading a script keeps the old file, and a failed
 rename puts back the ones already moved. Then the route shuts the HTTP server
 down (closing the stats page's realtime stream if it holds on), PocketBase's
 `Execute` closes the database, and main exits with the launcher's restart
-code. `boot` in `GET /update` tells the page a new process from the old one.
+code. `boot` in `GET /update` tells the page a new process from the old one;
+the page reads it every 10 seconds and reloads when it changes.
+
+Nobody has to press the button: `autoUpdate` (`starter/update.go`) checks both
+pins every hour, installs a newer tsum-stats at once (`installStats`; the
+binary waits on disk), and when a launcher can restart onto what is new
+(`restartPending`) takes a quiet moment from `stats.Quiet` (`Hold`), installs
+the scripts (`installForRestart`) and leaves with the exit code. Without the
+starter, `autoUpdate` in `update.go` does the same for the binary alone and main
+starts it again itself (`restart`, without `--open`).
+
+`stats.Quiet` (`internal/stats/quiet.go`) is the one place that knows what a
+restart could cut short. A middleware counts requests other than GET (bar
+PocketBase's realtime subscribe) while they run, and the minute after; checks
+are added for a publish (`Publisher`), for rounds (`Events.roundUnderway`: a
+round more than `roundStartGrace` past `round.start`, one being tallied, or a
+device first heard mid-run that no round event has placed yet, for up to
+`roundUnknownFor`) and, from the starter, watch mode (`Watcher.working`). Once
+held, requests other than GET get a 503 until the process ends, so nothing new
+starts during the restart. `LiveRound.arrived` is this computer's clock, so a
+device's clock does not matter.
 
 ## Where the data comes from
 
