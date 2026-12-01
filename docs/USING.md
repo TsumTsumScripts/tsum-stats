@@ -811,8 +811,9 @@ What it will and will not touch:
 
 **GAP Companion** (the phone app and web dashboard that watch and run GAP) can
 keep a private copy of your stats, to look at and share from your phone or any
-browser. It is the same page as this one, with your data, but only you can open
-it, from GAP Companion. It needs a GAP Companion account with an active plan.
+browser. It is the same page as this one, with your data. Only you can open it,
+from GAP Companion, unless you make a share link there ([Sharing it](#sharing-it)).
+It needs a GAP Companion account with an active plan.
 
 1. Open **⋯ → GAP Companion** and press **Link this computer**. It shows a QR
    code and a code like `K7Q3-9MZD`.
@@ -842,6 +843,23 @@ What it sends and keeps:
   copy. Unlinking in GAP Companion (Account → Linked apps) does the same, and
   this dialog then says so.
 - GAP Companion deletes a copy nobody has published to for 90 days.
+
+### Sharing it
+
+In GAP Companion, **Share** on the page makes a link anyone can open, without
+signing in, for 1, 7 or 30 days. It shows the page read-only, with every
+publish after it too, until it expires or you turn it off (Share → Turn off).
+Sharing needs a paid plan (not the free trial).
+
+- Companion lists what this program says the page holds (**Device names** and
+  **Include which Tsums I own**). Changing either here turns your links off,
+  so a link never shows more than you agreed to: the GAP Companion dialog asks
+  first.
+- A round's exact score, coins and time can identify your game account to
+  anyone who can match them against the game's records, whatever the link
+  says. Share with people you would show your game account to.
+- Whoever opens a link sees "Shared from GAP Companion", until when it works,
+  and a link to report the page.
 
 ## Contributing to the global stats
 

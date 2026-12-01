@@ -30,6 +30,9 @@ type fakeCompanion struct {
 	refuse   int               // answer blob and commit calls with this status
 	blobs    map[string][]byte // sha -> gzip bytes
 	files    map[string]string // the committed page
+	about    []string          // what the page says it holds
+	shared   int               // its live share links; a commit with new words turns them off
+	old      bool              // a server from before share links: no "about" in its answers
 	uploads  []string          // every blob sha taken, in order
 	commits  int
 	unlinked int
@@ -79,7 +82,13 @@ func (f *fakeCompanion) api(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/app/page":
-		out := map[string]any{"id": "app-1", "files": f.files}
+		out := map[string]any{"id": "app-1", "files": f.files, "shared": f.shared}
+		if !f.old {
+			out["about"] = f.about
+			if f.about == nil {
+				out["about"] = []string{}
+			}
+		}
 		if f.renewTo != "" {
 			out["credential"], f.cred, f.renewTo = f.renewTo, f.renewTo, ""
 		}
@@ -107,6 +116,7 @@ func (f *fakeCompanion) api(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Title string            `json:"title"`
 			Files map[string]string `json:"files"`
+			About []string          `json:"about"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		for _, sha := range body.Files {
@@ -115,7 +125,10 @@ func (f *fakeCompanion) api(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		f.files, f.commits = body.Files, f.commits+1
+		if strings.Join(body.About, "\n") != strings.Join(f.about, "\n") {
+			f.shared = 0
+		}
+		f.files, f.about, f.commits = body.Files, body.About, f.commits+1
 		answer(200, map[string]any{"id": "app-1"})
 	case r.Method == http.MethodDelete && r.URL.Path == "/v1/app":
 		f.unlinked++
@@ -344,5 +357,58 @@ func TestCompanionUnlink(t *testing.T) {
 	_ = c2.Unlink()
 	if st := c2.State(); st.Linked || !strings.Contains(st.Error, "Linked apps") {
 		t.Fatalf("offline unlink: %+v", st)
+	}
+}
+
+// What the page holds goes with every commit; new words alone commit (and Companion turns the
+// share links off), and the page hears how many links there are.
+func TestCompanionAboutAndShareLinks(t *testing.T) {
+	app := testApp(t)
+	addRounds(t, app, globalRound("0192b-1", 3*time.Hour))
+	f := newFakeCompanion(t)
+	c := linked(t, app, f)
+
+	publishNow(t, c)
+	if want := []string{"Device names are hidden (Device 1, Device 2)", "Includes which Tsums you own"}; strings.Join(f.about, "|") != strings.Join(want, "|") {
+		t.Fatalf("about: %q", f.about)
+	}
+	f.mu.Lock()
+	f.shared = 2
+	f.mu.Unlock()
+	if st := publishNow(t, c); st.Message != "Up to date" || st.Shared != 2 {
+		t.Fatalf("unchanged: %+v", st)
+	}
+	f.mu.Lock()
+	f.shared = 3
+	f.mu.Unlock()
+	if n := c.Links(); n != 3 || c.State().Shared != 3 {
+		t.Fatalf("Links: %d, state %d", n, c.State().Shared)
+	}
+
+	// Only the words change (no Tsum lists to leave out): a commit all the same, and the links go.
+	_, commits := f.counts()
+	if err := c.SetOptions(CompanionOptions{Devices: DevicesAnonymous, Collection: false}); err != nil {
+		t.Fatal(err)
+	}
+	st := publishNow(t, c)
+	_, commits2 := f.counts()
+	if commits2 != commits+1 || f.about[1] != "Leaves out which Tsums you own" || st.Shared != 0 || f.shared != 0 {
+		t.Fatalf("new words: %d commits (was %d), about %q, state %+v", commits2, commits, f.about, st)
+	}
+}
+
+// A server from before share links says nothing about the words: an unchanged page stays unsent.
+func TestCompanionOlderServer(t *testing.T) {
+	app := testApp(t)
+	addRounds(t, app, globalRound("0192c-1", 3*time.Hour))
+	f := newFakeCompanion(t)
+	f.old = true
+	c := linked(t, app, f)
+	publishNow(t, c)
+	if st := publishNow(t, c); st.Message != "Up to date" {
+		t.Fatalf("an unchanged page went again: %+v", st)
+	}
+	if _, commits := f.counts(); commits != 1 {
+		t.Fatalf("%d commits", commits)
 	}
 }

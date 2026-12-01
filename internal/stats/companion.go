@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -27,7 +28,8 @@ import (
 // This computer links once with a code the player confirms in Companion; after that it uploads
 // the snapshot's data files (snapshot.go, DataOnly) whenever the stats change. Companion shows
 // them in the stats viewer on the global site (`vite build --mode companion`), opened from
-// Companion's Pages. The server side is gap-companion's docs/PAGES.md.
+// Companion's Pages, and to anyone the player sends a share link from there. The server side is
+// gap-companion's docs/PAGES.md.
 
 // TopicCompanion carries the publisher's state to the page as it changes.
 const TopicCompanion = "ts/companion"
@@ -72,6 +74,10 @@ type CompanionState struct {
 	AfterMin int `json:"afterMin"`
 	BusyMin  int `json:"busyMin"`
 
+	// Share links the page has in GAP Companion, as last heard (Links asks again). A change of
+	// choices turns them off, so the page warns first.
+	Shared int `json:"shared"`
+
 	// The last publish.
 	PublishedAt string `json:"publishedAt,omitempty"`
 	Bytes       int64  `json:"bytes,omitempty"`
@@ -115,6 +121,7 @@ type CompanionPublisher struct {
 	changedAt time.Time // when it last changed
 	sentFP    string    // what the last good publish was of
 	tried     time.Time // the last publish attempt
+	shared    int       // the page's share links, as GAP Companion last said
 }
 
 // NewCompanionPublisher reads any saved link from dataDir. server "" turns it off. site is the
@@ -156,6 +163,7 @@ func (c *CompanionPublisher) view() CompanionState {
 	s.Collection = !c.saved.NoOwned
 	s.PublishedAt, s.Bytes, s.Rounds = c.saved.PublishedAt, c.saved.Bytes, c.saved.Rounds
 	s.AfterMin, s.BusyMin = int((c.settle+c.tick)/time.Minute), int(c.hourly/time.Minute)
+	s.Shared = c.shared
 	return s
 }
 
@@ -494,13 +502,21 @@ func (c *CompanionPublisher) upload(cred string, o SnapshotOptions) (uploadResul
 	defer cancel()
 	var page struct {
 		Files      map[string]string `json:"files"`
+		About      *[]string         `json:"about"` // nil: a server from before share links
+		Shared     int               `json:"shared"`
 		Credential string            `json:"credential"`
 	}
 	if err := c.call(ctx, http.MethodGet, "/v1/app/page", cred, "", nil, &page); err != nil {
 		return out, err
 	}
 	cred = c.renew(cred, page.Credential)
-	if sameData(files, page.Files) {
+	c.noteShared(page.Shared)
+	about := companionAbout(o)
+	// New words alone are a commit too (the blobs are all there): Companion shows them, and turns
+	// the share links off, which showed the page as the old words said. A server too old to know
+	// them answers none: nothing new to send it.
+	newAbout := page.About != nil && !slices.Equal(about, *page.About)
+	if sameData(files, page.Files) && !newAbout {
 		return out, nil
 	}
 	have := map[string]bool{}
@@ -525,7 +541,7 @@ func (c *CompanionPublisher) upload(cred string, o SnapshotOptions) (uploadResul
 	for n, f := range files {
 		shas[n] = f.sha
 	}
-	body, _ := json.Marshal(map[string]any{"title": companionTitle, "files": shas})
+	body, _ := json.Marshal(map[string]any{"title": companionTitle, "files": shas, "about": about})
 	var done struct {
 		Credential string `json:"credential"`
 	}
@@ -533,8 +549,57 @@ func (c *CompanionPublisher) upload(cred string, o SnapshotOptions) (uploadResul
 		return out, err
 	}
 	c.renew(cred, done.Credential)
+	if newAbout {
+		c.noteShared(0)
+	}
 	out.sent = true
 	return out, nil
+}
+
+// companionAbout says what the page holds, in the words GAP Companion shows before the player
+// shares it (gap-companion docs/PAGES.md, "about"). Companion turns the page's share links off
+// when they change, so a link never shows more than the player agreed to.
+func companionAbout(o SnapshotOptions) []string {
+	devices := map[string]string{
+		DevicesAnonymous: "Device names are hidden (Device 1, Device 2)",
+		DevicesHide:      "Device names are left out",
+		DevicesKeep:      "Device names are shown as they are",
+	}[cmpOr(o.Devices, DevicesAnonymous)]
+	owned := "Includes which Tsums you own"
+	if o.NoOwned {
+		owned = "Leaves out which Tsums you own"
+	}
+	return []string{devices, owned}
+}
+
+func (c *CompanionPublisher) noteShared(n int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.shared = n
+}
+
+// Links asks GAP Companion how many share links the page has now, so the page can warn before a
+// change of choices turns them off. When Companion can't say, the last count it gave.
+func (c *CompanionPublisher) Links() int {
+	c.mu.Lock()
+	cred := c.saved.Credential
+	c.mu.Unlock()
+	if cred == "" {
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var page struct {
+		Shared     int    `json:"shared"`
+		Credential string `json:"credential"`
+	}
+	if err := c.call(ctx, http.MethodGet, "/v1/app/page", cred, "", nil, &page); err == nil {
+		c.renew(cred, page.Credential)
+		c.noteShared(page.Shared)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.shared
 }
 
 // sameData: the server's page already holds these files, the manifest aside (it changes on

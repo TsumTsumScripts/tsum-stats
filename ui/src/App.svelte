@@ -217,7 +217,7 @@
           <Dropdown bind:this={moreMenu} id="more-btn" title="Share, GAP Companion, theme{starter ? ', service starter' : ''}">
             {#snippet label()}<span aria-label="More">⋯</span>{/snippet}
             <button type="button" class="btn" id="share-btn" onclick={() => { moreMenu.close(); publishDialog.open(); }}>Share a snapshot</button>
-            <button type="button" class="btn" id="companion-btn" title="A private copy of your stats in GAP Companion" onclick={() => { moreMenu.close(); companionDialog.open(); }}>GAP Companion</button>
+            <button type="button" class="btn" id="companion-btn" title="A copy of your stats in GAP Companion, to open there or share with a link" onclick={() => { moreMenu.close(); companionDialog.open(); }}>GAP Companion</button>
             {#if starter}<a class="btn" id="starter-btn" href="/starter/">Service starter</a>{/if}
             <ThemePicker />
           </Dropdown>

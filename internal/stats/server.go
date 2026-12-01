@@ -406,6 +406,10 @@ func registerRoutes(se *core.ServeEvent, events *Events, importer *Importer, pul
 	g.GET("/companion", func(e *core.RequestEvent) error {
 		return e.JSON(http.StatusOK, companion.State())
 	})
+	// Asks Companion how many share links the page has, before a change of choices turns them off.
+	g.GET("/companion/links", func(e *core.RequestEvent) error {
+		return e.JSON(http.StatusOK, map[string]int{"shared": companion.Links()})
+	})
 	g.POST("/companion/link", func(e *core.RequestEvent) error {
 		if err := companion.Link(); err != nil {
 			return e.BadRequestError(err.Error(), err)
