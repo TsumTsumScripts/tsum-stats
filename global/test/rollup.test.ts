@@ -449,4 +449,20 @@ describe("budget", () => {
     expect(n).toBeGreaterThan(10);
     expect(await one("SELECT count(*) AS n FROM dirty_days")).toEqual({ n: 0 });
   });
+
+  it("publishes the newest days first, so a backlog of old days never holds up today's", async () => {
+    const c = await joinNew(NOW - 30 * DAY_MS);
+    // A round every six hours for 30 days, the last one today: 31 days to publish.
+    const recs = Array.from({ length: 120 }, (_, i) => record({ at: NOW - 30 * DAY_MS + i * 6 * 3600_000 }));
+    for (let i = 0; i < recs.length; i += 50) await upload(c.key, recs.slice(i, i + 50));
+    const today = dayOf(NOW / 1000);
+    const tight = counted({ ...env, RUN_QUERY_BUDGET: "30", RUN_R2_BUDGET: "6" });
+    const first = await runJob(tight.env, NOW);
+    expect(first).toMatchObject({ folded: 120, more: true, manifest: true });
+    expect(first.rendered.length).toBeGreaterThan(0);
+    expect(first.rendered.length).toBeLessThan(31);
+    expect(first.rendered[0]).toContain(`day-${today}.`);
+    expect(first.rendered).toEqual([...first.rendered].sort().reverse());
+    expect((await manifest()).last?.slice(0, 10)).toBe(today);
+  });
 });

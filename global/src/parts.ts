@@ -171,13 +171,14 @@ function throwAway(job: Job, file: string): void {
 }
 
 /**
- * Step 2: publishes again the part of each day whose tables changed, oldest
- * first, while the run's queries, R2 operations and bytes last. A month part
- * is built once however many of its days changed.
+ * Step 2: publishes again the part of each day whose tables changed, newest
+ * first, while the run's queries, R2 operations and bytes last: the days
+ * being played never wait behind a backlog of old days a correction moved.
+ * A month part is built once however many of its days changed.
  */
 export async function renderStep(job: Job): Promise<void> {
   const { run } = job;
-  const days = [...job.render].sort();
+  const days = [...job.render].sort().reverse();
   for (const day of days) {
     if (job.rendered.has(day)) continue;
     const range = partFor(job, day);

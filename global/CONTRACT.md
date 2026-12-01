@@ -1031,8 +1031,10 @@ The steps:
       such day (§2.5); its recompute then applies the bounds. A day still in
       D1 needs none of this.
 2. **Render** the part (§4.2) of each day whose tables changed (`state`
-   `render` keeps the days still to do), oldest first. A replaced file goes
-   to `state` `trash` (step 6).
+   `render` keeps the days still to do), newest first: today's rounds are
+   published by the next run that gets this far, however many old days a
+   correction left to publish again. A replaced file goes to `state` `trash`
+   (step 6).
 3. **Unlink** (§2.4), day by day, about `UNLINK_CHUNK` rounds a run per
    contributor in whole days.
    - 3b. A **restored** day's rounds leave D1 again once it is recomputed.
