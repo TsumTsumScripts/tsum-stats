@@ -4,7 +4,7 @@
 // the coin rules, on open, archived and dropped days alike.
 import { beforeEach, describe, expect, it } from "vitest";
 import { dayOf } from "../src/days";
-import { boundsOf } from "../src/lists";
+import { boundsOf, changedSpan } from "../src/lists";
 import { ADMIN, DAY_MS, NOW, TAG_A, TAG_B, admin, call, env, joinNew, json, one, r2json, r2keys, rollup, rows, series, upload, wipe } from "./helpers";
 import { checkAgainstReference, counted } from "./reference";
 import { sqlTime } from "../../ui/src/lib/snapshot/engine.js";
@@ -155,8 +155,10 @@ describe("a list's bounds on the rounds", () => {
     ]);
     await checkAgainstReference(new Set());
     // A second list after everything reads 3 as well: the rounds between the two are pinned at 3, and count as trusted evidence.
+    // Only the days since the first list are made again: what the lists say of the time before it has not changed.
     await send(c.key, { lists: [list("d2", NOW, { mickey: 3, ...OTHERS })] });
-    await job();
+    const second = await job();
+    expect(new Set(second.flatMap(r => r.recomputed))).toEqual(new Set([day(1), day(0)]));
     expect(await cells(`WHERE day = '${day(1)}'`)).toEqual([{ day: day(1), skill: 3, stated: 6, n: 7 }]);
     expect(await rows(`SELECT skill, trusted, sum(n) AS n FROM skill_units GROUP BY skill, trusted`)).toEqual([{ skill: 3, trusted: 0, n: 9 }, { skill: 3, trusted: 1, n: 9 }]);
     await checkAgainstReference(new Set());
@@ -164,6 +166,30 @@ describe("a list's bounds on the rounds", () => {
     await upload(c.key, series(2, { skill: 1, end: NOW + 3600_000 }), NOW + 2 * 3600_000);
     await rollup(NOW + 2 * 3600_000);
     expect(await cells(`WHERE day = '${day(0)}'`)).toEqual([{ day: day(0), skill: 3, stated: 1, n: 2 }, { day: day(0), skill: 3, stated: 2, n: 6 }]);
+    // A late round the lists give the level it was recorded at: one the script read itself is in the sums as
+    // the recompute would have it, and its day is left alone; a typed one becomes trusted, so its day is made again.
+    const late = NOW + 3 * 3600_000;
+    await upload(c.key, series(1, { skill: 3, end: NOW - 2 * 3600_000, version: "6.0b2" }), late);
+    expect(await one("SELECT count(*) AS n FROM dirty_days")).toEqual({ n: 0 });
+    await upload(c.key, series(1, { skill: 3, end: NOW - 3 * 3600_000 }), late);
+    expect(await rows("SELECT day FROM dirty_days")).toEqual([{ day: day(0) }]);
+    await rollup(late);
+    expect(await rows(`SELECT skill, trusted, sum(n) AS n FROM skill_units WHERE day = '${day(0)}' GROUP BY skill, trusted`)).toEqual([{ skill: 3, trusted: 0, n: 2 }, { skill: 3, trusted: 1, n: 8 }]);
+    await checkAgainstReference(new Set());
+  });
+
+  it("makes again only the days of the time a bound changed over", () => {
+    // A new list after the last: the time since the list before it, and no end when the level rose.
+    expect(changedSpan([[0, 0, 5], [100, 5, 0]], [[0, 0, 5], [100, 5, 5], [200, 5, 0]])).toEqual([100, 200]);
+    expect(changedSpan([[0, 0, 5], [100, 5, 0]], [[0, 0, 5], [100, 5, 6], [200, 6, 0]])).toEqual([100, null]);
+    // The first lists, a link taken back: every round's time.
+    expect(changedSpan([], [[0, 0, 5], [100, 5, 0]])).toEqual([0, null]);
+    expect(changedSpan([[0, 0, 5], [100, 5, 0]], [])).toEqual([0, null]);
+    // An older list found later changes the time up to the next list only.
+    expect(changedSpan([[0, 0, 5], [300, 5, 0]], [[0, 0, 2], [100, 2, 5], [300, 5, 0]])).toEqual([0, 300]);
+    // The same said in other rows moves nothing.
+    expect(changedSpan([[0, 0, 5], [100, 5, 0]], [[0, 0, 5], [50, 0, 5], [100, 5, 0]])).toBeNull();
+    expect(changedSpan([[0, 0, 5]], [[0, 0, 5]])).toBeNull();
   });
 
   it("follows a link and its withdrawal, and never another contributor's lists", async () => {

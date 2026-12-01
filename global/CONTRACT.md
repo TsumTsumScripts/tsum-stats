@@ -313,8 +313,11 @@ again), its quota (`429 quota`, on accepted rows) and today's budget
   days, so its `pending` sums are never counted twice (§3.2: `skip`). A start
   day never moves, since it comes from the key; and the start days of the
   new rounds its contributor's Tsum Lists bound (`skill_bound`, read with the
-  batch's other rows: a round they move, or give one level): the upload's
-  sums file a round as recorded, its day's recompute by the lists;
+  batch's other rows: a round they move, or give one level when its script
+  version did not read the level itself): the upload's sums file a round as
+  recorded, its day's recompute by the lists. A round the lists give the
+  level it was recorded at, from a version with Auto Set Skill Level, is in
+  the sums as the recompute would have it, and marks no day;
 - `devices`: per device with a round that passed the checks (duplicates and
   unchanged rows included, so a player's second install shows up): insert or
   widen first/last seen; `rounds` adds newly inserted rows. A row is written
@@ -1009,8 +1012,15 @@ The steps:
       stretches of time with their floor and cap (`accounts.js: segmentsOf`:
       from 0, then from each list's stamp; equal neighbours merged; nothing
       for a Tsum whose readings bound nothing). Only the device's Tsums whose
-      rows differ are written; the days that device played them (by
-      `skill_units`) go into `dirty_days` when their rounds are in D1,
+      rows differ are written. **The days to recompute are those of the
+      time the rows differ over** (`lists.ts: changedSpan`: from the first
+      time the old and the new rows say different things until the last, no
+      end when the newest stretch differs): the days that device played the
+      Tsum with a `skill_units` row whose rounds (`first` to `last`) reach
+      into it. So a new list after the last one makes again the days since
+      the list before it, not the device's whole history; a contributor's
+      first lists, or a link changed, every day they bound. Those days go
+      into `dirty_days` when their rounds are in D1,
       **archived or not**, and into `state` `evidence_days` when they have
       left it. The same step writes each list not yet archived, and the
       links when one changed, to `archive/lists/` (§3.4), a few a run; the

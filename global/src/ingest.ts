@@ -312,8 +312,10 @@ export async function ingest(records: Record<string, unknown>[], env: Env, c: Co
       d.rounds++;
       // The sums below file a round as recorded. Where its account's Tsum Lists say otherwise (or give
       // it one level, which the evidence counts as trusted), its day's recompute files it by them.
+      // A round they give the level it was recorded at, from a version that reads its level itself,
+      // is trusted already: the sums have it as the recompute would, and its day is left alone.
       const b = bounds.get(`${r.tsum}|${r.build}|${r.device}`)?.filter(x => x.from_at <= r.playedAt).at(-1);
-      if (b && r.skill >= 1 && ((b.cap > 0 && r.skill > b.cap) || r.skill < b.floor || (b.cap > 0 && b.floor === b.cap))) changedDays.add(day);
+      if (b && r.skill >= 1 && ((b.cap > 0 && r.skill > b.cap) || r.skill < b.floor || (b.cap > 0 && b.floor === b.cap && !trustedVersion(r.version)))) changedDays.add(day);
     } else if (s.contributor !== c.id) {
       duplicates++;
     } else if (same(s, r)) {

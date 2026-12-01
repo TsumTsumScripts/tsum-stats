@@ -13,7 +13,8 @@
 // (ui/src/lib/accounts.js, which the local server ports), links each of its
 // devices to an account, and keeps the result in skill_bound, which a day's
 // full recompute applies ahead of the coin rules (rollup.ts: DAY_SOURCE). The
-// days a changed bound can move go into dirty_days. It also writes each new
+// days a changed bound can move (those of the time it changed over) go into
+// dirty_days. It also writes each new
 // list, and the links when they change, to archive/lists/.
 import { groupAccounts, readingsOf, segmentsOf } from "../../ui/src/lib/accounts.js";
 import { parseTime } from "../../ui/src/lib/snapshot/engine.js";
@@ -209,9 +210,39 @@ export function boundsOf(
   return out;
 }
 
-/** The days with rounds of the (tsum, build, device) triples ?1, by skill_units. */
+/**
+ * Where two sets of one device's Tsum's stretches ([from_at, floor, cap],
+ * each until the next; nothing bounds the time before the first) say
+ * different things: [from, to), from the first time they differ until the
+ * last (to: null, no end), or null when they say the same. A round whose end
+ * is outside it is filed as it was, whatever else changed.
+ */
+export function changedSpan(was: [number, number, number][], now: [number, number, number][]): [number, number | null] | null {
+  const at = (segs: [number, number, number][], t: number) => {
+    let said = "0:0";
+    for (const [from, floor, cap] of segs) if (from <= t) said = `${floor}:${cap}`;
+    return said;
+  };
+  const a = [...was].sort((x, y) => x[0] - y[0]), b = [...now].sort((x, y) => x[0] - y[0]);
+  const times = [...new Set([...a, ...b].map(([from]) => from))].sort((x, y) => x - y);
+  let span: [number, number | null] | null = null;
+  times.forEach((t, i) => {
+    if (at(a, t) === at(b, t)) return;
+    span = [span ? span[0] : t, i + 1 < times.length ? times[i + 1] : null];
+  });
+  return span;
+}
+
+/**
+ * The days with rounds a changed bound can move, by skill_units: of each
+ * [tsum, build, device, from, to] of ?1, the days with a row whose rounds
+ * (first to last, each a round's end) reach into from-to (to null: no end).
+ * The days outside it are left alone: a new list bounds the time since the
+ * one before it, not the months before that.
+ */
 const DAYS_OF = `SELECT DISTINCT u.day FROM json_each(?1) c JOIN skill_units u
-  ON u.tsum = c.value ->> 0 AND u.build = c.value ->> 1 AND u.device = c.value ->> 2`;
+  ON u.tsum = c.value ->> 0 AND u.build = c.value ->> 1 AND u.device = c.value ->> 2
+    AND u.last >= c.value ->> 3 AND (c.value ->> 4 IS NULL OR u.first < c.value ->> 4)`;
 /** Of those, the ones whose rounds are in D1 (after ?2, dropped_through, or restored: ?3): to recompute. */
 const DIRTY = `INSERT OR IGNORE INTO dirty_days (day) SELECT day FROM (${DAYS_OF}) WHERE day > ?2 OR day IN (SELECT value FROM json_each(?3))`;
 /** And the ones whose rounds have left D1, into state evidence_days: they wait for a restore (admin restore {evidence}). */
@@ -245,20 +276,26 @@ export async function evidenceStep(job: Job): Promise<void> {
     const said = links.results as unknown as { build: number; device: string; list: string | null; archived: number }[];
     const want = boundsOf(mine.map(l => ({ ...l, readings: JSON.parse(l.readings) })), said,
       (devices.results as { device_hash: string }[]).map(d => d.device_hash), new Set((recent.results as { tsum: string }[]).map(r => r.tsum)));
-    // Per device's Tsum, its rows as one word: the ones that differ are written, and their days made again.
-    const word = (rows: BoundRow[]) => {
-      const m = new Map<string, string[]>();
+    // Per device's Tsum, its rows: the ones that differ are written, and the days of the time they differ over made again.
+    const byTsum = (rows: BoundRow[]) => {
+      const m = new Map<string, [number, number, number][]>();
       for (const [t, b, d, from, floor, cap] of rows) {
         const k = JSON.stringify([t, b, d]);
-        m.set(k, [...(m.get(k) ?? []), `${from}:${floor}:${cap}`]);
+        m.set(k, [...(m.get(k) ?? []), [from, floor, cap]]);
       }
-      return new Map([...m].map(([k, v]) => [k, v.sort().join(",")]));
+      return m;
     };
-    const now = word(want), was = word((bounds.results as { tsum: string; build: number; device: string; from_at: number; floor: number; cap: number }[])
+    const now = byTsum(want), was = byTsum((bounds.results as { tsum: string; build: number; device: string; from_at: number; floor: number; cap: number }[])
       .map(b => [b.tsum, b.build, b.device, b.from_at, b.floor, b.cap]));
-    const changed = [...new Set([...now.keys(), ...was.keys()])].filter(k => now.get(k) !== was.get(k));
+    const word = (segs: [number, number, number][] = []) => segs.map(x => x.join(":")).sort().join(",");
+    const changed = [...new Set([...now.keys(), ...was.keys()])].filter(k => word(now.get(k)) !== word(was.get(k)));
     if (changed.length) {
       const triples = JSON.stringify(changed.map(k => JSON.parse(k)));
+      // Rows can differ and say the same (a stretch split in two): those are written and move no day.
+      const spans = JSON.stringify(changed.flatMap(k => {
+        const span = changedSpan(was.get(k) ?? [], now.get(k) ?? []);
+        return span ? [[...JSON.parse(k), ...span]] : [];
+      }));
       const rows = want.filter(([t, b, d]) => changed.includes(JSON.stringify([t, b, d])));
       if (!run.canWrite(2 * (rows.length + changed.length) + 40)) {
         job.more = true;
@@ -269,9 +306,9 @@ export async function evidenceStep(job: Job): Promise<void> {
         run.stmt(`DELETE FROM skill_bound WHERE contributor = ?2 AND (tsum, build, device) IN (SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?1))`, triples, id),
         run.stmt(`INSERT INTO skill_bound (tsum, build, device, contributor, from_at, floor, cap)
           SELECT value ->> 0, value ->> 1, value ->> 2, ?2, value ->> 3, value ->> 4, value ->> 5 FROM json_each(?1)`, JSON.stringify(rows), id),
-        // The days those devices played those Tsums: recomputed when their rounds are in D1, else kept for a restore.
-        run.stmt(DIRTY, triples, dropped, restored),
-        run.stmt(EVIDENCE_DAYS, triples, dropped, restored),
+        // The days those devices played those Tsums in the time that changed: recomputed when their rounds are in D1, else kept for a restore.
+        run.stmt(DIRTY, spans, dropped, restored),
+        run.stmt(EVIDENCE_DAYS, spans, dropped, restored),
       ]);
       job.more = true; // the days it marked are the next run's
       job.report.evidence.push(id);
