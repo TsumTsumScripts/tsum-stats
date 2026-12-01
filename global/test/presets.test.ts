@@ -8,6 +8,10 @@ import { NOW, admin, call, env, joinNew, json, one, rollup, wipe } from "./helpe
 beforeEach(wipe);
 
 const CODE = data.cases[3].code; // "enums with ids": a skill and a bubble strategy
+/** Its skill type, from the synced table: the script's sample changes with each sync. */
+const SKILL = data.cases[3].values.skillType;
+/** CODE with its checksum character changed, so it no longer matches the body. */
+const UNSEALED = `TSUM4-${CODE[6] === "A" ? "B" : "A"}${CODE.slice(7)}`;
 const submit = (key: string, body: Record<string, unknown>, now = NOW) => call("/api/v1/presets", { body, key, now });
 const A64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 /** A code with this body and a checksum that matches it. */
@@ -30,7 +34,7 @@ describe("presets", () => {
     expect(await published()).toBeNull();
     await rollup();
     const doc = await published();
-    expect(doc!.presets).toEqual([expect.objectContaining({ id, name: "Fast Cabbage", code: CODE, skill: "cabbage_mickey", tsum: null, description: "Coins first" })]);
+    expect(doc!.presets).toEqual([expect.objectContaining({ id, name: "Fast Cabbage", code: CODE, skill: SKILL, tsum: null, description: "Coins first" })]);
     // Served from R2 like the manifest.
     const got = await call("/data/global/presets.json");
     expect(got.status).toBe(200);
@@ -41,7 +45,7 @@ describe("presets", () => {
     const c = await joinNew();
     const cases: [Record<string, unknown>, number, string][] = [
       [{ code: "not a code" }, 400, "bad-code"],
-      [{ code: CODE.replace(".Og.", ".Oz.") }, 400, "bad-code"], // checksum no longer matches
+      [{ code: UNSEALED }, 400, "bad-code"], // checksum no longer matches
       [{ code: "TSUM3-abc.def~", name: "Old" }, 400, "old-code"],
       [{ code: `${CODE} ${data.cases[2].code}`, name: "Two" }, 400, "bad-code"],
       [{ code: CODE }, 400, "bad-name"],
