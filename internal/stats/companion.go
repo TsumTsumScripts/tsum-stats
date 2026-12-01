@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -88,6 +89,7 @@ type companionSaved struct {
 type CompanionPublisher struct {
 	file    string
 	server  string
+	site    fs.FS // the built-in site: only its theme list goes, the viewer has the files
 	db      func() dbx.Builder
 	version string
 	notify  func(CompanionState)
@@ -110,10 +112,11 @@ type CompanionPublisher struct {
 	tried     time.Time // the last publish attempt
 }
 
-// NewCompanionPublisher reads any saved link from dataDir. server "" turns it off.
-func NewCompanionPublisher(dataDir, server string, db func() dbx.Builder, version string, notify func(CompanionState)) *CompanionPublisher {
+// NewCompanionPublisher reads any saved link from dataDir. server "" turns it off. site is the
+// built-in site, for the manifest's theme list (not --web-dir's: the viewer has only these).
+func NewCompanionPublisher(dataDir, server string, site fs.FS, db func() dbx.Builder, version string, notify func(CompanionState)) *CompanionPublisher {
 	c := &CompanionPublisher{
-		file: filepath.Join(dataDir, "companion.json"), server: strings.TrimRight(server, "/"), db: db, version: version, notify: notify,
+		file: filepath.Join(dataDir, "companion.json"), server: strings.TrimRight(server, "/"), site: site, db: db, version: version, notify: notify,
 		http: &http.Client{Timeout: 2 * time.Minute}, now: time.Now,
 		tick: 5 * time.Minute, settle: 5 * time.Minute, hourly: time.Hour, daily: 24 * time.Hour, pollMin: time.Second,
 		wake: make(chan struct{}, 1),
@@ -468,7 +471,7 @@ func (c *CompanionPublisher) upload(cred string, o SnapshotOptions) (uploadResul
 		return out, err
 	}
 	defer os.RemoveAll(dir)
-	exp, err := ExportSnapshot(c.db(), nil, dir, o)
+	exp, err := ExportSnapshot(c.db(), c.site, dir, o)
 	if err != nil {
 		return out, err
 	}

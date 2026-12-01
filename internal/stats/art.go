@@ -10,9 +10,10 @@ import (
 )
 
 // DefaultArtURL is where a Tsum's portrait lives, with %s its id (IMAGE_URL in
-// ui/src/lib/util.js). That origin sends no CORS headers, so the page cannot
-// read the files to put them in a copied card's picture; Art fetches them for
-// it, same origin, at /api/stats/art/{id}.
+// ui/src/lib/util.js). That origin's CORS headers are a CDN setting kept in no
+// repo (it answers any origin today), so the page does not count on them to read
+// the files for a copied card's picture: Art fetches them for it, same origin, at
+// /api/stats/art/{id}.
 const DefaultArtURL = "https://tsum-assets.gapscripts.app/tsums/block_%s_l.png"
 
 // artID is what a Tsum id looks like; anything else is refused before a fetch.

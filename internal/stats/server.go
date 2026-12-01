@@ -134,7 +134,7 @@ func Register(app core.App, cfg *Config, embedded fs.FS) *Quiet {
 		contributor := NewContributor(se.App.DataDir(), cfg.GlobalURL, CatalogMedalTsums(embedded), se.App.DB, cfg.Version,
 			func(st GlobalState) { bc.send(TopicGlobal, st) })
 		go contributor.Run(stop)
-		companion := NewCompanionPublisher(se.App.DataDir(), cfg.CompanionURL, se.App.DB, cfg.Version,
+		companion := NewCompanionPublisher(se.App.DataDir(), cfg.CompanionURL, embedded, se.App.DB, cfg.Version,
 			func(st CompanionState) { bc.send(TopicCompanion, st) })
 		quiet.Add(companion.publishing)
 		go companion.Run(stop)

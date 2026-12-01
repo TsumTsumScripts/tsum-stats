@@ -5,12 +5,14 @@ import {createEngine} from './engine.js';
 
 let engine;
 
-self.onmessage = async ({data: {id, base, path, params}}) => {
+// headers: the GAP Companion viewer's token (lib/companion.js); a published snapshot has none.
+self.onmessage = async ({data: {id, base, headers, path, params}}) => {
   try {
     if (base) {
       engine = createEngine({
         async json(name) {
-          const res = await fetch(new URL(name, base));
+          const res = await fetch(new URL(name, base), headers ? {headers} : undefined);
+          if (res.status === 401 && headers) throw new Error('companion-expired');
           if (!res.ok) throw new Error(`${name}: ${res.status}`);
           return res.json();
         },

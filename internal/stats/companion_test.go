@@ -134,7 +134,7 @@ func (f *fakeCompanion) counts() (uploads, commits int) {
 
 // testCompanion is a publisher of app's rounds to f with its data folder at dir.
 func testCompanion(t *testing.T, app core.App, f *fakeCompanion, dir string) *CompanionPublisher {
-	c := NewCompanionPublisher(dir, f.srv.URL, app.DB, "0.30", nil)
+	c := NewCompanionPublisher(dir, f.srv.URL, nil, app.DB, "0.30", nil)
 	c.pollMin = 10 * time.Millisecond
 	return c
 }
@@ -184,10 +184,10 @@ func TestCompanionLink(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("companion.json: %v %v", info, err)
 	}
-	if again := NewCompanionPublisher(dir, f.srv.URL, app.DB, "0.30", nil); !again.State().Linked {
+	if again := NewCompanionPublisher(dir, f.srv.URL, nil, app.DB, "0.30", nil); !again.State().Linked {
 		t.Fatal("the link did not survive a restart")
 	}
-	if other := NewCompanionPublisher(dir, "http://elsewhere.test", app.DB, "0.30", nil); other.State().Linked {
+	if other := NewCompanionPublisher(dir, "http://elsewhere.test", nil, app.DB, "0.30", nil); other.State().Linked {
 		t.Fatal("a link to one server counted for another")
 	}
 	if err := c.Link(); err == nil {

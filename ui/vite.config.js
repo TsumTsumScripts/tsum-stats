@@ -3,6 +3,10 @@
 // `--mode global` builds the global site instead (global/CONTRACT.md §6): into
 // ../global/site, tagged so api() reads data/global/; its dev server gets those
 // files from global's `npm run dev` (wrangler dev on 127.0.0.1:8788).
+// `--mode companion` builds the GAP Companion viewer: the snapshot page, into
+// ../global/site/companion (served by the global site at /companion/), reading its
+// data from the player's Companion account (lib/companion.js). Build it after the
+// global site, which empties ../global/site (`npm run build:global` does both).
 import {execSync} from 'node:child_process';
 import {readdirSync, readFileSync} from 'node:fs';
 import {defineConfig} from 'vite';
@@ -34,6 +38,16 @@ const globalSite = {
   transformIndexHtml: html => html
     .replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="tsum-global" content="1">')
     .replace('<title>Tsum Tsum Stats</title>', '<title>Tsum Tsum Global Stats</title>'),
+};
+
+// The tags that make the page the GAP Companion viewer: a snapshot (lib/snapshot/client.js)
+// whose data comes from Companion (lib/companion.js). Never indexed, and never sending its
+// address (with the one-time ?c= code) to the art host as a referrer.
+const companionSite = {
+  name: 'tsum-companion',
+  transformIndexHtml: html => html.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' +
+    '<meta name="tsum-snapshot" content="1">\n<meta name="tsum-companion" content="1">\n' +
+    '<meta name="robots" content="noindex">\n<meta name="referrer" content="no-referrer">'),
 };
 
 // In `npm run dev`, the running tsum-stats lists the themes built into it, which
@@ -68,15 +82,15 @@ const sourceThemes = {
 };
 
 export default defineConfig(({mode}) => {
-  const global = mode === 'global';
+  const global = mode === 'global', companion = mode === 'companion';
   return {
-    plugins: [svelte(), global ? globalSite : sourceThemes],
+    plugins: [svelte(), global ? globalSite : companion ? companionSite : sourceThemes],
     // __LOCAL_ONLY__ is false in the global build, so code behind it (the devices chip,
     // importing, the dialogs, Help) is folded away there instead of shipped unused.
     define: {__SITE_BUILD__: JSON.stringify(siteBuild()), __LOCAL_ONLY__: JSON.stringify(!global)},
     base: './',
     build: {
-      outDir: global ? '../global/site' : '../web',
+      outDir: global ? '../global/site' : companion ? '../global/site/companion' : '../web',
       emptyOutDir: true,
       // Fixed names, so a --web-dir file can stand in for a built one.
       rollupOptions: {

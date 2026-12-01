@@ -28,10 +28,11 @@ export const cardContext = get => setContext('card', get);
 export const cardInfo = () => getContext('card');
 
 /**
- * The Tsum art's origin sends CORS headers only to the global site's origins.
- * The stats server fetches the art for the page (/api/stats/art/<id>, art.go);
- * a snapshot or the global site has no server and asks the origin itself, and
- * where the origin refuses, the card shows initials.
+ * The Tsum art's origin answers CORS requests from any origin today, but that is
+ * a CDN setting kept in no repo. So the stats server fetches the art for the page
+ * (/api/stats/art/<id>, art.go); a snapshot, the global site and the GAP
+ * Companion viewer have no server and ask the origin itself, and where the
+ * origin refuses, the card shows initials.
  *
  * The fetch skips the browser cache: the page's own <img> loaded the same file
  * without an Origin, and that cached copy has no CORS headers (nor a Vary:
@@ -349,26 +350,48 @@ async function render(opts) {
   }
 }
 
+/** Saves a PNG as a download named file.png. */
+export function saveImage(blob, file) {
+  const a = el('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${file || 'tsum-stats'}.png`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** The card as a PNG: the phone's preview (CopyButton) shares, copies or saves it from there. */
+export const cardImage = opts => render(opts);
+
 /**
- * Copies a stat container to the clipboard as a PNG; where the browser cannot,
- * downloads it. from: the element whose content the card shows. The clipboard
- * is asked at once, with the image to come, so the click still counts as the
- * user's when the picture is ready.
+ * Touch screens draw the card first and show it with Share, Copy and Save: a share has to
+ * start from a tap of its own (iOS refuses one that waited for the picture), and some phone
+ * browsers copy only text.
+ */
+export const previewFirst = () => matchMedia('(pointer: coarse)').matches;
+
+/**
+ * Copies a stat container to the clipboard as a PNG; where the browser cannot, or
+ * refuses, saves it instead. from: the element whose content the card shows. The
+ * clipboard is asked at once, with the image to come, so the click still counts as
+ * the user's when the picture is ready.
  */
 export async function copyCard(opts) {
   const blob = render(opts);
   try {
     if (navigator.clipboard?.write && window.ClipboardItem) {
-      await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
-      toast('Copied as an image');
-    } else {
-      const a = el('a');
-      a.href = URL.createObjectURL(await blob);
-      a.download = `${opts.file || 'tsum-stats'}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      toast('This browser cannot copy images, so it was downloaded');
+      try {
+        await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+        toast('Copied as an image');
+        return;
+      } catch {
+        // Refused (a browser that copies only text, a permission): saved below, if it was drawn.
+      }
+      saveImage(await blob, opts.file);
+      toast('This browser would not copy the image, so it was saved');
+      return;
     }
+    saveImage(await blob, opts.file);
+    toast('This browser cannot copy images, so it was downloaded');
   } catch (e) {
     toast(`Could not copy: ${e.message}`, 6000);
   }

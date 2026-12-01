@@ -133,6 +133,15 @@ again in part format 2. Until a day's turn, its part keeps its old bins, which
 the page does not read (its quartiles and histogram are missing there). To
 finish at once, call `POST /api/v1/admin/rollup` until `more` is false.
 
+## The GAP Companion viewer
+
+`site/companion/` is a second build of the page (`vite build --mode companion`, after the
+global one, which empties `site/`; `npm run build:global` and `deploy.sh` do both). It is the
+snapshot page with its data in a player's GAP Companion account: Companion opens
+`/companion/?c=<one-time code>`, the page trades the code for a page token and reads the files
+from Companion's server (gap-companion `docs/PAGES.md`; this origin is in its `PAGE_VIEWERS`).
+Nothing of it reaches the Worker: it is static files, and its data never passes through here.
+
 ## Tests
 
 ```sh

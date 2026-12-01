@@ -101,8 +101,10 @@ check_files
 # anywhere, so what wrangler reads is checked again afterwards.
 if [ "${1:-}" != "--check" ]; then
   BEFORE="$(fingerprint)"
-  (cd ../ui && npm ci --no-audit --no-fund && npx vite build --mode global)
+  # The global site, then the GAP Companion viewer into site/companion/ (the first empties site/).
+  (cd ../ui && npm ci --no-audit --no-fund && npx vite build --mode global && npx vite build --mode companion)
   grep -q '<meta name="tsum-global"' site/index.html || die "site/index.html is not the global build"
+  grep -q '<meta name="tsum-companion"' site/companion/index.html || die "site/companion/index.html is not the Companion viewer"
   [ "$(fingerprint)" = "$BEFORE" ] ||
     die "the page's build changed what the Worker is made of: $(diff <(printf '%s\n' "$BEFORE") <(fingerprint) | sed -n 's/^[<>] [0-9]* [0-9]* //p' | sort -u | head -n 5 | tr '\n' ' ')"
   check_config

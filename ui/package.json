@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:global": "vite build --mode global",
+    "build:global": "vite build --mode global && vite build --mode companion",
+    "build:companion": "vite build --mode companion",
     "check": "svelte-check",
     "test:global": "node --test tests/global-engine.test.mjs",
     "test:codes": "node --test tests/share-codes.test.mjs",

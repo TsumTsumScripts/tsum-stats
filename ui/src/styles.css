@@ -965,3 +965,8 @@ td.medal .bd-bar > span.best { background: var(--medal); }
 .cc-rounds { white-space: nowrap; }
 .cc-rounds b { color: var(--ink); font-size: 14px; }
 .cc-brand { margin-top: 4px; font-size: 11px; color: var(--faint); }
+
+/* The GAP Companion viewer with no token (lib/companion.js gate): how to open it. */
+.companion-gate { max-width: 34rem; margin: 18vh auto 0; padding: 0 16px; text-align: center; }
+.companion-gate h1 { font-size: 1.4rem; margin: 0 0 .6rem; }
+.companion-gate p { color: var(--muted); line-height: 1.5; }

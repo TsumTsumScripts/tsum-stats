@@ -1,5 +1,7 @@
 // The page's side of a snapshot: it is one when the exported index.html says
 // so, and then api() is answered by the engine in a worker instead of the server.
+// The GAP Companion viewer is one too, with its data from Companion (lib/companion.js).
+import {companionExpired, companionSession, isCompanion} from '../companion.js';
 
 /** True on a published snapshot; the live server's page has no such tag. */
 export const isSnapshot = () => document.querySelector('meta[name="tsum-snapshot"]') !== null;
@@ -16,6 +18,7 @@ function start() {
     if (ok) resolve(value);
     else reject(new Error(error));
   };
+  if (isCompanion()) return companionSession().then(({base, headers}) => send({base, headers}));
   return send({base: new URL('data/snapshot/', document.baseURI).href});
 }
 
@@ -32,5 +35,11 @@ function send(message) {
 export async function snapshotApi(path, params) {
   ready ??= start();
   await ready;
-  return send({path, params});
+  try {
+    return await send({path, params});
+  } catch (e) {
+    // The token ran out (12 h) or the app was unlinked: say so in place of the page.
+    if (e.message === 'companion-expired') companionExpired();
+    throw e;
+  }
 }
