@@ -51,6 +51,11 @@
   const choose = () => post('options', {devices, collection});
 
   const working = $derived(st?.phase === 'publishing');
+  // How often it publishes by itself, in the publisher's own numbers (CompanionState afterMin, busyMin).
+  const per = m => (m % 60 ? `${m} minutes` : m === 60 ? 'hour' : `${m / 60} hours`);
+  const schedule = $derived(st?.afterMin
+    ? `While this program runs, it publishes by itself: within ${st.afterMin} minutes once your stats stop changing, and every ${per(st.busyMin)} while rounds keep coming.`
+    : 'It publishes by itself when your stats change, while this program runs.');
   const kb = n => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
   onMount(() => { api('companion').then(update).catch(() => {}); });
@@ -82,8 +87,8 @@
       </div>
 
     {:else if !st.linked}
-      <p>Keep a private copy of your stats in your GAP Companion account, to look at and share from your phone or any browser.
-        It updates by itself when your stats change, while this program runs.</p>
+      <p>Keep a private copy of your stats in your GAP Companion account, to look at and share from your phone or any browser.</p>
+      <p class="sub">{schedule}</p>
       <p class="sub">Only you can open it, from GAP Companion. Unlink deletes it.</p>
       {#if st.phase === 'error'}<p class="error">{st.error}</p>{/if}
       {#if st.phase === 'linking'}<p class="sub" aria-live="polite">{st.message}…</p>{/if}
@@ -99,6 +104,7 @@
       {:else if !working}
         <p>Nothing published yet. It starts in a moment.</p>
       {/if}
+      <p class="sub" style="margin:0">{schedule} <b>Publish now</b> sends it at once.</p>
 
       <fieldset class="share-choices" disabled={working || busy}>
         <label class="field"><span>Device names</span>

@@ -67,6 +67,11 @@ type CompanionState struct {
 	Devices    string `json:"devices"`
 	Collection bool   `json:"collection"`
 
+	// How often it publishes by itself, for the page to say: within AfterMin minutes once the stats
+	// stop changing (the rest plus one look), and every BusyMin minutes while they keep changing.
+	AfterMin int `json:"afterMin"`
+	BusyMin  int `json:"busyMin"`
+
 	// The last publish.
 	PublishedAt string `json:"publishedAt,omitempty"`
 	Bytes       int64  `json:"bytes,omitempty"`
@@ -150,6 +155,7 @@ func (c *CompanionPublisher) view() CompanionState {
 	s.Devices = cmpOr(c.saved.Devices, DevicesAnonymous)
 	s.Collection = !c.saved.NoOwned
 	s.PublishedAt, s.Bytes, s.Rounds = c.saved.PublishedAt, c.saved.Bytes, c.saved.Rounds
+	s.AfterMin, s.BusyMin = int((c.settle+c.tick)/time.Minute), int(c.hourly/time.Minute)
 	return s
 }
 

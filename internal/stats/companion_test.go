@@ -184,8 +184,11 @@ func TestCompanionLink(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("companion.json: %v %v", info, err)
 	}
-	if again := NewCompanionPublisher(dir, f.srv.URL, nil, app.DB, "0.30", nil); !again.State().Linked {
+	again := NewCompanionPublisher(dir, f.srv.URL, nil, app.DB, "0.30", nil)
+	if st := again.State(); !st.Linked {
 		t.Fatal("the link did not survive a restart")
+	} else if st.AfterMin != 10 || st.BusyMin != 60 {
+		t.Fatalf("the page's schedule: within %d min, every %d min; want 10 and 60", st.AfterMin, st.BusyMin)
 	}
 	if other := NewCompanionPublisher(dir, "http://elsewhere.test", nil, app.DB, "0.30", nil); other.State().Linked {
 		t.Fatal("a link to one server counted for another")

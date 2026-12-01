@@ -821,9 +821,9 @@ it, from GAP Companion. It needs a GAP Companion account with an active plan.
    too, and you can also open the link the dialog shows where you are signed in.
    Companion asks **Link Tsum Tsum Stats?**: confirm it.
 3. That's all. The first publish follows within a minute. After that it
-   publishes by itself while this program runs: about five minutes after your
-   stats stop changing, and every hour while rounds keep coming. **Publish now**
-   sends it at once.
+   publishes by itself while this program runs: within ten minutes once your
+   stats stop changing, and every hour while rounds keep coming. The dialog says
+   so too. **Publish now** sends it at once.
 
 In GAP Companion your stats are under **Pages** on the Devices screen: tap
 **Tsum Tsum Stats** and they open in the browser, with every page of this site
