@@ -140,7 +140,11 @@ global one, which empties `site/`; `npm run build:global` and `deploy.sh` do bot
 snapshot page with its data in a player's GAP Companion account: Companion opens
 `/companion/?c=<one-time code>`, the page trades the code for a page token and reads the files
 from Companion's server (gap-companion `docs/PAGES.md`; this origin is in its `PAGE_VIEWERS`).
-Nothing of it reaches the Worker: it is static files, and its data never passes through here.
+A share link opens it as `/companion/?s=<link>` for anyone holding it. Nothing of it reaches the
+Worker: it is static files, and its data never passes through here. Its headers come from
+`site/_headers`, which the global build writes (`ui/vite.config.js`, `companionCsp`): a
+Content-Security-Policy for `/companion/*` (the data can come from someone else's program), plus
+`nosniff`, `no-referrer` and `noindex`. Workers static assets apply `_headers` and don't serve it.
 
 ## Tests
 

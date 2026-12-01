@@ -1,14 +1,26 @@
 // The GAP Companion viewer (`vite build --mode companion`): the snapshot page with its data in the
-// player's Companion account (internal/stats/companion.go publishes it). Companion opens this page
-// with ?c=<one-time code>; the page trades it for a 12 h token (gap-companion docs/PAGES.md) and
-// the snapshot worker reads the files with it. The token lives in sessionStorage, so a reload in
-// the same tab works and a shared link does not.
+// player's Companion account (internal/stats/companion.go publishes it). Two ways in:
+// - the owner: Companion opens this page with ?c=<one-time code>, traded for a 12 h token
+//   (gap-companion docs/PAGES.md); the code is dropped from the address, so a reload in the same
+//   tab works and a copied address does not;
+// - a share link (?s=<link>, § Share links there): anyone holding it, until it expires or its owner
+//   turns it off. The link stays in the address (it is what gets passed on), and is traded for an
+//   hour's token, renewed from the address as it runs out.
+// Each keeps its own session in sessionStorage, so a share link never uses the owner's token, or
+// the reverse. The snapshot worker reads the files with the token.
 
 /** True on the viewer build. */
 export const isCompanion = () => document.querySelector('meta[name="tsum-companion"]') !== null;
 
 const API = (import.meta.env.VITE_COMPANION_API || 'https://companion.gapapp.app').replace(/\/+$/, '');
 const KEY = 'tsum-stats.companion';
+const SHARE_KEY = 'tsum-stats.companion.share';
+
+/** The share link in the address (?s=; '' when it is empty), or null when there is none. */
+const shareLink = () => new URL(location.href).searchParams.get('s');
+
+/** True when this page was opened from a share link (an empty one too: it is a stranger's page). */
+export const isShared = () => isCompanion() && shareLink() !== null;
 
 /** Why the page can't show stats: a reason gate() words. */
 class Gate extends Error {
@@ -18,17 +30,17 @@ class Gate extends Error {
   }
 }
 
-const read = () => {
+const read = key => {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    return JSON.parse(sessionStorage.getItem(key) || 'null');
   } catch {
     return null;
   }
 };
-const write = s => {
+const write = (key, s) => {
   try {
-    if (s) sessionStorage.setItem(KEY, JSON.stringify(s));
-    else sessionStorage.removeItem(KEY);
+    if (s) sessionStorage.setItem(key, JSON.stringify(s));
+    else sessionStorage.removeItem(key);
   } catch {
     // storage blocked: this load still works, a reload asks to open it again
   }
@@ -36,46 +48,122 @@ const write = s => {
 
 let current = null;
 
+const session = () => ({base: current.data, headers: {Authorization: `Bearer ${current.token}`}});
+
+async function post(path, body) {
+  try {
+    const res = await fetch(`${API}${path}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    return {res, body: await res.json().catch(() => ({}))};
+  } catch {
+    throw new Gate('offline');
+  }
+}
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
 /**
- * The worker's {base, headers}: the page's data URL and its token. Redeems ?c= first when the
- * address has one (and drops it from the address bar); else the token this tab already has.
- * Throws a Gate when there is neither, or it was refused.
+ * Trades the share link for a token. again: this tab's own renewal (not counted as an open).
+ * A busy link (429) is tried again a few times before the page says so.
+ */
+async function redeemShare(link, again) {
+  let r;
+  for (const pause of [0, 2000, 5000, 10000]) {
+    if (pause) await wait(pause);
+    r = await post('/v1/shares/redeem', again ? {share: link, again: true} : {share: link});
+    if (r.res.status !== 429) break;
+  }
+  const {res, body} = r;
+  // Only the server's own answers end the link; anything else (an outage, a deploy) may pass.
+  if (res.status === 410) throw new Gate('share-gone');
+  if (res.status === 403 && body.error === 'share-paused') throw new Gate('share-paused');
+  if (res.status === 429) throw new Gate('busy');
+  if (!res.ok) throw new Gate('unavailable');
+  current = {
+    token: body.token,
+    data: new URL(body.data, `${API}/`).href,
+    title: body.title,
+    until: Date.now() + body.expiresIn * 1000, // local ms: when to renew
+    share: link,
+    shareExpiresAt: body.shareExpiresAt, // the server's ISO time: when the link itself ends
+  };
+  write(SHARE_KEY, current);
+}
+
+/**
+ * The worker's {base, headers}: the page's data URL and its token. A share link uses this tab's
+ * session for that same link, else redeems it. Otherwise ?c= is redeemed (and dropped from the
+ * address bar), else this tab's owner session is used. Throws a Gate when there is none, or it was
+ * refused.
  */
 export async function companionSession() {
+  const link = shareLink();
+  if (link !== null) {
+    // Only a session for this link: another link opened in this tab before is not this one.
+    const live = s => s?.share === link && s.until > Date.now() + 30_000;
+    if (live(current)) return session();
+    const cached = read(SHARE_KEY);
+    if (live(cached)) current = cached;
+    else await redeemShare(link, false);
+    return session();
+  }
   const url = new URL(location.href);
   const code = url.searchParams.get('c');
   if (code) {
     url.searchParams.delete('c');
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-    let res, body;
-    try {
-      res = await fetch(`${API}/v1/pages/redeem`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code})});
-      body = await res.json().catch(() => ({}));
-    } catch {
-      throw new Gate('offline');
-    }
+    const {res, body} = await post('/v1/pages/redeem', {code});
     if (!res.ok) throw new Gate(body.error === 'subscription-inactive' ? 'plan' : 'expired');
     // data is a path on the server this page called.
     current = {token: body.token, data: new URL(body.data, `${API}/`).href, title: body.title, until: Date.now() + body.expiresIn * 1000};
-    write(current);
+    write(KEY, current);
   }
-  current ??= read();
+  current ??= read(KEY);
   if (!current?.token || !(current.until > Date.now())) throw new Gate(current ? 'expired' : 'none');
-  return {base: current.data, headers: {Authorization: `Bearer ${current.token}`}};
+  return session();
 }
 
-/** The token was refused (it expired, or the app was unlinked): forget it and say so. */
-export function companionExpired() {
+let renewing = null;
+let renewedAt = 0;
+
+/**
+ * A share link's token ran out or was refused: redeems the link in the address again, once for
+ * every call that asks meanwhile (and for one whose refusal arrives just after). Resolves the new
+ * {base, headers}; rejects with a Gate (the link is gone or paused; the server busy or out of
+ * reach), or 'expired' for the owner's session, which can't be renewed here.
+ */
+export function companionRenew() {
+  const link = shareLink();
+  if (link === null) return Promise.reject(new Gate('expired'));
+  if (!renewing && current && Date.now() - renewedAt < 10_000) return Promise.resolve(session());
+  renewing ??= redeemShare(link, true)
+    .then(() => {
+      renewedAt = Date.now();
+      return session();
+    })
+    .finally(() => { renewing = null; });
+  return renewing;
+}
+
+/** When the share link itself ends (ISO), for the page's note; null for the owner's session. */
+export const shareExpiresAt = () => (isShared() ? current?.shareExpiresAt ?? null : null);
+
+/** The session can't go on: forget it and say why in place of the page. */
+export function companionExpired(reason = 'expired') {
   current = null;
-  write(null);
-  gate('expired');
+  write(shareLink() !== null ? SHARE_KEY : KEY, null);
+  gate(reason);
 }
 
+const OPEN = 'Open your stats from GAP Companion: on Devices, under Pages, tap Tsum Tsum Stats.';
 const WORDS = {
-  none: 'Open your stats from GAP Companion: on Devices, under Pages, tap Tsum Tsum Stats.',
-  expired: 'This view has expired. Open your stats again from GAP Companion: on Devices, under Pages, tap Tsum Tsum Stats.',
+  none: OPEN,
+  expired: 'This view has expired. ' + OPEN,
   plan: "Your GAP Companion plan isn't active, so your stats can't be opened.",
   offline: "Couldn't reach GAP Companion. Check your connection, then open your stats again from GAP Companion.",
+  'share-gone': 'This link has expired or was turned off. Ask the person who sent it for a new one.',
+  'share-paused': "These shared stats aren't available right now.",
+  busy: 'Many people are opening this link right now. Try again in a minute.',
+  unavailable: "These shared stats can't be opened right now. Try again in a minute.",
 };
 
 /** Shows why there are no stats in place of the page. Text only: nothing here is markup. */
@@ -86,7 +174,12 @@ export function gate(reason) {
   const h = document.createElement('h1');
   h.textContent = 'Tsum Tsum Stats';
   const p = document.createElement('p');
-  p.textContent = WORDS[reason] ?? WORDS.none;
+  // A share link's holder has no Companion to open it from: never tell them to.
+  const words = shareLink() !== null
+    ? {...WORDS, none: WORDS['share-gone'], expired: WORDS['share-gone'], plan: WORDS['share-paused'],
+      offline: "Couldn't reach GAP Companion. Check your connection, then reload this page."}
+    : WORDS;
+  p.textContent = words[reason] ?? words.none;
   box.append(h, p);
   root.replaceChildren(box);
 }

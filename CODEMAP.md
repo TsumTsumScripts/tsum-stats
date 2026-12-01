@@ -107,7 +107,7 @@ Cloudflare account only, never the GAP one (`global/README.md`,
 | `internal/stats/snapshot.go` | `ExportSnapshot`: the `snapshot` command's static site and monthly data files (`SnapshotFormat`) |
 | `internal/stats/github.go` | GitHub API calls for Share: who is signed in, the repo, one commit of the snapshot, Pages |
 | `internal/stats/publish.go` | `Publisher`: Share's saved token and choices, the background publish, topic `ts/publish` |
-| `internal/stats/companion.go` | `CompanionPublisher`: GAP Companion (its server contract: gap-companion docs, PAGES.md) -- linking this computer with a code, `companion.json`, the publish loop (a fingerprint every 5 min; publish once the stats rest, hourly while rounds come, daily anyway), the snapshot's data only (`DataOnly`), gzip blobs by sha so only changed files go, the credential renewed, forgotten only on `revoked`, topic `ts/companion` |
+| `internal/stats/companion.go` | `CompanionPublisher`: GAP Companion (its server contract: gap-companion docs, PAGES.md) -- linking this computer with a code, `companion.json`, the publish loop (a fingerprint every 5 min; publish once the stats rest, hourly while rounds come, daily anyway), the snapshot's data only (`DataOnly`), gzip blobs by sha so only changed files go, the credential renewed, forgotten only on `revoked`, topic `ts/companion`; what the page holds (`companionAbout`, sent with every commit: Companion turns share links off when it changes) and the page's share links (`Links`, `/api/stats/companion/links`) |
 | `internal/stats/quiet.go` | `Quiet`: when a restart onto an update cuts nothing short (requests running or just made, a publish, a round underway, the starter's checks), `Hold` and the 503 while it restarts; `StopServing` |
 | `internal/stats/presets.go` | The preset gallery from this computer (CONTRACT §2.7, §7.3): submit, mine and delete with the saved contributor key; `galleryError` (the site's code for the page) |
 | `internal/stats/globaldata.go` | `GlobalData`: the global site's published files, fetched and kept a while for the page's own global engine (`/api/stats/global-data/`) |
@@ -159,9 +159,13 @@ adb restart -- through a fake adb), `starter/adb_test.go`, `emulators_test.go`,
 
 `ui/vite.config.js` stamps the build with its commit (`siteBuild`, shown in
 the page footer; typed in `ui/src/env.d.ts`) and builds into `web/` (local; the binary embeds it) or, with
-`--mode global`, into `global/site/` tagged `<meta name="tsum-global">`. A
-snapshot is the local build tagged `<meta name="tsum-snapshot">` by
-`snapshot.go`. `ui/public/` holds `data/catalog.json`, the themes, art and fonts.
+`--mode global`, into `global/site/` tagged `<meta name="tsum-global">` (with
+`_headers`: the GAP Companion viewer's Content-Security-Policy, `companionCsp`), or with
+`--mode companion`, the viewer into `global/site/companion/` (its themes fixed at build time,
+`__BUILT_THEMES__`, and the CSP as a `<meta>` too). A snapshot is the local build tagged
+`<meta name="tsum-snapshot">` by `snapshot.go`. `ui/public/` holds `data/catalog.json`, the
+themes, art, fonts and `theme-boot.js` (the saved theme before the page draws; a file, so the CSP
+allows it).
 
 | File | Owns |
 |:--|:--|
@@ -189,11 +193,11 @@ snapshot is the local build tagged `<meta name="tsum-snapshot">` by
 | `ui/src/lib/ui.svelte.js` | Shared page state: catalog, devices, tooltip, toasts, expanded panel, theme |
 | `ui/src/lib/realtime.js` | PocketBase realtime over SSE, resubscribing on reconnect |
 | `ui/src/lib/card.js` | Copy as an image: the compact card, or the Tsum page's one tall card of every panel (Copy all) (title, condensed panel, the page's `cardContext`: Tsum, filters, rounds), drawn with html-to-image, onto the clipboard, saved when the browser refuses; on a touch screen `CopyButton.svelte` shows it first with Share, Copy and Save |
-| `ui/src/lib/companion.js` | The GAP Companion viewer (`vite build --mode companion`, `global/site/companion/`): trades Companion's one-time `?c=` code for a page token (gap-companion docs, PAGES.md), keeps it in sessionStorage, gives the snapshot worker its data URL and token, and says how to open it when there is none or it expired |
+| `ui/src/lib/companion.js` | The GAP Companion viewer (`vite build --mode companion`, `global/site/companion/`): trades Companion's one-time `?c=` code for a page token, or a share link (`?s=`, kept in the address) for an hour's token renewed as it runs out (gap-companion docs, PAGES.md); each in its own sessionStorage key; gives the snapshot worker its data URL and token, and says why there are no stats (expired, turned off, paused, busy) |
 | `ui/src/lib/charts.js` | The d3 charts; each returns legend items |
 | `ui/src/lib/boxes.js` | Skill boxes left to max a Tsum, from the catalog's `boxes` |
 | `ui/src/lib/snapshot/engine.js` | **The server's `/api/stats` answers in the browser**, from a snapshot's monthly files. Held to Go by `TestSnapshotParity` |
-| `snapshot/client.js`, `snapshot/worker.js` | Is this a snapshot; run the engine in a Web Worker and keep loaded months |
+| `snapshot/client.js`, `snapshot/worker.js` | Is this a snapshot; run the engine in a Web Worker and keep loaded months; a share link's new token without reloading; in the Companion viewer, file names only, 429 waited for, a file read up to 64 MB |
 | `ui/src/lib/global/engine.js` | The same answers from the global site's part files (cells, not rounds; quartiles, P90 and the outlier ranges from each cell's bins), the Tsum page's included. Reuses the snapshot engine's helpers |
 | `global/client.js`, `global/worker.js` | Is this the global site (`isGlobal`); run the engine in a Web Worker, keep parts, refetch a replaced part; `everyoneApi`, the same engine on the local site through `/api/stats/global-data/` |
 | `ui/src/lib/presets/shareCode.js` | **Tsum share codes** (`Name: TSUM4-…~`) read and written as the script's settings page does, over the script's own table `shareCodes.json` (synced by `tools/sync-share-codes.js`, never edited). The page and the Worker (submit check) both use it; `clean` keeps only values the script applies as is (ranges from the table) |
@@ -205,6 +209,7 @@ snapshot is the local build tagged `<meta name="tsum-snapshot">` by
 | `ui/tests/skill-fix-parity.mjs` | The correction over rounds Go wrote, run by `TestSkillFixParity` |
 | `ui/tests/accounts-parity.mjs` | `accounts.js` over lists Go wrote, run by `TestAccountsParity` |
 | `ui/tests/global-engine.test.mjs` | The global engine against the snapshot engine over the same rounds (`npm run test:global`) |
+| `ui/tests/snapshot-hostile.test.mjs` | The snapshot engine against a hostile manifest (the Companion viewer shows files someone's program uploaded, to anyone with a share link): file names only, month sizes checked, no failed load kept, the manifest read again after a 404 (`npm run test:hostile`) |
 
 ## Source map -- the Worker, `global/`
 

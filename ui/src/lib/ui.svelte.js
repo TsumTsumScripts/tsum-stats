@@ -43,20 +43,30 @@ export const theme = $state({list: [], current: loadPref(THEME_KEY, '') || DEFAU
 
 const themeLink = () => document.getElementById('theme-css');
 
-/** Asks the server which themes there are (built in, plus any in --web-dir). */
+/**
+ * Asks the server which themes there are (built in, plus any in --web-dir). The GAP Companion
+ * viewer uses the list built into it instead: its data comes from someone's program, and a theme
+ * is a stylesheet path.
+ */
 export async function loadThemes() {
-  try {
-    theme.list = await api('themes');
-  } catch {
-    theme.list = [];
+  const fixed = typeof __BUILT_THEMES__ !== 'undefined' ? __BUILT_THEMES__ : null;
+  if (fixed) {
+    theme.list = fixed;
+  } else {
+    try {
+      theme.list = await api('themes');
+    } catch {
+      theme.list = [];
+    }
   }
-  // A saved theme that is gone falls back to the default.
-  if (theme.list.length && !theme.list.some(t => t.file === theme.current)) setTheme(DEFAULT_THEME);
+  // A saved theme that is gone falls back to the default. The viewer shares this browser's saved
+  // theme with the other pages here, so it shows the default without changing what is saved.
+  if (theme.list.length && !theme.list.some(t => t.file === theme.current)) setTheme(DEFAULT_THEME, !fixed);
 }
 
-export function setTheme(file) {
+export function setTheme(file, save = true) {
   theme.current = file;
-  savePref(THEME_KEY, file);
+  if (save) savePref(THEME_KEY, file);
   const link = themeLink();
   // Charts read colours when they draw, so they redraw once the file has applied.
   link.onload = link.onerror = () => { theme.version++; };

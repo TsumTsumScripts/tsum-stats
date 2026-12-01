@@ -41,8 +41,29 @@ export function expectedCoins(base, secs, mask) {
 /** The expected sums of a group's running figures (summary.go: Expected), null where SQL's SUM is. */
 export const expectedOf = a => ({expCoins: a.expN ? a.expSum : null, expSeconds: a.expN ? a.expSecs : null, expRounds: a.expN, expSq: a.expN ? a.expSq : null});
 
+// A manifest's file names, as GAP Companion's server allows them: anything else (a URL, a path) is
+// refused, never fetched. In the Companion viewer the files may come from someone else's program.
+const FILE = /^[a-z0-9][a-z0-9-]{0,80}\.json$/;
+const fileName = name => {
+  if (typeof name !== 'string' || !FILE.test(name)) throw new Error('bad file name');
+  return name;
+};
+
+// More rounds than any month holds: a month file claiming more is refused before anything is
+// sized by it.
+const MAX_MONTH_ROUNDS = 2_000_000;
+
 /** Turns a month file's columns into rows' worth of typed columns. */
+// A month's columns, each one value per round: every one present must cover all n rounds.
+const COLUMNS = ['at', 'tsum', 'build', 'skillType', 'scriptVersion', 'device', 'source', 'settings', 'duration', 'score',
+  'baseCoins', 'finalCoins', 'medals', 'items', 'between', 'skillFix'];
+
 function decodeMonth(m) {
+  const fits = c => m[c] === undefined || (Array.isArray(m[c]) && m[c].length >= m.n);
+  if (!m || typeof m !== 'object' || !Number.isInteger(m.n) || m.n < 0 || m.n > MAX_MONTH_ROUNDS || !Array.isArray(m.at)
+    || !m.dict || typeof m.dict !== 'object' || !COLUMNS.every(fits)) {
+    throw new Error('bad month file');
+  }
   const at = new Float64Array(m.n);
   let t = 0;
   for (let i = 0; i < m.n; i++) { t += m.at[i]; at[i] = t; }
@@ -228,11 +249,17 @@ export function createEngine(loader) {
   let manifest;
   const months = new Map(); // month → Promise<decoded month>
 
-  const getManifest = () => (manifest ??= loader.json('manifest.json'));
+  // A load that failed is not kept: the next call tries it again.
+  const keep = (p, drop) => {
+    p.catch(drop);
+    return p;
+  };
+  const getManifest = () => (manifest ??= keep(loader.json('manifest.json'), () => { manifest = undefined; }));
   const getMonth = async name => {
     const man = await getManifest();
     const entry = man.months.find(m => m.month === name);
-    if (!months.has(name)) months.set(name, loader.json(entry.file).then(decodeMonth));
+    if (!entry) throw new Error(`${name}: not in the manifest`);
+    if (!months.has(name)) months.set(name, keep(loader.json(fileName(entry.file)).then(decodeMonth), () => months.delete(name)));
     return months.get(name);
   };
 
@@ -866,7 +893,7 @@ export function createEngine(loader) {
   async function owned(q) {
     const man = await getManifest();
     const src = (man.owned ?? []).find(o => o.device === (q.device ?? '') && o.build === (q.build === 'jp' ? 'jp' : 'global'));
-    return src ? loader.json(src.file) : {list: null};
+    return src ? loader.json(fileName(src.file)) : {list: null};
   }
 
   async function ownedSources() {
@@ -884,28 +911,41 @@ export function createEngine(loader) {
 
   return {
     async call(path, params = {}) {
-      switch (path) {
-        case 'summary': return summary(params);
-        case 'rounds': return rounds(params);
-        case 'tsum': return tsum(params);
-        case 'tsums': return tsums();
-        case 'round-devices': return roundDevices();
-        case 'skill-types': return skillTypes();
-        case 'play-settings': return playSettings();
-        case 'skill-levels': return skillLevels(params);
-        case 'skill-fixes': return skillFixes(params);
-        // A snapshot carries the levels the lists and account links gave (skillFix), not the links themselves.
-        case 'accounts': return {accounts: [], stretches: []};
-        case 'health': return health(params);
-        // A snapshot keeps each device's newest Tsum list only.
-        case 'owned-history': return [];
-        case 'owned': return owned(params);
-        case 'owned-sources': return ownedSources();
-        case 'status': return status();
-        case 'themes': return themes();
-        case 'devices': return [];
-        default: throw new Error(`${path}: not available in a snapshot`);
+      try {
+        return await answer(path, params);
+      } catch (e) {
+        // A file gone after a new publish (404): this manifest is out of date. Read it again, once.
+        if (!/: 404$/.test(e.message)) throw e;
+        manifest = undefined;
+        months.clear();
+        return answer(path, params);
       }
     },
   };
+
+  function answer(path, params) {
+    // Hoisted: the object above calls it.
+    switch (path) {
+      case 'summary': return summary(params);
+      case 'rounds': return rounds(params);
+      case 'tsum': return tsum(params);
+      case 'tsums': return tsums();
+      case 'round-devices': return roundDevices();
+      case 'skill-types': return skillTypes();
+      case 'play-settings': return playSettings();
+      case 'skill-levels': return skillLevels(params);
+      case 'skill-fixes': return skillFixes(params);
+      // A snapshot carries the levels the lists and account links gave (skillFix), not the links themselves.
+      case 'accounts': return {accounts: [], stretches: []};
+      case 'health': return health(params);
+      // A snapshot keeps each device's newest Tsum list only.
+      case 'owned-history': return [];
+      case 'owned': return owned(params);
+      case 'owned-sources': return ownedSources();
+      case 'status': return status();
+      case 'themes': return themes();
+      case 'devices': return [];
+      default: throw new Error(`${path}: not available in a snapshot`);
+    }
+  }
 }

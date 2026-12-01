@@ -9,7 +9,7 @@
 // global site, which empties ../global/site (`npm run build:global` does both).
 import {execSync} from 'node:child_process';
 import {readdirSync, readFileSync} from 'node:fs';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
 import {svelte} from '@sveltejs/vite-plugin-svelte';
 
 /**
@@ -50,6 +50,78 @@ const companionSite = {
     '<meta name="robots" content="noindex">\n<meta name="referrer" content="no-referrer">'),
 };
 
+// The themes in public/themes, named and ordered the way the binary lists them (Themes in
+// internal/stats/site.go): `@name` in the file, else its name; `_` files are partials.
+function builtThemes(skip = []) {
+  const dir = new URL('./public/themes/', import.meta.url);
+  const order = (readFileSync(new URL('../internal/stats/site.go', import.meta.url), 'utf8')
+    .match(/var themeOrder = \[\]string\{([^}]*)\}/)?.[1].match(/"[^"]+"/g) || []).map(s => s.slice(1, -1));
+  return readdirSync(dir)
+    .filter(f => f.endsWith('.css') && !f.startsWith('_') && !skip.includes(f))
+    .map(file => {
+      const named = readFileSync(new URL(file, dir), 'utf8').slice(0, 1024).match(/@name[ \t]+([^\r\n*]+)/);
+      const name = named ? named[1].trim() : file.slice(0, -4).replaceAll('-', ' ').replace(/^./, c => c.toUpperCase());
+      return {file, name};
+    })
+    .map(t => ({...t, rank: order.includes(t.file) ? order.indexOf(t.file) : order.length}));
+}
+
+const ordered = list => list.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+  .map(({file, name}) => ({file, name}));
+
+// The Companion viewer's Content-Security-Policy. Its data can come from someone else's program (a
+// share link, gap-companion docs/PAGES.md), so it runs only this site's own script files and
+// reaches only its own files, GAP Companion's API, the Tsum art host and Google Fonts (themes,
+// and copying a card as an image). Sent as a header (global build's _headers, which also covers
+// the worker), and as a <meta> in the page for a host that drops headers.
+function companionCsp() {
+  const api = new URL(loadEnv('companion', process.cwd(), 'VITE_').VITE_COMPANION_API || 'https://companion.gapapp.app').origin;
+  return [
+    "default-src 'none'",
+    "script-src 'self'",
+    "worker-src 'self'",
+    // Svelte sets style attributes.
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https://tsum-assets.gapscripts.app",
+    `connect-src 'self' ${api} https://tsum-assets.gapscripts.app https://fonts.googleapis.com https://fonts.gstatic.com`,
+    "manifest-src 'self'",
+    // html-to-image resolves a stylesheet's URLs with a <base> of that (same-origin) sheet.
+    "base-uri 'self'",
+    "form-action 'none'",
+    "object-src 'none'",
+  ].join('; ');
+}
+
+// The viewer's policy as a <meta>, in builds only (vite dev serves its own scripts).
+const companionCspMeta = {
+  name: 'tsum-companion-csp',
+  apply: 'build',
+  transformIndexHtml: html => html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${companionCsp()}">`),
+};
+
+// The global site's _headers (Workers static assets apply it; /companion/* never reaches the
+// Worker): the viewer's policy as a real header, plus what a meta can't say (frame-ancestors).
+const globalHeaders = {
+  name: 'tsum-global-headers',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({
+      type: 'asset',
+      fileName: '_headers',
+      source: [
+        '# Built by ui/vite.config.js (global mode). The GAP Companion viewer: see companionCsp there.',
+        '/companion/*',
+        `  Content-Security-Policy: ${companionCsp()}; frame-ancestors 'none'`,
+        '  X-Content-Type-Options: nosniff',
+        '  Referrer-Policy: no-referrer',
+        '  X-Robots-Tag: noindex',
+        '',
+      ].join('\n'),
+    });
+  },
+};
+
 // In `npm run dev`, the running tsum-stats lists the themes built into it, which
 // leaves out any added in public/themes since it was built. This adds those, named
 // and ordered the way the next build will (Themes in internal/stats/site.go).
@@ -63,18 +135,9 @@ const sourceThemes = {
       } catch {
         return next();
       }
-      const dir = new URL('./public/themes/', import.meta.url);
-      const order = (readFileSync(new URL('../internal/stats/site.go', import.meta.url), 'utf8')
-        .match(/var themeOrder = \[\]string\{([^}]*)\}/)?.[1].match(/"[^"]+"/g) || []).map(s => s.slice(1, -1));
-      const added = readdirSync(dir)
-        .filter(f => f.endsWith('.css') && !f.startsWith('_') && !listed.some(t => t.file === f))
-        .map(file => {
-          const named = readFileSync(new URL(file, dir), 'utf8').slice(0, 1024).match(/@name[ \t]+([^\r\n*]+)/);
-          const name = named ? named[1].trim() : file.slice(0, -4).replaceAll('-', ' ').replace(/^./, c => c.toUpperCase());
-          return {file, name};
-        });
-      const rank = t => (order.includes(t.file) ? order.indexOf(t.file) : order.length);
-      const themes = [...listed, ...added].sort((a, b) => rank(a) - rank(b) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+      const added = builtThemes(listed.map(t => t.file));
+      const ranks = new Map(builtThemes().map(t => [t.file, t.rank]));
+      const themes = ordered([...listed.map(t => ({...t, rank: ranks.get(t.file)})), ...added]);
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify(themes));
     });
@@ -84,10 +147,16 @@ const sourceThemes = {
 export default defineConfig(({mode}) => {
   const global = mode === 'global', companion = mode === 'companion';
   return {
-    plugins: [svelte(), global ? globalSite : companion ? companionSite : sourceThemes],
+    plugins: [svelte(), ...(global ? [globalSite, globalHeaders] : companion ? [companionSite, companionCspMeta] : [sourceThemes])],
     // __LOCAL_ONLY__ is false in the global build, so code behind it (the devices chip,
     // importing, the dialogs, Help) is folded away there instead of shipped unused.
-    define: {__SITE_BUILD__: JSON.stringify(siteBuild()), __LOCAL_ONLY__: JSON.stringify(!global)},
+    // __BUILT_THEMES__: the Companion viewer's themes, fixed at build time; it never takes a theme
+    // list from the data it shows (lib/ui.svelte.js loadThemes).
+    define: {
+      __SITE_BUILD__: JSON.stringify(siteBuild()),
+      __LOCAL_ONLY__: JSON.stringify(!global),
+      __BUILT_THEMES__: JSON.stringify(companion ? ordered(builtThemes()) : null),
+    },
     base: './',
     build: {
       outDir: global ? '../global/site' : companion ? '../global/site/companion' : '../web',

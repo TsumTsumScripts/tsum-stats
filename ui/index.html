@@ -6,26 +6,9 @@
 <title>Tsum Tsum Stats</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23f0a92a' stroke='%23b5561a' stroke-width='3'/%3E%3C/svg%3E">
 <script type="module" src="/src/main.js"></script>
-<!-- The chosen theme (themes/*.css, else Winter Village: DEFAULT_THEME in ui.svelte.js) goes after the built-in styles; set here so the page never draws in the wrong one. -->
+<!-- The chosen theme (themes/*.css, else Winter Village: DEFAULT_THEME in ui.svelte.js) goes after the built-in styles; set here (public/theme-boot.js, a file so the Companion viewer's CSP allows it) so the page never draws in the wrong one. -->
 <link rel="stylesheet" id="theme-css">
-<script>
-  {
-    const fallback = 'winter-village.css';
-    try {
-      // Once per browser, a new default replaces the theme picked before it came out;
-      // after that their pick sticks. Change the value to do it again for another theme.
-      const reset = 'winter-village-2026';
-      if (localStorage.getItem('tsum-stats.theme-reset') !== reset) {
-        localStorage.setItem('tsum-stats.theme', JSON.stringify(fallback));
-        localStorage.setItem('tsum-stats.theme-reset', reset);
-      }
-      const t = JSON.parse(localStorage.getItem('tsum-stats.theme') || 'null') || fallback;
-      document.getElementById('theme-css').href = 'themes/' + String(t).replace(/[\\/]/g, '');
-    } catch {
-      document.getElementById('theme-css').href = 'themes/' + fallback;
-    }
-  }
-</script>
+<script src="theme-boot.js"></script>
 </head>
 <body>
 <div id="app"></div>

@@ -267,8 +267,44 @@ sent. A 401 `revoked` forgets the link; anything else is retried. A credential
 the server renews (a key rotation) is saved. `companion_test.go` runs it against
 a fake of the server.
 
+Every commit also sends `about` (`companionAbout`: the device names and the
+collection, in words), which Companion shows before the player shares the page;
+when it changes, Companion turns the page's share links off. So new words alone
+are a commit, and `GET /v1/app/page`'s `shared` (and `Links`, which the dialog
+calls before a change of choices) lets the page warn first.
+
 The page that shows the data is the viewer build (`vite build --mode companion`),
 deployed with the global site under `/companion/`; see § The global site.
+
+### The viewer and share links
+
+The viewer opens two ways (`ui/src/lib/companion.js`): the owner's `?c=` code
+(dropped from the address, a 12 h token), or a share link `?s=` (kept in the
+address, so it can be passed on; traded for an hour's token, which
+`snapshot/client.js` renews from the address once for all waiting calls, giving
+the worker the new token without losing what it loaded). Each has its own
+sessionStorage key, and a share session is used only for the link it came from.
+
+A share link shows files someone's program uploaded to strangers, so the viewer
+treats them as hostile:
+
+- the engine fetches only names like the server's (`^[a-z0-9][a-z0-9-]{0,80}\.json$`),
+  never a URL or path from the manifest, and the worker refuses `:`, `/`, `\`
+  and `..` again;
+- a month's `n` is checked against its columns (and capped) before anything is
+  sized by it, and every column must cover its rounds; the worker reads a file up to
+  64 MB as it streams in (real months unpack to about 4x their gzip, which Companion caps at 16 MB);
+- a failed load is not cached, a 429 is waited for, and a 404 (a file gone with
+  a new publish) reads the manifest again, once;
+- themes come from the list built into the viewer (`__BUILT_THEMES__`), never
+  from the manifest, and a missing one is not written back to the browser;
+- nothing from the data reaches HTML: no `{@html}`, `innerHTML` or d3 `.html`;
+- a Content-Security-Policy (`companionCsp` in `ui/vite.config.js`), sent as a
+  header by the global build's `_headers` (which also covers the worker script)
+  and as a `<meta>`: only this site's own scripts (the saved-theme script is
+  `public/theme-boot.js` for that reason), connections to itself, Companion's
+  API, the art host and Google Fonts (`base-uri 'self'`: html-to-image sets a
+  same-origin `<base>`). `ui/tests/snapshot-hostile.test.mjs`.
 
 ## The global site
 
