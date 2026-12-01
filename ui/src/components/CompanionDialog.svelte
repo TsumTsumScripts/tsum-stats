@@ -1,0 +1,123 @@
+<!-- GAP Companion: link this computer to the player's Companion account with a code, then the
+     stats' data is published there by itself (internal/stats/companion.go) and opens from
+     Companion's Pages in the viewer (vite build --mode companion). -->
+<script>
+  import {onMount} from 'svelte';
+  import {toast} from '../lib/ui.svelte.js';
+  import {api, fmt} from '../lib/util.js';
+
+  let dialog;
+  let st = $state.raw(null);
+  let devices = $state('anonymous'), collection = $state(true);
+  let busy = $state(false);
+  const day = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+  const time = new Intl.DateTimeFormat(undefined, {timeStyle: 'short'});
+
+  /** Takes a new state from the server; the choices are only copied while the player is not editing them. */
+  export function update(s) {
+    const first = !st;
+    st = s;
+    if (first || s.phase === 'done') { devices = s.devices; collection = s.collection; }
+  }
+
+  export async function open() {
+    dialog.showModal();
+    update(await api('companion'));
+  }
+  const close = () => dialog.close();
+
+  async function post(path, body) {
+    busy = true;
+    try {
+      const res = await fetch(`/api/stats/companion/${path}`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || `${res.status}`);
+      st = data;
+    } catch (e) {
+      toast(e.message, 6000);
+    } finally {
+      busy = false;
+    }
+  }
+
+  const link = () => post('link');
+  const cancel = () => post('cancel');
+  const publish = () => post('publish');
+  const unlink = () => post('unlink');
+  const choose = () => post('options', {devices, collection});
+
+  const working = $derived(st?.phase === 'publishing');
+  const kb = n => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+
+  onMount(() => { api('companion').then(update).catch(() => {}); });
+</script>
+
+<dialog bind:this={dialog}>
+  <div class="panel share">
+    <h2>GAP Companion</h2>
+    {#if !st}
+      <p class="sub">Loading…</p>
+
+    {:else if !st.available}
+      <p>GAP Companion is turned off for this computer (<code>--companion-url ""</code>).</p>
+      <div class="filter-actions"><button type="button" class="btn" onclick={close}>Close</button></div>
+
+    {:else if st.phase === 'linking' && st.code}
+      <p>In GAP Companion, open <b>Devices</b>, press <b>+</b> (Link a device) and type this code:</p>
+      <p class="link-code" aria-label="Link code {st.code}"><code>{st.code}</code></p>
+      <p class="sub">Or open <a href={st.linkUrl} target="_blank" rel="noopener">this link</a> where you are signed in to GAP Companion.
+        Companion asks you to confirm “Link Tsum Tsum Stats?”.
+        {#if st.codeUntil}The code works until {time.format(new Date(st.codeUntil))}.{/if}</p>
+      <p class="sub" aria-live="polite">Waiting for you to confirm…</p>
+      <div class="filter-actions">
+        <button type="button" class="btn" onclick={cancel} disabled={busy}>Cancel</button>
+      </div>
+
+    {:else if !st.linked}
+      <p>Keep a private copy of your stats in your GAP Companion account, to look at and share from your phone or any browser.
+        It updates by itself when your stats change, while this program runs.</p>
+      <p class="sub">Only you can open it, from GAP Companion. Unlink deletes it.</p>
+      {#if st.phase === 'error'}<p class="error">{st.error}</p>{/if}
+      {#if st.phase === 'linking'}<p class="sub" aria-live="polite">{st.message}…</p>{/if}
+      <div class="filter-actions">
+        <button type="button" class="btn primary" onclick={link} disabled={busy || st.phase === 'linking'}>Link this computer</button>
+        <button type="button" class="btn" onclick={close}>Close</button>
+      </div>
+
+    {:else}
+      <p class="sub" style="margin:0">Linked to GAP Companion. Open your stats there, under <b>Pages</b>.</p>
+      {#if st.publishedAt}
+        <p>Last published {day.format(new Date(st.publishedAt))}: {fmt(st.rounds)} rounds, {kb(st.bytes)}.</p>
+      {:else if !working}
+        <p>Nothing published yet. It starts in a moment.</p>
+      {/if}
+
+      <fieldset class="share-choices" disabled={working || busy}>
+        <label class="field"><span>Device names</span>
+          <select bind:value={devices} onchange={choose}>
+            <option value="anonymous">Hidden: “Device 1”, “Device 2”</option>
+            <option value="hide">Not shown at all</option>
+            <option value="keep">Shown as they are</option>
+          </select></label>
+        <label class="check"><input type="checkbox" bind:checked={collection} onchange={choose}> Include which Tsums I own (the Catalog)</label>
+      </fieldset>
+
+      {#if st.phase === 'error'}<p class="error">{st.error}</p>{/if}
+      {#if working}<p class="sub" style="margin:0" aria-live="polite">{st.message}…</p>{/if}
+      {#if st.phase === 'done' && st.message}<p class="sub" style="margin:0">{st.message}.</p>{/if}
+
+      <div class="filter-actions">
+        <button type="button" class="btn primary" onclick={publish} disabled={busy || working}>{working ? 'Publishing…' : 'Publish now'}</button>
+        <button type="button" class="btn" onclick={close}>Close</button>
+        <button type="button" class="btn" onclick={unlink} disabled={busy || working}>Unlink</button>
+      </div>
+    {/if}
+  </div>
+</dialog>
+
+<style>
+  .link-code { margin: 4px 0 8px; text-align: center; }
+  .link-code code { font-size: 1.8em; letter-spacing: .08em; padding: 6px 14px; }
+</style>

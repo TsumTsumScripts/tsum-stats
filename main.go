@@ -71,6 +71,8 @@ func main() {
 	flags.StringVar(&cfg.GlobalURL, "global-url", stats.DefaultGlobalURL,
 		"the global stats site that Contribute sends rounds to, once you join (\"\" turns contributing off); "+
 			"a data folder contributes to one site, so use another --dir for a test site")
+	flags.StringVar(&cfg.CompanionURL, "companion-url", stats.DefaultCompanionURL,
+		"GAP Companion's server, for publishing your stats to your Companion account once you link this computer (\"\" turns it off)")
 
 	var starterDir string
 	var st *starter.Starter

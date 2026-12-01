@@ -3,6 +3,7 @@
      global site are read-only, so they have only the routing and the top bar. -->
 <script>
   import {onMount} from 'svelte';
+  import CompanionDialog from './components/CompanionDialog.svelte';
   import ContributeDialog from './components/ContributeDialog.svelte';
   import DataDialog from './components/DataDialog.svelte';
   import Dropdown from './components/Dropdown.svelte';
@@ -62,7 +63,7 @@
   let starter = $state(false);
   const initial = $state({});
   let stats = $state(), tsum = $state(), catalog = $state(), presets = $state(), help = $state();
-  let dataDialog = $state(), publishDialog = $state(), contributeDialog = $state(), moreMenu = $state();
+  let dataDialog = $state(), publishDialog = $state(), contributeDialog = $state(), companionDialog = $state(), moreMenu = $state();
   const sectionOf = r => ({stats, tsum, catalog, presets, help})[r];
 
   // Each section's latest link, so the top buttons return to it rather than to defaults.
@@ -125,6 +126,7 @@
     subscribe('ts/devices', d => { shared.devices = d; });
     subscribe('ts/publish', s => publishDialog?.update(s));
     subscribe('ts/global', s => contributeDialog?.update(s));
+    subscribe('ts/companion', s => companionDialog?.update(s));
     subscribe('ts/rounds', r => { stats?.roundArrived(r); tsum?.refresh(); });
     subscribe('ts/imports', res => {
       if (res.rounds) { stats?.refresh(); tsum?.refresh(); catalog?.roundsChanged(); }
@@ -141,6 +143,7 @@
       tsum?.refresh();
       publishDialog?.update(await api('publish'));
       contributeDialog?.update(await api('global'));
+      companionDialog?.update(await api('companion'));
     });
   }
 
@@ -211,9 +214,10 @@
           <button type="button" class="btn primary" id="contribute-btn" title="Add your rounds to the global stats" onclick={() => contributeDialog.open()}>Contribute</button>
           <button type="button" class="btn" id="data-btn" onclick={() => dataDialog.open()}>Data</button>
           <!-- What is used now and then. -->
-          <Dropdown bind:this={moreMenu} id="more-btn" title="Share, theme{starter ? ', service starter' : ''}">
+          <Dropdown bind:this={moreMenu} id="more-btn" title="Share, GAP Companion, theme{starter ? ', service starter' : ''}">
             {#snippet label()}<span aria-label="More">⋯</span>{/snippet}
             <button type="button" class="btn" id="share-btn" onclick={() => { moreMenu.close(); publishDialog.open(); }}>Share a snapshot</button>
+            <button type="button" class="btn" id="companion-btn" title="A private copy of your stats in GAP Companion" onclick={() => { moreMenu.close(); companionDialog.open(); }}>GAP Companion</button>
             {#if starter}<a class="btn" id="starter-btn" href="/starter/">Service starter</a>{/if}
             <ThemePicker />
           </Dropdown>
@@ -244,6 +248,7 @@
     <DataDialog bind:this={dataDialog} {upload} {overrideText} onaccounts={() => { stats?.refresh(); tsum?.refresh(); }} />
     <PublishDialog bind:this={publishDialog} />
     <ContributeDialog bind:this={contributeDialog} />
+    <CompanionDialog bind:this={companionDialog} />
   {/if}
 {/if}
 

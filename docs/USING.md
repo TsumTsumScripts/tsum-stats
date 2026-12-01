@@ -61,6 +61,7 @@ Databases made by 0.6 and earlier are migrated on first start.
 | `--import-dir DIR` | none. Repeatable |
 | `--scan-interval` | `10s` |
 | `--web-dir DIR` | none. Files here replace the built-in site's — see [Changing the site](#changing-the-site) |
+| `--companion-url URL` | `https://companion.gapapp.app`: GAP Companion's server, for keeping a private copy of your stats in your Companion account once you link this computer. A link belongs to one server, so a test server takes another `--dir`. `""` turns it off — see [Publishing to GAP Companion](#publishing-to-gap-companion) |
 | `--global-url URL` | `https://tsum-stats.gapscripts.app`: the global stats site that contributing sends rounds to, and only once you join. A data folder contributes to one site, so a test site takes another `--dir`. `""` turns contributing off — see [Contributing to the global stats](#contributing-to-the-global-stats) |
 | `--adb PATH` | adb on `PATH`, else the Android SDK's, else Google's platform-tools |
 | `--device-storage DIR` | `/sdcard/Download/GeneralAutomationPlatform` |
@@ -805,6 +806,41 @@ What it will and will not touch:
   `.gitignore` are always left alone.
 - Signing out, or deleting `github.json`, leaves the published page up: it is
   the player's repo, and removing it is done on github.com.
+
+## Publishing to GAP Companion
+
+**GAP Companion** (the phone app and web dashboard that watch and run GAP) can
+keep a private copy of your stats, to look at and share from your phone or any
+browser. It is the same page as this one, with your data, but only you can open
+it, from GAP Companion. It needs a GAP Companion account with an active plan.
+
+1. Open **⋯ → GAP Companion** and press **Link this computer**. It shows a code
+   like `K7Q3-9MZD`.
+2. In GAP Companion, open **Devices**, press **+** (Link a device) and type the
+   code, or open the link the dialog shows where you are signed in. Companion
+   asks **Link Tsum Tsum Stats?**: confirm it.
+3. That's all. The first publish follows within a minute. After that it
+   publishes by itself while this program runs: about five minutes after your
+   stats stop changing, and every hour while rounds keep coming. **Publish now**
+   sends it at once.
+
+In GAP Companion your stats are under **Pages** on the Devices screen: tap
+**Tsum Tsum Stats** and they open in the browser, with every page of this site
+(Stats, a Tsum, the Catalog) except the ones that change things here (Data,
+Share, Contribute, Presets). On a phone, a card's copy button opens a preview of
+the picture with **Share**, **Copy** and **Save**.
+
+What it sends and keeps:
+
+- Only the snapshot's data (the same files as [Publishing a snapshot](#publishing-a-snapshot)),
+  compressed, and only the files that changed: usually the current month,
+  a few tens of KB. Device names follow **Device names** (hidden by default);
+  the collection goes only with **Include which Tsums I own**.
+- The link is saved in `companion.json` in the data folder (owner-readable
+  only). **Unlink** removes it here and in GAP Companion, which deletes the
+  copy. Unlinking in GAP Companion (Account → Linked apps) does the same, and
+  this dialog then says so.
+- GAP Companion deletes a copy nobody has published to for 90 days.
 
 ## Contributing to the global stats
 

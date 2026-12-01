@@ -249,6 +249,27 @@ The GitHub calls are in `internal/stats/github.go`; the sign-in, saved choices
 and background job are in `publish.go`. `publish_test.go` runs them against an
 in-memory fake of GitHub's API with git's real content hashing.
 
+## Publishing to GAP Companion
+
+The player-facing flow is in [USING.md](USING.md#publishing-to-gap-companion);
+the server's side is gap-companion's `docs/PAGES.md` (linked apps, pages, the
+viewer's one-time code and page token). `internal/stats/companion.go` links with
+the device-flow code (`/v1/apps/link/start`, then `/v1/pair/poll`), keeps the
+app credential in `companion.json`, and publishes from `Run`: every 5 minutes it
+takes a fingerprint of the rounds (count, newest, the corrected skill levels),
+the Tsum Lists and the choices, and publishes once it has rested 5 minutes,
+hourly while it keeps changing, and daily regardless. A publish exports the
+snapshot with `DataOnly`, gzips each file with no name or time in the header
+(the same bytes every time, so an unchanged file keeps its sha256), asks the
+server what the page holds, uploads only the blobs it lacks and commits the
+name → sha map. When only the manifest differs (its `generatedAt`), nothing is
+sent. A 401 `revoked` forgets the link; anything else is retried. A credential
+the server renews (a key rotation) is saved. `companion_test.go` runs it against
+a fake of the server.
+
+The page that shows the data is the viewer build (`vite build --mode companion`),
+deployed with the global site under `/companion/`; see § The global site.
+
 ## The global site
 
 <https://tsum-stats.gapscripts.app> pools the rounds of the players who

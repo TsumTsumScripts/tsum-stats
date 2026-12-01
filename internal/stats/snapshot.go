@@ -53,6 +53,8 @@ type SnapshotOptions struct {
 	NoOwned bool   // leave out the Tsum lists (the player's collection)
 	Version string
 	Now     time.Time // the generated-at stamp; zero means now
+	// DataOnly writes data/snapshot/ only, not the site (GAP Companion: its viewer is the site).
+	DataOnly bool
 }
 
 // SnapshotResult says what an export wrote.
@@ -393,6 +395,9 @@ func ExportSnapshot(db dbx.Builder, site fs.FS, dir string, o SnapshotOptions) (
 		return res, err
 	}
 
+	if o.DataOnly {
+		return res, nil
+	}
 	if err := copySnapshotSite(site, dir, put); err != nil {
 		return res, err
 	}

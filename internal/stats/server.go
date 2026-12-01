@@ -33,6 +33,7 @@ type Config struct {
 	Version       string      // this build's, for WebDir's override.json
 	Starter       StarterHook // the service starter's page and routes; nil without --starter
 	GlobalURL     string      // the global stats site Contribute sends to; "" turns it off
+	CompanionURL  string      // GAP Companion's server, for publishing to the player's account; "" turns it off
 }
 
 // StarterHook mounts the service starter (internal/starter) beside the stats
@@ -133,14 +134,18 @@ func Register(app core.App, cfg *Config, embedded fs.FS) *Quiet {
 		contributor := NewContributor(se.App.DataDir(), cfg.GlobalURL, CatalogMedalTsums(embedded), se.App.DB, cfg.Version,
 			func(st GlobalState) { bc.send(TopicGlobal, st) })
 		go contributor.Run(stop)
-		registerRoutes(se, events, importer, puller, publisher, contributor, overlay, embedded, cfg)
+		companion := NewCompanionPublisher(se.App.DataDir(), cfg.CompanionURL, se.App.DB, cfg.Version,
+			func(st CompanionState) { bc.send(TopicCompanion, st) })
+		quiet.Add(companion.publishing)
+		go companion.Run(stop)
+		registerRoutes(se, events, importer, puller, publisher, contributor, companion, overlay, embedded, cfg)
 		se.Router.GET("/{path...}", serveSite(site))
 		return se.Next()
 	})
 	return quiet
 }
 
-func registerRoutes(se *core.ServeEvent, events *Events, importer *Importer, puller *Puller, publisher *Publisher, contributor *Contributor, overlay *Overlay, embedded fs.FS, cfg *Config) {
+func registerRoutes(se *core.ServeEvent, events *Events, importer *Importer, puller *Puller, publisher *Publisher, contributor *Contributor, companion *CompanionPublisher, overlay *Overlay, embedded fs.FS, cfg *Config) {
 	g := se.Router.Group("/api/stats")
 
 	// The Theme menu: built-in themes, plus the player's in --web-dir/themes.
@@ -395,6 +400,41 @@ func registerRoutes(se *core.ServeEvent, events *Events, importer *Importer, pul
 			return e.BadRequestError(err.Error(), err)
 		}
 		return e.JSON(http.StatusOK, publisher.State())
+	}).BindFunc(sameOrigin)
+
+	// GAP Companion: link this computer and publish the stats' data to the player's account (companion.go).
+	g.GET("/companion", func(e *core.RequestEvent) error {
+		return e.JSON(http.StatusOK, companion.State())
+	})
+	g.POST("/companion/link", func(e *core.RequestEvent) error {
+		if err := companion.Link(); err != nil {
+			return e.BadRequestError(err.Error(), err)
+		}
+		return e.JSON(http.StatusOK, companion.State())
+	}).BindFunc(sameOrigin)
+	g.POST("/companion/cancel", func(e *core.RequestEvent) error {
+		companion.Cancel()
+		return e.JSON(http.StatusOK, companion.State())
+	}).BindFunc(sameOrigin)
+	g.POST("/companion/publish", func(e *core.RequestEvent) error {
+		companion.Wake()
+		return e.JSON(http.StatusOK, companion.State())
+	}).BindFunc(sameOrigin)
+	g.POST("/companion/unlink", func(e *core.RequestEvent) error {
+		if err := companion.Unlink(); err != nil {
+			return e.BadRequestError(err.Error(), err)
+		}
+		return e.JSON(http.StatusOK, companion.State())
+	}).BindFunc(sameOrigin)
+	g.POST("/companion/options", func(e *core.RequestEvent) error {
+		var body CompanionOptions
+		if err := e.BindBody(&body); err != nil {
+			return e.BadRequestError("Expected the publish options.", err)
+		}
+		if err := companion.SetOptions(body); err != nil {
+			return e.BadRequestError(err.Error(), err)
+		}
+		return e.JSON(http.StatusOK, companion.State())
 	}).BindFunc(sameOrigin)
 
 	registerGlobalRoutes(g, contributor)
