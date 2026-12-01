@@ -814,11 +814,12 @@ keep a private copy of your stats, to look at and share from your phone or any
 browser. It is the same page as this one, with your data, but only you can open
 it, from GAP Companion. It needs a GAP Companion account with an active plan.
 
-1. Open **⋯ → GAP Companion** and press **Link this computer**. It shows a code
-   like `K7Q3-9MZD`.
-2. In GAP Companion, open **Devices**, press **+** (Link a device) and type the
-   code, or open the link the dialog shows where you are signed in. Companion
-   asks **Link Tsum Tsum Stats?**: confirm it.
+1. Open **⋯ → GAP Companion** and press **Link this computer**. It shows a QR
+   code and a code like `K7Q3-9MZD`.
+2. In GAP Companion, open **Devices**, press **+** (Link a device), then tap
+   **Scan QR code** or type the code. Your phone's camera can scan the QR code
+   too, and you can also open the link the dialog shows where you are signed in.
+   Companion asks **Link Tsum Tsum Stats?**: confirm it.
 3. That's all. The first publish follows within a minute. After that it
    publishes by itself while this program runs: about five minutes after your
    stats stop changing, and every hour while rounds keep coming. **Publish now**

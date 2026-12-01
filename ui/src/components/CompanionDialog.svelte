@@ -1,8 +1,10 @@
-<!-- GAP Companion: link this computer to the player's Companion account with a code, then the
-     stats' data is published there by itself (internal/stats/companion.go) and opens from
-     Companion's Pages in the viewer (vite build --mode companion). -->
+<!-- GAP Companion: link this computer to the player's Companion account with a code (typed, or
+     its link scanned as a QR code, QrCode.svelte), then the stats' data is published there by
+     itself (internal/stats/companion.go) and opens from Companion's Pages in the viewer
+     (vite build --mode companion). -->
 <script>
   import {onMount} from 'svelte';
+  import QrCode from './QrCode.svelte';
   import {toast} from '../lib/ui.svelte.js';
   import {api, fmt} from '../lib/util.js';
 
@@ -65,8 +67,12 @@
       <div class="filter-actions"><button type="button" class="btn" onclick={close}>Close</button></div>
 
     {:else if st.phase === 'linking' && st.code}
-      <p>In GAP Companion, open <b>Devices</b>, press <b>+</b> (Link a device) and type this code:</p>
-      <p class="link-code" aria-label="Link code {st.code}"><code>{st.code}</code></p>
+      <p>In GAP Companion, open <b>Devices</b>, press <b>+</b> (Link a device), then tap <b>Scan QR code</b> or type the code.
+        Your phone's camera can scan it too.</p>
+      <div class="link-pair">
+        {#if st.linkUrl}<QrCode text={st.linkUrl} label="QR code to link this computer"/>{/if}
+        <p class="link-code" aria-label="Link code {st.code}"><code>{st.code}</code></p>
+      </div>
       <p class="sub">Or open <a href={st.linkUrl} target="_blank" rel="noopener">this link</a> where you are signed in to GAP Companion.
         Companion asks you to confirm “Link Tsum Tsum Stats?”.
         {#if st.codeUntil}The code works until {time.format(new Date(st.codeUntil))}.{/if}</p>
@@ -118,6 +124,7 @@
 </dialog>
 
 <style>
-  .link-code { margin: 4px 0 8px; text-align: center; }
+  .link-pair { display: grid; justify-items: center; gap: 10px; margin: 4px 0 8px; }
+  .link-code { margin: 0; text-align: center; }
   .link-code code { font-size: 1.8em; letter-spacing: .08em; padding: 6px 14px; }
 </style>
