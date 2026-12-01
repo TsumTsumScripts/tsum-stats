@@ -31,6 +31,9 @@ tsum-stats/
 │                      a snapshot, global/site/ (vite build --mode global)
 ├── global/            the global site's Cloudflare Worker (D1 + R2, hourly
 │                      rollup); CONTRACT.md is the spec all three sides share
+├── page/              tsumstats.page's Worker: players' public pages at /@name
+│                      (vite build --mode public into page/site/), data from
+│                      GAP Companion's public route, cached; README.md
 ├── docs/              USING.md (the manual), INTERNALS.md (how it is built)
 ├── tools/             build.sh (binaries, pin, release), codemap-check.js,
 │                      sheet-sync.gs (the group sheet's weekly import),
@@ -193,7 +196,7 @@ allows it).
 | `ui/src/lib/ui.svelte.js` | Shared page state: catalog, devices, tooltip, toasts, expanded panel, theme |
 | `ui/src/lib/realtime.js` | PocketBase realtime over SSE, resubscribing on reconnect |
 | `ui/src/lib/card.js` | Copy as an image: the compact card, or the Tsum page's one tall card of every panel (Copy all) (title, condensed panel, the page's `cardContext`: Tsum, filters, rounds), drawn with html-to-image, onto the clipboard, saved when the browser refuses; on a touch screen `CopyButton.svelte` shows it first with Share, Copy and Save |
-| `ui/src/lib/companion.js` | The GAP Companion viewer (`vite build --mode companion`, `global/site/companion/`): trades Companion's one-time `?c=` code for a page token, or a share link (`?s=`, kept in the address) for an hour's token renewed as it runs out (gap-companion docs, PAGES.md); each in its own sessionStorage key; gives the snapshot worker its data URL and token, and says why there are no stats (expired, turned off, paused, busy) |
+| `ui/src/lib/companion.js` | Also the public page (`vite build --mode public`, `page/site/`, `isPublic`): the name from `/@<name>`, its file list from `/page-data/<name>/`, its own words (never GAP Companion). The GAP Companion viewer (`vite build --mode companion`, `global/site/companion/`): trades Companion's one-time `?c=` code for a page token, or a share link (`?s=`, kept in the address) for an hour's token renewed as it runs out (gap-companion docs, PAGES.md); each in its own sessionStorage key; gives the snapshot worker its data URL and token, and says why there are no stats (expired, turned off, paused, busy) |
 | `ui/src/lib/charts.js` | The d3 charts; each returns legend items |
 | `ui/src/lib/boxes.js` | Skill boxes left to max a Tsum, from the catalog's `boxes` |
 | `ui/src/lib/snapshot/engine.js` | **The server's `/api/stats` answers in the browser**, from a snapshot's monthly files. Held to Go by `TestSnapshotParity` |

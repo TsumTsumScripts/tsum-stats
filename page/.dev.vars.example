@@ -1,0 +1,3 @@
+# Throwaway secret for `npm run dev` (copied to .dev.vars when it is missing). Must match
+# PUBLIC_PAGES_KEY in gap-companion's cloud/.dev.vars for a local Companion on :8787.
+PUBLIC_PAGES_KEY=local-public-key-not-a-secret

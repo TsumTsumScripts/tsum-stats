@@ -1,0 +1,121 @@
+// The Worker against a stub Companion: what it answers for names and files, what it caches and
+// for how long, and the headers on every answer.
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import worker, { type Env } from "../src/index";
+
+// A made-up sha per test: the Worker caches a file by its sha, across pages.
+let SHA = "";
+let SHA2 = "";
+const shaOf = (i: number) => (Date.now().toString(16) + i.toString(16).padStart(4, "0")).padStart(64, "0").slice(-64);
+let seen: string[] = [];
+// name → what Companion says: a page's list (and its files' text), or nothing (404).
+let pages: Record<string, { files: Record<string, string>; text: Record<string, string> } | null> = {};
+let n = 0;
+const fresh = () => `p-${Date.now().toString(36)}-${++n}`;
+
+beforeEach(() => {
+  SHA = shaOf(++n);
+  SHA2 = shaOf(++n);
+  seen = [];
+  pages = {};
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    seen.push(url.pathname);
+    expect(new Headers(init?.headers).get("x-public-key")).toBe("test-key");
+    const [, , , name, file] = url.pathname.split("/");
+    const page = pages[name];
+    if (!page) return Response.json({ error: "not-found" }, { status: 404 });
+    if (!file) return Response.json({ title: "Stats", updatedAt: "2026-12-01T00:00:00Z", files: page.files });
+    const sha = page.files[file];
+    if (!sha) return Response.json({ error: "not-found" }, { status: 404 });
+    return new Response(page.text[file], { headers: { etag: `"${sha}"`, "content-type": "application/json" } });
+  });
+});
+afterEach(() => vi.restoreAllMocks());
+
+async function get(path: string, headers: Record<string, string> = {}, e: Env = env as unknown as Env, method = "GET") {
+  const ctx = createExecutionContext();
+  const res = await worker.fetch(new Request(`https://tsumstats.page${path}`, { headers, method }), e, ctx);
+  await waitOnExecutionContext(ctx);
+  return res;
+}
+
+describe("page data", () => {
+  it("lists a shown page's files and serves them, with no shas or ids", async () => {
+    const name = fresh();
+    pages[name] = { files: { "manifest.json": SHA }, text: { "manifest.json": '{"rounds":3}' } };
+    const list = await get(`/page-data/${name}/`);
+    expect(list.status).toBe(200);
+    expect(await list.json()).toEqual({ title: "Stats", updatedAt: "2026-12-01T00:00:00Z", files: ["manifest.json"] });
+    const file = await get(`/page-data/${name}/manifest.json`);
+    expect(file.status).toBe(200);
+    expect(file.headers.get("etag")).toBe(`"${SHA}"`);
+    expect(await file.text()).toBe('{"rounds":3}');
+    expect((await get(`/page-data/${name}/manifest.json`, { "if-none-match": `"${SHA}"` })).status).toBe(304);
+  });
+
+  it("asks Companion once a minute for the list, and once for a file", async () => {
+    const name = fresh();
+    pages[name] = { files: { "manifest.json": SHA }, text: { "manifest.json": "{}" } };
+    for (let i = 0; i < 3; i++) {
+      await get(`/page-data/${name}/`);
+      await (await get(`/page-data/${name}/manifest.json?x=${i}`)).text();
+    }
+    expect(seen).toEqual([`/v1/public/${name}`, `/v1/public/${name}/manifest.json`]);
+  });
+
+  it("answers the same 404 for a bad name, an unknown page, a file not listed, and caches it", async () => {
+    const name = fresh();
+    for (const path of [`/page-data/${name}/`, `/page-data/${name}/manifest.json`, "/page-data/Bad_Name/", `/page-data/${"x".repeat(31)}/`, `/page-data/${name}/..%2Fx.json`]) {
+      const res = await get(path);
+      expect(res.status, path).toBe(404);
+      expect(await res.json()).toEqual({ error: "not-found" });
+    }
+    // The bad names never reached Companion; the unknown one once.
+    expect(seen).toEqual([`/v1/public/${name}`]);
+  });
+
+  it("never serves a cached file the current list no longer names", async () => {
+    const name = fresh();
+    pages[name] = { files: { "m.json": SHA }, text: { "m.json": "1" } };
+    await (await get(`/page-data/${name}/m.json`)).text();
+    const other = fresh();
+    pages[other] = { files: { "x.json": SHA2 }, text: { "x.json": "2" } };
+    // Another page can't reach the first one's file by name.
+    expect((await get(`/page-data/${other}/m.json`)).status).toBe(404);
+  });
+
+  it("says unavailable (not cached) when Companion fails or has no key", async () => {
+    const name = fresh();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("oops", { status: 500 }));
+    expect((await get(`/page-data/${name}/`)).status).toBe(502);
+    const noKey = { ...(env as unknown as Env), PUBLIC_PAGES_KEY: "" };
+    expect((await get(`/page-data/${fresh()}/`, {}, noKey)).status).toBe(502);
+  });
+});
+
+describe("the site", () => {
+  it("sends /@name/... to /@name", async () => {
+    const res = await get("/@sunny-otter/stats?x=1");
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("/@sunny-otter");
+  });
+
+  it("answers /@name with the viewer's page", async () => {
+    const res = await get("/@sunny-otter");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("<!doctype html>");
+  });
+
+  it("refuses anything but GET and HEAD", async () => {
+    expect((await get("/page-data/x/", {}, env as unknown as Env, "POST")).status).toBe(405);
+  });
+
+  it("marks every Worker answer noindex", async () => {
+    for (const path of ["/page-data/bad_name/", "/@a/b"]) {
+      expect((await get(path)).headers.get("x-robots-tag"), path).toBe("noindex, nofollow, noarchive");
+    }
+  });
+});

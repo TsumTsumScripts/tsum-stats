@@ -1,0 +1,36 @@
+// tsumstats.page: players' public stats pages (gap-companion PUBLIC-PAGES-PLAN.md). The page is
+// the viewer in public mode (`vite build --mode public` in ../ui, into site/); this Worker only
+// answers /page-data/<name>/ from GAP Companion's public route, cached. Personal account only,
+// like the global site; it holds a key that reads public pages, nothing of the GAP account.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tsumstats-page",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  // Pinned on purpose: a token for any other account fails the deploy.
+  "account_id": "4e1503d021e5fc7f42355e245834e75b",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Logs of a sample only: every public view is a request.
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+
+  "routes": [{ "pattern": "tsumstats.page", "custom_domain": true }],
+
+  // /@<name> reaches the Worker, which answers with the viewer's index.html (the asset router would
+  // send it to /%40<name> instead); /@<name>/... goes to /@<name>, since the page's relative URLs
+  // (themes/, data/catalog.json) only work from there. Any other unknown path is index.html too.
+  "assets": {
+    "directory": "./site",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/page-data/*", "/@*"]
+  },
+
+  // Secret (not here): PUBLIC_PAGES_KEY, the same as GAP Companion's. Locally from .dev.vars.
+  "vars": {
+    "COMPANION_API": "https://companion.gapapp.app"
+  },
+
+  // `npm run dev`: this computer only, off Companion (:8787) and the global site (:8788).
+  "dev": { "ip": "127.0.0.1", "port": 8789, "inspector_port": 9231 }
+}
