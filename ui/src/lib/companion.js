@@ -12,6 +12,39 @@
 /** True on the viewer build. */
 export const isCompanion = () => document.querySelector('meta[name="tsum-companion"]') !== null;
 
+/**
+ * True on tsumstats.page (`vite build --mode public`): a player's public page at /@<name>, read
+ * from that site's own Worker (../page) with no token. It never names GAP Companion.
+ */
+export const isPublic = () => document.querySelector('meta[name="tsum-public"]') !== null;
+
+/** The page's name from /@<name> ('' at the site's root or any other path). */
+export const publicName = () => {
+  const m = /^\/@([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(location.pathname);
+  return m && m[1].length <= 30 ? m[1] : '';
+};
+
+let publicPage = null;
+
+/** A public page's {base} for the snapshot worker; throws a Gate when there is none to show. */
+export async function publicSession() {
+  if (publicPage) return {base: publicPage.base};
+  const name = publicName();
+  if (!name) throw new Gate('home');
+  const base = new URL(`/page-data/${name}/`, location.origin).href;
+  let res;
+  try {
+    res = await fetch(base, {cache: 'no-cache'});
+  } catch {
+    throw new Gate('offline');
+  }
+  if (res.status === 404) throw new Gate('no-page');
+  if (!res.ok) throw new Gate('unavailable');
+  const body = await res.json();
+  publicPage = {base, updatedAt: body.updatedAt};
+  return {base};
+}
+
 const API = (import.meta.env.VITE_COMPANION_API || 'https://companion.gapapp.app').replace(/\/+$/, '');
 const KEY = 'tsum-stats.companion';
 const SHARE_KEY = 'tsum-stats.companion.share';
@@ -166,20 +199,33 @@ const WORDS = {
   unavailable: "These shared stats can't be opened right now. Try again in a minute.",
 };
 
+// tsumstats.page's words: never GAP Companion, and nothing about whose page it was.
+const PUBLIC_WORDS = {
+  home: 'Players\u2019 Tsum Tsum Stats pages live here, at tsumstats.page/@name. Ask a player for theirs.',
+  'no-page': 'There is no page here. It may have been made private or renamed.',
+  offline: "Couldn't load this page. Check your connection, then reload it.",
+  unavailable: "This page can't be shown right now. Try again in a minute.",
+};
+
 /** Shows why there are no stats in place of the page. Text only: nothing here is markup. */
 export function gate(reason) {
+  if (isPublic()) return gateWith(PUBLIC_WORDS[reason] ?? PUBLIC_WORDS.unavailable);
+  // A share link's holder has no Companion to open it from: never tell them to.
+  const words = shareLink() !== null
+    ? {...WORDS, none: WORDS['share-gone'], expired: WORDS['share-gone'], plan: WORDS['share-paused'],
+      offline: "Couldn't reach GAP Companion. Check your connection, then reload this page."}
+    : WORDS;
+  gateWith(words[reason] ?? words.none);
+}
+
+function gateWith(text) {
   const root = document.getElementById('app');
   const box = document.createElement('div');
   box.className = 'companion-gate';
   const h = document.createElement('h1');
   h.textContent = 'Tsum Tsum Stats';
   const p = document.createElement('p');
-  // A share link's holder has no Companion to open it from: never tell them to.
-  const words = shareLink() !== null
-    ? {...WORDS, none: WORDS['share-gone'], expired: WORDS['share-gone'], plan: WORDS['share-paused'],
-      offline: "Couldn't reach GAP Companion. Check your connection, then reload this page."}
-    : WORDS;
-  p.textContent = words[reason] ?? words.none;
+  p.textContent = text;
   box.append(h, p);
   root.replaceChildren(box);
 }

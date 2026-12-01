@@ -7,6 +7,8 @@
 // ../global/site/companion (served by the global site at /companion/), reading its
 // data from the player's Companion account (lib/companion.js). Build it after the
 // global site, which empties ../global/site (`npm run build:global` does both).
+// `--mode public` builds tsumstats.page: the same viewer for a player's public page at
+// /@<name>, reading /page-data/<name>/ from its own Worker (../page), into ../page/site.
 import {execSync} from 'node:child_process';
 import {readdirSync, readFileSync} from 'node:fs';
 import {defineConfig, loadEnv} from 'vite';
@@ -50,6 +52,17 @@ const companionSite = {
     '<meta name="robots" content="noindex">\n<meta name="referrer" content="no-referrer">'),
 };
 
+// The tags that make the page a public page (tsumstats.page, lib/companion.js isPublic): a snapshot
+// read from its own Worker. Never indexed; theme-boot.js from the root, since /@<name> is not a folder.
+const publicSite = {
+  name: 'tsum-public',
+  transformIndexHtml: html => html
+    .replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' +
+      '<meta name="tsum-snapshot" content="1">\n<meta name="tsum-public" content="1">\n' +
+      '<meta name="robots" content="noindex, nofollow">\n<meta name="referrer" content="no-referrer">')
+    .replace('<script src="theme-boot.js">', '<script src="/theme-boot.js">'),
+};
+
 // The themes in public/themes, named and ordered the way the binary lists them (Themes in
 // internal/stats/site.go): `@name` in the file, else its name; `_` files are partials.
 function builtThemes(skip = []) {
@@ -74,8 +87,8 @@ const ordered = list => list.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) ||
 // reaches only its own files, GAP Companion's API, the Tsum art host and Google Fonts (themes,
 // and copying a card as an image). Sent as a header (global build's _headers, which also covers
 // the worker), and as a <meta> in the page for a host that drops headers.
-function companionCsp() {
-  const api = new URL(loadEnv('companion', process.cwd(), 'VITE_').VITE_COMPANION_API || 'https://companion.gapapp.app').origin;
+// The public page's is the same with no Companion API: it reads only its own origin.
+function companionCsp(api = new URL(loadEnv('companion', process.cwd(), 'VITE_').VITE_COMPANION_API || 'https://companion.gapapp.app').origin) {
   return [
     "default-src 'none'",
     "script-src 'self'",
@@ -84,7 +97,7 @@ function companionCsp() {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https://tsum-assets.gapscripts.app",
-    `connect-src 'self' ${api} https://tsum-assets.gapscripts.app https://fonts.googleapis.com https://fonts.gstatic.com`,
+    `connect-src 'self'${api ? ' ' + api : ''} https://tsum-assets.gapscripts.app https://fonts.googleapis.com https://fonts.gstatic.com`,
     "manifest-src 'self'",
     // html-to-image resolves a stylesheet's URLs with a <base> of that (same-origin) sheet.
     "base-uri 'self'",
@@ -98,6 +111,35 @@ const companionCspMeta = {
   name: 'tsum-companion-csp',
   apply: 'build',
   transformIndexHtml: html => html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${companionCsp()}">`),
+};
+
+const publicCspMeta = {
+  name: 'tsum-public-csp',
+  apply: 'build',
+  transformIndexHtml: html => html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${companionCsp('')}">`),
+};
+
+// tsumstats.page's _headers and robots.txt. Nothing on the site is indexed: every answer says so,
+// and robots.txt blocks nothing, since a blocked crawler never sees the noindex.
+const publicFiles = {
+  name: 'tsum-public-files',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({
+      type: 'asset',
+      fileName: '_headers',
+      source: [
+        '# Built by ui/vite.config.js (public mode): see companionCsp there.',
+        '/*',
+        `  Content-Security-Policy: ${companionCsp('')}; frame-ancestors 'none'`,
+        '  X-Content-Type-Options: nosniff',
+        '  Referrer-Policy: no-referrer',
+        '  X-Robots-Tag: noindex, nofollow, noarchive',
+        '',
+      ].join('\n'),
+    });
+    this.emitFile({type: 'asset', fileName: 'robots.txt', source: 'User-agent: *\nDisallow:\n'});
+  },
 };
 
 // The global site's _headers (Workers static assets apply it; /companion/* never reaches the
@@ -145,9 +187,10 @@ const sourceThemes = {
 };
 
 export default defineConfig(({mode}) => {
-  const global = mode === 'global', companion = mode === 'companion';
+  const global = mode === 'global', companion = mode === 'companion', pub = mode === 'public';
   return {
-    plugins: [svelte(), ...(global ? [globalSite, globalHeaders] : companion ? [companionSite, companionCspMeta] : [sourceThemes])],
+    plugins: [svelte(), ...(global ? [globalSite, globalHeaders] : companion ? [companionSite, companionCspMeta]
+      : pub ? [publicSite, publicCspMeta, publicFiles] : [sourceThemes])],
     // __LOCAL_ONLY__ is false in the global build, so code behind it (the devices chip,
     // importing, the dialogs, Help) is folded away there instead of shipped unused.
     // __BUILT_THEMES__: the Companion viewer's themes, fixed at build time; it never takes a theme
@@ -155,11 +198,12 @@ export default defineConfig(({mode}) => {
     define: {
       __SITE_BUILD__: JSON.stringify(siteBuild()),
       __LOCAL_ONLY__: JSON.stringify(!global),
-      __BUILT_THEMES__: JSON.stringify(companion ? ordered(builtThemes()) : null),
+      __BUILT_THEMES__: JSON.stringify(companion || pub ? ordered(builtThemes()) : null),
     },
-    base: './',
+    // A public page is /@<name>, not a folder: its assets are found from the root.
+    base: pub ? '/' : './',
     build: {
-      outDir: global ? '../global/site' : companion ? '../global/site/companion' : '../web',
+      outDir: global ? '../global/site' : companion ? '../global/site/companion' : pub ? '../page/site' : '../web',
       emptyOutDir: true,
       // Fixed names, so a --web-dir file can stand in for a built one.
       rollupOptions: {

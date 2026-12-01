@@ -1,7 +1,7 @@
 // The page's side of a snapshot: it is one when the exported index.html says
 // so, and then api() is answered by the engine in a worker instead of the server.
 // The GAP Companion viewer is one too, with its data from Companion (lib/companion.js).
-import {companionExpired, companionRenew, companionSession, Gate, isCompanion, isShared} from '../companion.js';
+import {companionExpired, companionRenew, companionSession, Gate, isCompanion, isPublic, isShared, publicSession} from '../companion.js';
 
 /** True on a published snapshot; the live server's page has no such tag. */
 export const isSnapshot = () => document.querySelector('meta[name="tsum-snapshot"]') !== null;
@@ -19,6 +19,7 @@ function start() {
     else reject(new Error(error));
   };
   if (isCompanion()) return companionSession().then(({base, headers}) => send({base, headers}));
+  if (isPublic()) return publicSession().then(({base}) => send({base, limit: true}));
   return send({base: new URL('data/snapshot/', document.baseURI).href});
 }
 

@@ -2,7 +2,7 @@
 // its parameters, and gets the server's answer back. It also keeps the months
 // it has loaded, so a filter change does not fetch or parse them again.
 //
-// In the GAP Companion viewer the files come from a program the viewer may not trust (a share
+// In the GAP Companion viewer and on a public page the files come from a program the viewer may not trust (a share
 // link shows them to anyone): only a page's own file names are fetched, a busy server (429) is
 // waited for, and a file is read up to MAX_BYTES (a small gzip file can unpack to gigabytes).
 import {createEngine} from './engine.js';
@@ -13,6 +13,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 let engine;
 let headers; // the GAP Companion viewer's token (lib/companion.js); a published snapshot has none
+let limited = false; // files from someone else's program (the Companion viewer, a public page): read up to MAX_BYTES
 
 /** The body as JSON, refusing one past `max` bytes as it streams in. */
 async function readJson(res, name, max) {
@@ -46,17 +47,18 @@ function loader(base) {
       }
       if (res.status === 401 && headers) throw new Error('companion-expired');
       if (!res.ok) throw new Error(`${name}: ${res.status}`);
-      return readJson(res, name, headers ? MAX_BYTES : 0);
+      return readJson(res, name, limited ? MAX_BYTES : 0);
     },
   };
 }
 
 // {base, headers}: start (or start again) on these files; {headers}: a new token for the same
 // files, keeping what is loaded; {path, params}: a route to answer.
-self.onmessage = async ({data: {id, base, headers: h, path, params}}) => {
+self.onmessage = async ({data: {id, base, headers: h, limit, path, params}}) => {
   try {
     if (base) {
       headers = h;
+      limited = !!h || !!limit;
       engine = createEngine(loader(base));
       self.postMessage({id, ok: true});
     } else if (h) {

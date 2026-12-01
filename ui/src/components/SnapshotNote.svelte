@@ -1,12 +1,14 @@
-<!-- A published snapshot's footnote: when it was taken. In the GAP Companion viewer, it says so;
+<!-- A published snapshot's footnote: when it was taken. On a public page (tsumstats.page), when it
+     was last updated, with no word of GAP Companion. In the GAP Companion viewer, it says so;
      opened from a share link, it says the stats were shared through GAP Companion, until when the
      link works, and where to report the page. -->
 <script>
   import {onMount} from 'svelte';
-  import {isCompanion, isShared, shareExpiresAt} from '../lib/companion.js';
+  import {isCompanion, isPublic, isShared, shareExpiresAt} from '../lib/companion.js';
   import {api, fmt} from '../lib/util.js';
 
   const companion = isCompanion();
+  const pub = isPublic();
   const shared = isShared();
   // GAP Companion's support page, which takes reports of a shared page.
   const REPORT = 'https://www.gapapp.app/companion/support.html';
@@ -23,7 +25,11 @@
   const until = shared ? shareExpiresAt() : null;
 </script>
 
-{#if shared}
+{#if pub}
+  <p class="global-note" title="This player's stats, updated as they publish them.">
+    {#if status}Updated {dayOf(status.generatedAt)} · {fmt(status.rounds)} rounds{:else}Tsum Tsum Stats{/if}
+  </p>
+{:else if shared}
   <p class="global-note" title="Someone shared their stats with you through GAP Companion. The page updates as they publish, until the link expires or they turn it off.">
     <!-- {' · '}: Svelte trims the spaces at a block's edge. -->
     Shared from GAP Companion{#if status}{' · '}updated {dayOf(status.generatedAt)} · {fmt(status.rounds)} rounds{/if}{#if until}{' · '}link works until {dayOf(until)}{/if}{' · '}<a href={REPORT} target="_blank" rel="noopener noreferrer">Report this page</a>
