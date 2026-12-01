@@ -192,7 +192,7 @@ describe("recompute", () => {
     const [again] = await rollup(NOW, k.env);
     expect(again.recomputed).toEqual(["2026-10-14"]);
     expect(again.rendered).toEqual([]);
-    const syncs = k.n.writes.filter(w => /^(INSERT INTO|DELETE FROM) (cells|cell_bins|contrib_cells)/.test(w.sql.trim()));
+    const syncs = k.n.writes.filter(w => /\n  (INSERT INTO|DELETE FROM) (cells|cell_bins|contrib_cells)/.test(w.sql));
     expect(syncs).toHaveLength(6);
     expect(syncs.map(w => w.rows)).toEqual([0, 0, 0, 0, 0, 0]);
     expect(await tables()).toEqual(before);
@@ -205,6 +205,46 @@ describe("recompute", () => {
     await rollup();
     expect(await rows("SELECT tsum, rounds FROM cells4 ORDER BY tsum")).toEqual([{ tsum: "donald", rounds: 1 }, { tsum: "mickey", rounds: 20 }]);
     expect(await rows("SELECT DISTINCT tsum FROM cell_bins4 ORDER BY tsum")).toEqual([{ tsum: "donald" }, { tsum: "mickey" }]);
+  });
+
+  it("keeps the days a run recomputed when D1 refuses the rest of it, so the next run goes on from there", async () => {
+    const c = await joinNew();
+    const days = [3, 2, 1].map(d => dayOf((NOW - d * DAY_MS) / 1000));
+    for (const d of [3, 2, 1]) await upload(c.key, series(4, { end: NOW - d * DAY_MS }));
+    await rollup();
+    // Every round's coins change under the tables, and every day is to be made again.
+    await env.DB.prepare("UPDATE rounds SET base = base + 1").run();
+    await admin("rebuild", {});
+    // D1 as it was on the live site: the second day's batch, and everything after it, is refused.
+    let batches = 0, down = false;
+    const real = new WeakMap<object, D1PreparedStatement>();
+    const refuse = () => Promise.reject(new Error("D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window."));
+    const wrap = (s: D1PreparedStatement): D1PreparedStatement => {
+      const w = { bind: (...a: unknown[]) => wrap(s.bind(...a)), all: () => (down ? refuse() : s.all()) } as unknown as D1PreparedStatement;
+      real.set(w, s);
+      return w;
+    };
+    const overloaded = { ...env, DB: {
+      prepare: (sql: string) => wrap(env.DB.prepare(sql)),
+      batch: (stmts: D1PreparedStatement[]) => {
+        if (stmts.length === 12 && ++batches === 2) down = true;
+        return down ? refuse() : env.DB.batch(stmts.map(s => real.get(s)!));
+      },
+    } as unknown as D1Database };
+    await expect(runJob(overloaded, NOW)).rejects.toThrow("overloaded");
+    // The first day is done and waits to be published; the second is still claimed (a run at these limits claims two), the third still dirty.
+    expect(JSON.parse((await one<{ value: string }>("SELECT value FROM state WHERE key = 'recompute'")).value)).toEqual([days[1]]);
+    expect((await rows<{ day: string }>("SELECT day FROM dirty_days")).map(r => r.day)).toContain(days[2]);
+    expect(JSON.parse((await one<{ value: string }>("SELECT value FROM state WHERE key = 'render'")).value)).toEqual([days[0]]);
+    const runs = await rollup();
+    expect(runs.at(-1)!.more).toBe(false);
+    const again = runs.flatMap(r => r.recomputed);
+    expect(again).toEqual(expect.arrayContaining(days.slice(1)));
+    expect(again).not.toContain(days[0]);
+    // All three are published again, the first without being recomputed again.
+    expect(runs.flatMap(r => r.rendered).map(f => f.slice(4, 14)).sort()).toEqual(days);
+    await checkAgainstReference(new Set());
+    expect((await manifest()).parts.map(p => p.from)).toEqual(days);
   });
 
   it("leaves a day whose rounds have left D1 as it is", async () => {

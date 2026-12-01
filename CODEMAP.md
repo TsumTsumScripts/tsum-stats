@@ -232,7 +232,7 @@ Free numbers, in place of `wrangler.jsonc`'s): `admin.test.ts`,
 `archive.test.ts`, `refile.test.ts` (the skill level correction), `lists.test.ts` (Tsum Lists as evidence: storage, accounts and links, bounds, the order of evidence, final days, an unlink), `data.test.ts`, `deploy.test.ts` (the token reaches wrangler
 only), `ingest.test.ts`, `presets.test.ts` (the gallery), `records.test.ts`, `rollup.test.ts`,
 `unlink.test.ts`, `tunables.test.ts`, `volume.test.ts` (a day of 80,000
-rounds), `parity.test.ts` (driven by Go's `TestGlobalParity`; skipped by `npm
+rounds), `recompute-cost.test.ts` (the rows a day's full recompute reads), `parity.test.ts` (driven by Go's `TestGlobalParity`; skipped by `npm
 test` alone). Support: `setup.ts` (migrates D1), `helpers.ts` (the Worker at a
 chosen clock, rounds as the script makes them), `reference.ts` (the rollup in
 plain JS, counting D1), `env.d.ts`.

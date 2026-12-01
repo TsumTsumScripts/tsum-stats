@@ -942,7 +942,13 @@ The steps:
       **except contributor 0's and those of contributors being unlinked**,
       with `devices` = distinct device hashes (`device_set`). It upserts only
       changed rows and deletes rows the day no longer has, in SQL, widens
-      spans and `recent`, and marks the day in `skip`. When a `skill_units`
+      spans and `recent`, and marks the day in `skip`. **The same batch
+      writes the day down as done**: out of `state` `recompute` and into
+      `render`, so a run that dies before its end (D1 refusing its last
+      queries) does not recompute the day again. Each statement reads the
+      day's rounds once, with each round's bound, fix and catalog lookup
+      made once (`rollup.ts: DAY_SOURCE`): about 46 rows read a round, as D1
+      counts them (`test/recompute-cost.test.ts`). When a `skill_units`
       row of the day was added or changed, the day's Tsums join `state`
       `refile_queue` (so a recompute the correction itself asked for, which
       leaves the units as they were, queues nothing). A day whose rounds have

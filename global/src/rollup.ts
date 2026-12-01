@@ -11,12 +11,12 @@
 //
 // Both are SQL that writes only the rows that change, so the Worker never
 // carries the rows. Each is one D1 batch: a run cut short leaves nothing half done.
-import { MEDAL_TSUMS, knownList } from "./catalog";
+import { MEDAL_TSUMS, TSUMS } from "./catalog";
 import { JACKPOT_SQL, contextSQL, trustedSQL } from "./records";
 import { DAY_ROUNDS, dayRange } from "./days";
 import type { Job } from "./job";
 
-/** What recomputing one day in full costs: four upserts, four deletes, its spans, its `recent`, its mark in `skip` and its Tsums queued for the correction. */
+/** What recomputing one day in full costs: four upserts, four deletes, its spans, its `recent`, what it writes down in `state` (its mark in `skip`, the day as done) and its Tsums queued for the correction. */
 export const DAY_QUERIES = 12;
 /** What adding the pending rounds in costs (foldStep's batch). */
 export const FOLD_QUERIES = 11;
@@ -57,28 +57,45 @@ const STATED = 10, PENDING_SKILL = 3;
 const pendingCell = (i: number) => `e.value ->> ${i < STATED ? i + 1 : i === STATED ? PENDING_SKILL : i}`;
 
 /**
- * The rounds of day ?1-?2 (dayRange), ?5 the day, as columns the aggregates
- * read: `stated` the level each was recorded at, `skill` the level it counts
- * at (CONTRACT §3.2, the order of evidence). First what the Tsum Lists of
- * its device's account say (skill_bound, lists.ts: the row in force when the
- * round ended): `lv`, the recorded level held between `lo` and `hi` (0: no
- * such bound). Then the coin rules: a fix covers it (skill_fix, refile.ts:
- * its device, Tsum, build and that level, on a day within the fix's; the
- * newest when two overlap) and moves it, but never past what the lists say.
- * `pinned` is a round the lists give one level: known, as one the script read.
+ * The rounds of day ?1-?2 (dayRange), ?5 the day, as `src`, the columns the
+ * aggregates read: `stated` the level each was recorded at, `skill` the level
+ * it counts at (CONTRACT §3.2, the order of evidence). First what the Tsum
+ * Lists of its device's account say (skill_bound, lists.ts: the row in force
+ * when the round ended): `lv`, the recorded level held between `lo` and `hi`
+ * (0: no such bound). Then the coin rules: a fix covers it (skill_fix,
+ * refile.ts: its device, Tsum, build and that level, on a day within the
+ * fix's; the newest when two overlap) and moves it, but never past what the
+ * lists say. `pinned` is a round the lists give one level: known, as one the
+ * script read. `listed` is a round of one of the catalog's Tsums (?4, a JSON
+ * array).
+ *
+ * It opens each statement that reads the day (WITH ... INSERT, WITH ...
+ * DELETE). `bounded` is MATERIALIZED, so each round's bound and catalog
+ * lookup is worked out once a statement. Written as a nested subquery SQLite
+ * folds it into the statement, which repeats the bound's lookup wherever a
+ * column made from it is named (a dozen times a round), and the catalog was
+ * one long string searched for every round of every scan: together most of
+ * what a day's recompute cost. The fix's lookup is left to be folded in: it
+ * reads skill_fix, a few rows a Tsum.
  */
-const DAY_SOURCE = `(SELECT *, coalesce((SELECT f.level FROM skill_fix f
+const DAY_SOURCE = `WITH bounded AS MATERIALIZED (SELECT contributor, played_at, build, tsum, skill AS stated,
+      skill_type, items, scan, chain, bubble, duration, score, base, final, medals, version,
+      bin_base, bin_final, bin_medals, gap, substr(key, 21) AS device,
+      tsum IN (SELECT value FROM json_each(?4)) AS listed,
+      coalesce((SELECT k.floor * 100 + k.cap FROM skill_bound k WHERE k.tsum = rounds.tsum AND k.build = rounds.build AND k.device = substr(rounds.key, 21)
+        AND k.contributor = rounds.contributor AND k.from_at <= rounds.played_at ORDER BY k.from_at DESC LIMIT 1), 0) AS bnd
+    FROM rounds WHERE ${DAY_ROUNDS}),
+  levelled AS (SELECT *, bnd / 100 AS lo, bnd % 100 AS hi,
+      CASE WHEN stated < 1 THEN stated WHEN bnd % 100 > 0 AND stated > bnd % 100 THEN bnd % 100 WHEN stated < bnd / 100 THEN bnd / 100 ELSE stated END AS lv
+    FROM bounded),
+  src AS (SELECT *, coalesce((SELECT f.level FROM skill_fix f
       WHERE f.tsum = b.tsum AND f.build = b.build AND f.device = b.device AND f.stated = b.lv
         AND f.from_day <= ?5 AND f.to_day >= ?5 AND f.level >= b.lo AND (b.hi = 0 OR f.level <= b.hi) ORDER BY f.from_day DESC LIMIT 1), lv) AS skill,
     (lo > 0 AND lo = hi AND lv = lo) AS pinned
-  FROM (SELECT *, bnd / 100 AS lo, bnd % 100 AS hi,
-      CASE WHEN stated < 1 THEN stated WHEN bnd % 100 > 0 AND stated > bnd % 100 THEN bnd % 100 WHEN stated < bnd / 100 THEN bnd / 100 ELSE stated END AS lv
-    FROM (SELECT contributor, played_at, build, tsum, skill AS stated,
-        skill_type, items, scan, chain, bubble, duration, score, base, final, medals, version,
-        bin_base, bin_final, bin_medals, gap, substr(key, 21) AS device,
-        coalesce((SELECT k.floor * 100 + k.cap FROM skill_bound k WHERE k.tsum = rounds.tsum AND k.build = rounds.build AND k.device = substr(rounds.key, 21)
-          AND k.contributor = rounds.contributor AND k.from_at <= rounds.played_at ORDER BY k.from_at DESC LIMIT 1), 0) AS bnd
-      FROM rounds WHERE ${DAY_ROUNDS})) b)`;
+    FROM levelled b)
+  `;
+/** The day's rounds by name, in a statement DAY_SOURCE opens. */
+const SRC = "src";
 
 /** A pending sum its day's last full recompute already read (state skip: {day: seq}); `day` names its day. */
 const notSkipped = (day: string) => `p.seq > coalesce((SELECT value FROM state WHERE key = 'skip') ->> ('$."' || ${day} || '"'), 0)`;
@@ -292,19 +309,19 @@ export async function foldStep(job: Job): Promise<void> {
 }
 
 // ---- Recomputing a day in full. ?1-?2 its key range, ?3 the hidden
-// contributors, ?4 the catalog's Tsums, ?5 the day, ?6 the no one's, ?7 the
+// contributors, ?4 the catalog's Tsums (a JSON array), ?5 the day, ?6 the no one's, ?7 the
 // medal Tsums. ----
 
-const FULL_PUBLIC = "instr(?3, ',' || contributor || ',') = 0 AND instr(?4, ',' || tsum || ',') > 0";
+const FULL_PUBLIC = "instr(?3, ',' || contributor || ',') = 0 AND listed";
 const FULL_NAMED = "contributor != 0 AND instr(?6, ',' || contributor || ',') = 0";
 
-const FULL_CELLS = `INSERT INTO cells4 (day, ${cellNames.join(", ")})
-  SELECT ?5, ${CELLS.map(([c, e]) => `${e} AS ${c}`).join(", ")} FROM ${DAY_SOURCE} WHERE ${FULL_PUBLIC}
+const FULL_CELLS = `${DAY_SOURCE}INSERT INTO cells4 (day, ${cellNames.join(", ")})
+  SELECT ?5, ${CELLS.map(([c, e]) => `${e} AS ${c}`).join(", ")} FROM ${SRC} WHERE ${FULL_PUBLIC}
   GROUP BY ${cellNames.slice(0, CELLS_KEY).join(", ")}
   ON CONFLICT (day, ${cellNames.slice(0, CELLS_KEY).join(", ")}) DO UPDATE SET ${cellNames.slice(CELLS_KEY).map(c => `${c} = excluded.${c}`).join(", ")}
   WHERE (${cellNames.slice(CELLS_KEY).join(", ")}) IS NOT (${cellNames.slice(CELLS_KEY).map(c => `excluded.${c}`).join(", ")})`;
-const FULL_CELLS_GONE = `DELETE FROM cells4 WHERE day = ?5 AND (${cellNames.slice(0, CELLS_KEY).join(", ")}) NOT IN (
-  SELECT ${CELLS.slice(0, CELLS_KEY).map(([, e]) => e).join(", ")} FROM ${DAY_SOURCE} WHERE ${FULL_PUBLIC})`;
+const FULL_CELLS_GONE = `${DAY_SOURCE}DELETE FROM cells4 WHERE day = ?5 AND (${cellNames.slice(0, CELLS_KEY).join(", ")}) NOT IN (
+  SELECT ${CELLS.slice(0, CELLS_KEY).map(([, e]) => e).join(", ")} FROM ${SRC} WHERE ${FULL_PUBLIC})`;
 
 /**
  * A bins object as a recompute writes it: in bin order (a merged one has its
@@ -314,19 +331,19 @@ const FULL_CELLS_GONE = `DELETE FROM cells4 WHERE day = ?5 AND (${cellNames.slic
 const inOrder = (col: string) => `(SELECT json_group_object(key, json_array(value ->> 0, (value ->> 1) + 0.0, ${
   Array.from({ length: FIGURES - 2 }, (_, i) => `value ->> ${i + 2}`).join(", ")}))
   FROM (SELECT key, value FROM json_each(cell_bins4.${col}) ORDER BY CAST(key AS INTEGER)))`;
-const FULL_BINS = `INSERT INTO cell_bins4 (day, ${BIN_KEY.join(", ")}, ${BIN_KINDS.join(", ")})
-  ${binsSelect("?5", DAY_SOURCE, FULL_PUBLIC)}
+const FULL_BINS = `${DAY_SOURCE}INSERT INTO cell_bins4 (day, ${BIN_KEY.join(", ")}, ${BIN_KINDS.join(", ")})
+  ${binsSelect("?5", SRC, FULL_PUBLIC)}
   ON CONFLICT (day, ${BIN_KEY.join(", ")}) DO UPDATE SET ${BIN_KINDS.map(c => `${c} = excluded.${c}`).join(", ")}
   WHERE (${BIN_KINDS.map(inOrder).join(", ")}) IS NOT (${BIN_KINDS.map(c => `excluded.${c}`).join(", ")})`;
-const FULL_BINS_GONE = `DELETE FROM cell_bins4 WHERE day = ?5 AND (${BIN_KEY.join(", ")}) NOT IN (
-  SELECT ${CELLS.slice(0, CELLS_KEY).map(([, e]) => e).join(", ")} FROM ${DAY_SOURCE} WHERE ${FULL_PUBLIC})`;
+const FULL_BINS_GONE = `${DAY_SOURCE}DELETE FROM cell_bins4 WHERE day = ?5 AND (${BIN_KEY.join(", ")}) NOT IN (
+  SELECT ${CELLS.slice(0, CELLS_KEY).map(([, e]) => e).join(", ")} FROM ${SRC} WHERE ${FULL_PUBLIC})`;
 
-const FULL_CONTRIB = `INSERT INTO contrib_cells (${CONTRIB_COLS.join(", ")})
-  ${contribSelect("?5", DAY_SOURCE, FULL_NAMED)}
+const FULL_CONTRIB = `${DAY_SOURCE}INSERT INTO contrib_cells (${CONTRIB_COLS.join(", ")})
+  ${contribSelect("?5", SRC, FULL_NAMED)}
   ON CONFLICT (day, contributor, build, tsum) DO UPDATE SET ${CONTRIB_COLS.slice(4).map(c => `${c} = excluded.${c}`).join(", ")}
   WHERE (${CONTRIB_COLS.slice(4).join(", ")}) IS NOT (${CONTRIB_COLS.slice(4).map(c => `excluded.${c}`).join(", ")})`;
-const FULL_CONTRIB_GONE = `DELETE FROM contrib_cells WHERE day = ?5 AND (contributor, build, tsum) NOT IN (
-  SELECT contributor, build, tsum FROM ${DAY_SOURCE} WHERE ${FULL_NAMED})`;
+const FULL_CONTRIB_GONE = `${DAY_SOURCE}DELETE FROM contrib_cells WHERE day = ?5 AND (contributor, build, tsum) NOT IN (
+  SELECT contributor, build, tsum FROM ${SRC} WHERE ${FULL_NAMED})`;
 
 /** Contributors' first and last contrib_cells days, widened by day ?5 (for /me). */
 const FULL_SPANS = `INSERT INTO state (key, value)
@@ -342,11 +359,21 @@ const FULL_RECENT = `INSERT INTO recent (contributor, tsum, day)
   ON CONFLICT (contributor, tsum) DO UPDATE SET day = excluded.day WHERE excluded.day > day`;
 
 /**
- * The pending rounds of day ?5 that this recompute read (every one stored by
- * now): later folds must not add them again (state skip).
+ * What the day's batch writes down in `state`, one statement. The pending
+ * rounds of day ?5 that this recompute read (every one stored by now): later
+ * folds must not add them again (skip). And the day is done: out of the
+ * claimed days (recompute) and into the days to publish (render). finish()
+ * writes those two again at the run's end, but a run that dies before it (D1
+ * refusing its last queries, the runtime) then loses no day: without this
+ * the next run claimed the same days and recomputed them all over again.
  */
-const FULL_SKIP = `INSERT INTO state (key, value) SELECT 'skip', json_object(?5, max(seq)) FROM pending WHERE true HAVING max(seq) IS NOT NULL
-  ON CONFLICT (key) DO UPDATE SET value = json_set(value, '$."' || ?5 || '"', excluded.value ->> ('$."' || ?5 || '"'))`;
+const FULL_DONE = `INSERT INTO state (key, value)
+  SELECT * FROM (SELECT 'skip' AS key, json_object(?5, max(seq)) AS value FROM pending WHERE true HAVING max(seq) IS NOT NULL
+    UNION ALL SELECT 'recompute', '[]' UNION ALL SELECT 'render', json_array(?5)) WHERE true
+  ON CONFLICT (key) DO UPDATE SET value = CASE key
+    WHEN 'skip' THEN json_set(value, '$."' || ?5 || '"', excluded.value ->> ('$."' || ?5 || '"'))
+    WHEN 'recompute' THEN (SELECT json_group_array(value) FROM json_each(state.value) WHERE value != ?5)
+    ELSE (SELECT json_group_array(d) FROM (SELECT value AS d FROM json_each(state.value) UNION SELECT ?5 ORDER BY 1)) END`;
 
 /**
  * The day's skill_units rows from its rounds: the catalog's Tsums' rounds
@@ -357,13 +384,13 @@ const FULL_SKIP = `INSERT INTO state (key, value) SELECT 'skip', json_object(?5,
 const UNITS_OF = `SELECT ?5 AS day, build, tsum, device, lv AS skill, context, trusted,
     count(*) AS n, count(CASE WHEN v > 0 THEN 1 END) AS vn, coalesce(sum(CASE WHEN v > 0 THEN v END), 0) AS vsum, min(played_at) AS first, max(played_at) AS last
   FROM (SELECT build, tsum, device, lv, ${contextSQL("items")} AS context, (pinned OR ${trustedSQL("version")}) AS trusted, played_at,
-      CASE WHEN instr(?7, ',' || tsum || ',') > 0 THEN medals ELSE base END AS v FROM ${DAY_SOURCE} WHERE ${FULL_PUBLIC} AND lv >= 1)
+      CASE WHEN instr(?7, ',' || tsum || ',') > 0 THEN medals ELSE base END AS v FROM ${SRC} WHERE ${FULL_PUBLIC} AND lv >= 1)
   GROUP BY build, tsum, device, lv, context, trusted`;
-const FULL_UNITS = `INSERT INTO skill_units (${unitNames.join(", ")})
+const FULL_UNITS = `${DAY_SOURCE}INSERT INTO skill_units (${unitNames.join(", ")})
   SELECT * FROM (${UNITS_OF}) WHERE true
   ON CONFLICT (tsum, build, device, skill, context, trusted, day) DO UPDATE SET ${UNIT_SUMS.map(([c]) => `${c} = excluded.${c}`).join(", ")}
   WHERE (${UNIT_SUMS.map(([c]) => c).join(", ")}) IS NOT (${UNIT_SUMS.map(([c]) => `excluded.${c}`).join(", ")})`;
-const FULL_UNITS_GONE = `DELETE FROM skill_units WHERE day = ?5 AND (build, tsum, device, skill, context, trusted) NOT IN (
+const FULL_UNITS_GONE = `${DAY_SOURCE}DELETE FROM skill_units WHERE day = ?5 AND (build, tsum, device, skill, context, trusted) NOT IN (
   SELECT build, tsum, device, skill, context, trusted FROM (${UNITS_OF}))`;
 /**
  * The day's Tsums wait for the correction when a unit of it was added or
@@ -373,13 +400,14 @@ const FULL_UNITS_GONE = `DELETE FROM skill_units WHERE day = ?5 AND (build, tsum
  */
 const FULL_QUEUE = queue("SELECT tsum FROM skill_units WHERE day = ?5", true);
 
-/** Reads a full recompute costs per round of its day, about (for the read budget). */
-const FULL_READS_PER_ROUND = 26;
+/** Rows a full recompute reads per round of its day, about, as D1 counts them (for the read budget; test/recompute-cost.test.ts measures 46). */
+const FULL_READS_PER_ROUND = 50;
 
 /**
  * Step 1b: the claimed days recomputed in full, oldest first, while the run's
- * queries and the day's read budget last. A day whose rounds have left D1
- * (and were not restored) keeps its tables as they are.
+ * queries and the day's read budget last, each day one batch that also
+ * writes it down as done (FULL_DONE). A day whose rounds have left D1 (and
+ * were not restored) keeps its tables as they are.
  */
 export async function recomputeStep(job: Job): Promise<void> {
   const { run } = job;
@@ -392,7 +420,7 @@ export async function recomputeStep(job: Job): Promise<void> {
   const others = await run.all<{ id: number; status: string }>("SELECT id, status FROM contributors WHERE status != 'active'");
   const hidden = idList(others.filter(c => c.status === "banned" || c.status === "unlinking-banned").map(c => c.id));
   const anon = idList(others.filter(c => c.status === "unlinking" || c.status === "unlinking-banned").map(c => c.id));
-  const catalog = knownList();
+  const catalog = JSON.stringify([...TSUMS]);
   const medalTsums = "," + MEDAL_TSUMS.join(",") + ",";
   for (const day of todo) {
     if (job.droppedThrough && day <= job.droppedThrough && !job.restored.some(([d]) => d === day)) {
@@ -410,7 +438,7 @@ export async function recomputeStep(job: Job): Promise<void> {
       run.stmt(FULL_CELLS, ...p), run.stmt(FULL_CELLS_GONE, ...p),
       run.stmt(FULL_BINS, ...p), run.stmt(FULL_BINS_GONE, ...p),
       run.stmt(FULL_CONTRIB, ...p), run.stmt(FULL_CONTRIB_GONE, ...p),
-      run.stmt(FULL_SPANS, ...p), run.stmt(FULL_RECENT, ...p), run.stmt(FULL_SKIP, ...p),
+      run.stmt(FULL_SPANS, ...p), run.stmt(FULL_RECENT, ...p), run.stmt(FULL_DONE, ...p),
       run.stmt(FULL_UNITS, ...p), run.stmt(FULL_QUEUE, ...p), run.stmt(FULL_UNITS_GONE, ...p),
     ]);
     if (res[7].meta.rows_written > 0) job.recentChanged = true;

@@ -323,7 +323,8 @@ export function counted(base: Env = env, opts: { valueMax?: number } = {}) {
   const note = (sql: string, r: D1Result) => {
     n.read += r.meta.rows_read ?? 0;
     n.written += r.meta.rows_written ?? 0;
-    const k = sql.replace(/\s+/g, " ").trim().slice(0, 90);
+    // A statement that opens with the day's rounds (rollup.ts: DAY_SOURCE) is named by what it writes.
+    const k = sql.replace(/^WITH bounded AS [^]*?\n  (?=INSERT INTO|DELETE FROM)/, "").replace(/\s+/g, " ").trim().slice(0, 90);
     const e = n.bySql.get(k) ?? { n: 0, read: 0, written: 0 };
     e.n++;
     e.read += r.meta.rows_read ?? 0;

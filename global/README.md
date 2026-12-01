@@ -149,6 +149,8 @@ and to refuse values over a size, as production D1 does.
 `test/volume.test.ts` runs a day of 80,000 rounds from 70 players, uploaded
 as the forwarder does, with the hourly job after each hour, and checks what
 D1 reads and that every row written is in the budget.
+`test/recompute-cost.test.ts` counts the rows one day's full recompute reads
+(6,000 rounds, with and without Tsum Lists): under 50 a round either way.
 `test/lists.test.ts` is Tsum Lists as evidence: a list stored whole, once,
 and archived; accounts and links; bounds by a round's own time; the lists
 before the coin rules; archived and dropped days; an unlink. `test/refile.test.ts` is the skill level correction: the units the fold and
