@@ -19,6 +19,8 @@ const NAME_MAX = 30;
 const FILE = /^[a-z0-9][a-z0-9-]{0,80}\.json$/;
 const LIST_SECONDS = 60;
 const FILE_SECONDS = 86_400;
+// The viewer reads a file up to the same size (ui/src/lib/snapshot/worker.js MAX_BYTES).
+const MAX_BYTES = 64 * 1024 * 1024;
 // Cache keys live under a host no one requests, so a visitor's URL (or query) never picks one.
 const KEY_HOST = "https://cache.tsumstats.page.internal";
 
@@ -50,9 +52,11 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (req.method !== "GET" && req.method !== "HEAD") return answer(null, 405, { allow: "GET, HEAD" });
-    // /@<name>/anything → /@<name> (the query and hash too: the hash never reaches here anyway).
-    const page = /^\/@([^/]+)(\/.*)?$/.exec(url.pathname);
-    if (page?.[2] !== undefined) return answer(null, 301, { location: `/@${page[1]}`, "cache-control": "public, max-age=3600" });
+    // /@<name> (or /%40<name>, as some apps write it) with anything after → /@<name>; no name → /.
+    const page = /^\/(?:@|%40)([^/]*)(\/.*)?$/i.exec(url.pathname);
+    if (page && (!page[1] || page[2] !== undefined || !url.pathname.startsWith("/@"))) {
+      return answer(null, 301, { location: page[1] ? `/@${page[1]}` : "/", "cache-control": "public, max-age=3600" });
+    }
     // The viewer's page, whatever the name: it reads it from the address and asks /page-data/.
     if (page) return env.ASSETS.fetch(new Request(new URL("/", url), { method: req.method, headers: req.headers }));
     const m = /^\/page-data\/([^/]+)\/([^/]*)$/.exec(url.pathname);
@@ -69,13 +73,15 @@ export default {
     const sha = list.files[file];
     if (!sha) return notFound();
     const etag = `"${sha}"`;
-    const headers = { etag, "cache-control": "no-cache" };
     const match = (req.headers.get("if-none-match") || "").split(",").map((s) => s.trim().replace(/^W\//, ""));
-    if (match.includes(etag)) return answer(null, 304, headers);
-    const body = await fileBody(env, ctx, name, file, sha);
-    if (body === "unavailable") return unavailable();
-    if (!body) return notFound();
-    return answer(body, 200, { ...headers, "content-type": "application/json; charset=utf-8" });
+    if (match.includes(etag)) return answer(null, 304, { etag, "cache-control": "no-cache" });
+    // HEAD: what the list says, with no fetch.
+    if (req.method === "HEAD") return answer(null, 200, { etag, "cache-control": "no-cache", "content-type": "application/json; charset=utf-8" });
+    const got = await fileBody(env, ctx, name, file, sha);
+    if (got === "unavailable") return unavailable();
+    if (!got) return notFound();
+    // The tag of what is sent: a publish in the last minute may have replaced the listed file.
+    return answer(got.body, 200, { etag: `"${got.sha}"`, "cache-control": "no-cache", "content-type": "application/json; charset=utf-8" });
   },
 };
 
@@ -101,24 +107,46 @@ async function fileList(env: Env, ctx: ExecutionContext, name: string): Promise<
   return list;
 }
 
-// A file's JSON text by its sha: from cache, else from Companion (which still checks the page is
-// shown). null: Companion says it is not (the page changed in the last minute).
-async function fileBody(env: Env, ctx: ExecutionContext, name: string, file: string, sha: string): Promise<ReadableStream | null | "unavailable"> {
+// A file's JSON text and the sha it is: from cache, else from Companion (which still checks the page
+// is shown). null: Companion says it is not (the page changed in the last minute). A file that
+// unpacks past MAX_BYTES is cut off with an error and never kept.
+async function fileBody(
+  env: Env,
+  ctx: ExecutionContext,
+  name: string,
+  file: string,
+  sha: string,
+): Promise<{ body: ReadableStream; sha: string } | null | "unavailable"> {
   const key = cacheKey(`file/${sha}`);
   const cache = caches.default;
   const hit = await cache.match(key);
-  if (hit?.body) return hit.body;
+  if (hit?.body) return { body: hit.body, sha };
   const res = await companion(env, `/v1/public/${name}/${file}`);
   if (!res) return "unavailable";
   if (res.status === 404) return null;
   if (res.status !== 200 || !res.body) return "unavailable";
-  // A newer publish in between: this is another file than the list names, so it is not kept.
-  if (res.headers.get("etag") !== `"${sha}"`) return res.body;
+  const got = (res.headers.get("etag") || "").replace(/^W\//, "").replace(/"/g, "");
+  if (!/^[0-9a-f]{64}$/.test(got)) return "unavailable";
   // fetch hands the body back unzipped; it is stored and sent as JSON (the edge compresses it).
-  const [mine, keep] = res.body.tee();
+  const body = res.body.pipeThrough(capped(MAX_BYTES));
+  // A newer publish in between: another file than the list names, so it is not kept under this sha.
+  if (got !== sha) return { body, sha: got };
+  const [mine, keep] = body.tee();
   const stored = new Response(keep, { headers: { "cache-control": `public, max-age=${FILE_SECONDS}`, "content-type": "application/json" } });
-  ctx.waitUntil(cache.put(key, stored));
-  return mine;
+  ctx.waitUntil(cache.put(key, stored).catch(() => {}));
+  return { body: mine, sha };
+}
+
+// Passes bytes through until `max`, then errors the stream (a small gzip can unpack to gigabytes).
+function capped(max: number): TransformStream<Uint8Array, Uint8Array> {
+  let total = 0;
+  return new TransformStream({
+    transform(chunk, out) {
+      total += chunk.byteLength;
+      if (total > max) throw new Error("too large");
+      out.enqueue(chunk);
+    },
+  });
 }
 
 async function companion(env: Env, path: string): Promise<Response | null> {

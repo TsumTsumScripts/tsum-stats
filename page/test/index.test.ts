@@ -87,6 +87,33 @@ describe("page data", () => {
     expect((await get(`/page-data/${other}/m.json`)).status).toBe(404);
   });
 
+  it("answers HEAD from the list, without fetching the file", async () => {
+    const name = fresh();
+    pages[name] = { files: { "m.json": SHA }, text: { "m.json": "1" } };
+    const res = await get(`/page-data/${name}/m.json`, {}, env as unknown as Env, "HEAD");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("etag")).toBe(`"${SHA}"`);
+    expect(seen).toEqual([`/v1/public/${name}`]);
+  });
+
+  it("labels a file replaced in the last minute with its own sha, and doesn't keep it", async () => {
+    const name = fresh();
+    pages[name] = { files: { "m.json": SHA }, text: { "m.json": "old" } };
+    await get(`/page-data/${name}/`);
+    pages[name] = { files: { "m.json": SHA2 }, text: { "m.json": "new" } };
+    const res = await get(`/page-data/${name}/m.json`);
+    expect(res.headers.get("etag")).toBe(`"${SHA2}"`);
+    expect(await res.text()).toBe("new");
+  });
+
+  it("cuts off a file that unpacks past 64 MB", async () => {
+    const name = fresh();
+    const big = "x".repeat(65 * 1024 * 1024);
+    pages[name] = { files: { "m.json": SHA }, text: { "m.json": big } };
+    const res = await get(`/page-data/${name}/m.json`);
+    await expect(res.text()).rejects.toThrow();
+  });
+
   it("says unavailable (not cached) when Companion fails or has no key", async () => {
     const name = fresh();
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("oops", { status: 500 }));
@@ -109,12 +136,17 @@ describe("the site", () => {
     expect(await res.text()).toContain("<!doctype html>");
   });
 
+  it("sends /%40name and a bare /@ where they belong", async () => {
+    expect((await get("/%40sunny-otter")).headers.get("location")).toBe("/@sunny-otter");
+    expect((await get("/@")).headers.get("location")).toBe("/");
+  });
+
   it("refuses anything but GET and HEAD", async () => {
     expect((await get("/page-data/x/", {}, env as unknown as Env, "POST")).status).toBe(405);
   });
 
   it("marks every Worker answer noindex", async () => {
-    for (const path of ["/page-data/bad_name/", "/@a/b"]) {
+    for (const path of ["/page-data/bad_name/", "/@a/b", "/@sunny-otter", "/robots.txt"]) {
       expect((await get(path)).headers.get("x-robots-tag"), path).toBe("noindex, nofollow, noarchive");
     }
   });
