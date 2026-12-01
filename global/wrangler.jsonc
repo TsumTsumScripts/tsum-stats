@@ -72,8 +72,10 @@
     "RETAIN_ROWS": "30000000",
     // How old a round may be; a day older than this + 1 is final and moves to the archive.
     "ACCEPT_DAYS": "60",
-    // Dirty days one run recomputes in full at most.
-    "ROLLUP_DAYS_PER_RUN": "8",
+    // Dirty days one run recomputes in full at most. 2 while recomputes
+    // overload D1 (since the skill level correction, 2026-11-27): at 8 the
+    // render and the run's last writes were refused, so nothing was published.
+    "ROLLUP_DAYS_PER_RUN": "2",
     // About how many rounds one run re-files (or deletes) per unlinking contributor, a whole day at a time.
     "UNLINK_CHUNK": "5000",
     // A run stops issuing new work at this many D1 queries or R2 operations
