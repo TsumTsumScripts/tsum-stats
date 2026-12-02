@@ -4,7 +4,7 @@
    Besides tokens it restyles the page's classes (patches, stitching, tilt), so a change to the page's markup may need a touch-up.
    Caprasimo and Figtree come from Google Fonts; offline, system fonts stand in.
    Text on the page is 7:1 or better against its panel. */
-@import url('https://fonts.googleapis.com/css2?family=Caprasimo&family=Figtree:wght@400;600;700;800&display=swap');
+@import url('../fonts/g-9fcf562dda.css');
 
 :root {
   color-scheme: dark;

@@ -7,7 +7,7 @@
    Every rule below the tokens starts with ":root": a theme's <link> loads before
    the page's own styles, and the extra specificity is what lets these rules win.
    Space Grotesk and Inter come from Google Fonts; offline, system fonts stand in. */
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('../fonts/g-4e9cdf2c71.css');
 
 :root {
   color-scheme: dark;

@@ -84,8 +84,7 @@ const ordered = list => list.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) ||
 
 // The Companion viewer's Content-Security-Policy. Its data can come from someone else's program (a
 // share link, gap-companion docs/PAGES.md), so it runs only this site's own script files and
-// reaches only its own files, GAP Companion's API, the Tsum art host and Google Fonts (themes,
-// and copying a card as an image). Sent as a header (global build's _headers, which also covers
+// reaches only its own files, GAP Companion's API and the Tsum art host. Sent as a header (global build's _headers, which also covers
 // the worker), and as a <meta> in the page for a host that drops headers.
 // The public page's is the same with no Companion API: it reads only its own origin.
 function companionCsp(api = new URL(loadEnv('companion', process.cwd(), 'VITE_').VITE_COMPANION_API || 'https://companion.gapapp.app').origin) {
@@ -94,10 +93,11 @@ function companionCsp(api = new URL(loadEnv('companion', process.cwd(), 'VITE_')
     "script-src 'self'",
     "worker-src 'self'",
     // Svelte sets style attributes.
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' data: https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline'",
+    // Fonts are this site's own copies (public/fonts, tools/self-host-fonts.js).
+    "font-src 'self' data:",
     "img-src 'self' data: blob: https://tsum-assets.gapscripts.app",
-    `connect-src 'self'${api ? ' ' + api : ''} https://tsum-assets.gapscripts.app https://fonts.googleapis.com https://fonts.gstatic.com`,
+    `connect-src 'self'${api ? ' ' + api : ''} https://tsum-assets.gapscripts.app`,
     "manifest-src 'self'",
     // html-to-image resolves a stylesheet's URLs with a <base> of that (same-origin) sheet.
     "base-uri 'self'",

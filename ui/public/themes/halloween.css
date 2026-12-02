@@ -8,7 +8,7 @@
    starts with ":root" so it beats the page's styles (see ember.css). Cinzel and Alegreya Sans
    come from Google Fonts; offline, system serif and sans stand in. Motion stops for people who
    prefer reduced motion (the page's own rule). */
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800&family=Cinzel+Decorative:wght@900&family=Alegreya+Sans:wght@400;500;700;800&display=swap');
+@import url('../fonts/g-b54dee78fe.css');
 
 :root {
   color-scheme: dark;
