@@ -77,6 +77,8 @@ export default {
     const list = await fileList(env, ctx, name);
     if (list === "unavailable") return unavailable();
     if (!list) return notFound();
+    // An old name its owner chose to redirect: the list says where to (the viewer goes there).
+    if ("moved" in list) return file ? notFound() : jsonAnswer({ moved: list.moved }, 200, { "cache-control": "no-cache" });
     const rules = parseRules(env.PUBLIC_RULES);
     if (!file) {
       const files = Object.keys(list.files).filter((f) => !ruleHides(rules, f));
@@ -147,15 +149,17 @@ async function ruled(req: Request, env: Env, ctx: ExecutionContext, rules: Rules
 
 // The page's file list: from this data centre's cache (60 s), else from Companion. null: not shown
 // (cached too, so a stream of requests for one name asks Companion once a minute).
-async function fileList(env: Env, ctx: ExecutionContext, name: string): Promise<List | null | "unavailable"> {
+async function fileList(env: Env, ctx: ExecutionContext, name: string): Promise<List | { moved: string } | null | "unavailable"> {
   const key = cacheKey(`list/${name}`);
   const cache = caches.default;
   const hit = await cache.match(key);
-  if (hit) return hit.status === 200 ? ((await hit.json()) as List) : null;
+  if (hit) return hit.status === 200 ? ((await hit.json()) as List | { moved: string }) : null;
   const res = await companion(env, `/v1/public/${name}`);
   if (!res) return "unavailable";
   if (res.status !== 200 && res.status !== 404) return "unavailable";
-  const list = res.status === 200 ? listOf(await res.json().catch(() => null)) : null;
+  const got = res.status === 200 ? await res.json().catch(() => null) : null;
+  const moved = got && typeof got === "object" && typeof (got as { moved?: unknown }).moved === "string" ? (got as { moved: string }).moved : null;
+  const list = moved !== null ? (NAME.test(moved) && moved.length <= NAME_MAX ? { moved } : null) : res.status === 200 ? listOf(got) : null;
   if (res.status === 200 && !list) return "unavailable";
   const stored = new Response(list ? JSON.stringify(list) : null, {
     status: list ? 200 : 404,

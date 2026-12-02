@@ -30,7 +30,15 @@ let publicPage = null;
 export async function publicSession() {
   if (publicPage) return {base: publicPage.base};
   const name = publicName();
-  if (!name) throw new Gate(location.pathname === '/privacy' ? 'privacy' : 'home');
+  if (!name) {
+    // tsumstats.page/alice (typed without the @) means /@alice.
+    const bare = /^\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(location.pathname.toLowerCase());
+    if (bare && bare[1] !== 'privacy' && bare[1].length >= 3 && bare[1].length <= 30) {
+      location.replace(`/@${bare[1]}${location.hash}`);
+      throw new Gate('moving');
+    }
+    throw new Gate(location.pathname === '/privacy' ? 'privacy' : 'home');
+  }
   const base = new URL(`/page-data/${name}/`, location.origin).href;
   let res;
   try {
@@ -41,6 +49,11 @@ export async function publicSession() {
   if (res.status === 404) throw new Gate('no-page');
   if (!res.ok) throw new Gate('unavailable');
   const body = await res.json();
+  // Renamed, and its owner chose to send visitors on.
+  if (typeof body.moved === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(body.moved)) {
+    location.replace(`/@${body.moved}${location.hash}`);
+    throw new Gate('moving');
+  }
   publicPage = {base, updatedAt: body.updatedAt, rules: body.rules && typeof body.rules === 'object' ? body.rules : null};
   return {base};
 }
@@ -233,6 +246,7 @@ const PRIVACY = [
 const PUBLIC_WORDS = {
   home: 'Players\u2019 Tsum Tsum Stats pages live here, at tsumstats.page/@name. Ask a player for theirs.',
   'no-page': 'There is no page here. It may have been made private or renamed.',
+  moving: 'Opening the page…',
   offline: "Couldn't load this page. Check your connection, then reload it.",
   unavailable: "This page can't be shown right now. Try again in a minute.",
 };

@@ -11,6 +11,7 @@ let SHA2 = "";
 const shaOf = (i: number) => (Date.now().toString(16) + i.toString(16).padStart(4, "0")).padStart(64, "0").slice(-64);
 let seen: string[] = [];
 let reports: unknown[] = [];
+let moves: Record<string, string> = {};
 // name → what Companion says: a page's list (and its files' text), or nothing (404).
 let pages: Record<string, { files: Record<string, string>; text: Record<string, string> } | null> = {};
 let n = 0;
@@ -30,6 +31,7 @@ beforeEach(() => {
       return Response.json({ ok: true }, { status: 202 });
     }
     const [, , , name, file] = url.pathname.split("/");
+    if (moves[name]) return Response.json({ moved: moves[name] });
     const page = pages[name];
     if (!page) return Response.json({ error: "not-found" }, { status: 404 });
     if (!file) return Response.json({ title: "Stats", updatedAt: "2026-12-01T00:00:00Z", files: page.files });
@@ -90,6 +92,13 @@ describe("page data", () => {
     pages[other] = { files: { "x.json": SHA2 }, text: { "x.json": "2" } };
     // Another page can't reach the first one's file by name.
     expect((await get(`/page-data/${other}/m.json`)).status).toBe(404);
+  });
+
+  it("passes on where a renamed name went, for the list only", async () => {
+    const name = fresh();
+    moves[name] = "new-name";
+    expect(await (await get(`/page-data/${name}/`)).json()).toEqual({ moved: "new-name" });
+    expect((await get(`/page-data/${name}/manifest.json`)).status).toBe(404);
   });
 
   it("answers HEAD from the list, without fetching the file", async () => {
