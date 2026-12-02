@@ -397,7 +397,8 @@ func (c *CompanionPublisher) check(force bool) {
 	}
 	changed := fp != c.sentFP
 	due := force ||
-		(changed && now.Sub(c.changedAt) >= c.settle && now.Sub(c.tried) >= c.minGap) ||
+		// minGap less half a tick: the last try was stamped a little after its tick's look.
+		(changed && now.Sub(c.changedAt) >= c.settle && now.Sub(c.tried) >= c.minGap-c.tick/2) ||
 		(changed && now.Sub(c.tried) >= c.hourly) ||
 		now.Sub(c.tried) >= c.daily
 	c.mu.Unlock()
