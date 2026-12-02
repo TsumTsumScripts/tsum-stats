@@ -8,8 +8,12 @@
 // private, lapsed or deleted is gone within a minute; a file is kept by its sha (content never
 // changes under a sha). Any page not shown is the same 404. Nothing here is ever indexed.
 
+import { cutoffOf, parseRules, ruleFile, ruleHides, rulesNote, type Rules } from "./rules";
+
 export interface Env {
   ASSETS: Fetcher;
+  // The public rules (src/rules.ts): JSON text or an object; empty means none.
+  PUBLIC_RULES?: string | Record<string, unknown>;
   COMPANION_API: string;
   PUBLIC_PAGES_KEY?: string;
   REPORT_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
@@ -71,11 +75,14 @@ export default {
     const list = await fileList(env, ctx, name);
     if (list === "unavailable") return unavailable();
     if (!list) return notFound();
+    const rules = parseRules(env.PUBLIC_RULES);
     if (!file) {
-      return jsonAnswer({ title: list.title, updatedAt: list.updatedAt, files: Object.keys(list.files) }, 200, { "cache-control": "no-cache" });
+      const files = Object.keys(list.files).filter((f) => !ruleHides(rules, f));
+      return jsonAnswer({ title: list.title, updatedAt: list.updatedAt, files, rules: rulesNote(rules) }, 200, { "cache-control": "no-cache" });
     }
     const sha = list.files[file];
-    if (!sha) return notFound();
+    if (!sha || ruleHides(rules, file)) return notFound();
+    if (rules) return ruled(req, env, ctx, rules, name, file, sha);
     const etag = `"${sha}"`;
     const match = (req.headers.get("if-none-match") || "").split(",").map((s) => s.trim().replace(/^W\//, ""));
     if (match.includes(etag)) return answer(null, 304, { etag, "cache-control": "no-cache" });
@@ -90,6 +97,45 @@ export default {
 };
 
 const cacheKey = (path: string) => new Request(`${KEY_HOST}/${path}`);
+
+// A file under the rules: made once per file, rule version (and, with a delay, hour) in this data
+// centre, and kept like a file. Its tag names all three, so a browser's copy follows a rule change.
+async function ruled(req: Request, env: Env, ctx: ExecutionContext, rules: Rules, name: string, file: string, sha: string): Promise<Response> {
+  const cutoff = cutoffOf(rules);
+  const variant = `${sha}-r${rules.v}${cutoff !== null ? `-${cutoff}` : ""}`;
+  const etag = `"${variant}"`;
+  const headers = { etag, "cache-control": "no-cache", "content-type": "application/json; charset=utf-8" };
+  const match = (req.headers.get("if-none-match") || "").split(",").map((s) => s.trim().replace(/^W\//, ""));
+  if (match.includes(etag)) return answer(null, 304, headers);
+  if (req.method === "HEAD") return answer(null, 200, headers);
+  const key = cacheKey(`ruled/${variant}`);
+  const hit = await caches.default.match(key);
+  if (hit?.body) return answer(hit.body, 200, headers);
+  const got = await fileBody(env, ctx, name, file, sha);
+  if (got === "unavailable") return unavailable();
+  if (!got) return notFound();
+  let text: string;
+  try {
+    text = await new Response(got.body).text();
+  } catch {
+    return unavailable(); // past MAX_BYTES
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return unavailable();
+  }
+  if (!json || typeof json !== "object" || Array.isArray(json)) return unavailable();
+  const out = ruleFile(rules, file, json as Record<string, unknown>);
+  if (!out) return notFound();
+  const body = JSON.stringify(out);
+  // Kept only when it is the file the list named (not one replaced in the last minute).
+  if (got.sha === sha) {
+    ctx.waitUntil(caches.default.put(key, new Response(body, { headers: { "cache-control": `public, max-age=${FILE_SECONDS}` } })).catch(() => {}));
+  }
+  return answer(body, 200, { ...headers, etag: got.sha === sha ? etag : `"${got.sha}-r${rules.v}"` });
+}
 
 // The page's file list: from this data centre's cache (60 s), else from Companion. null: not shown
 // (cached too, so a stream of requests for one name asks Companion once a minute).

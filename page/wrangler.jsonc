@@ -31,7 +31,9 @@
 
   // Secret (not here): PUBLIC_PAGES_KEY, the same as GAP Companion's. Locally from .dev.vars.
   "vars": {
-    "COMPANION_API": "https://companion.gapapp.app"
+    "COMPANION_API": "https://companion.gapapp.app",
+    // The public rules (src/rules.ts): empty, so every page shows all its data. Bump "v" on every change.
+    "PUBLIC_RULES": ""
   },
 
   // `npm run dev`: this computer only, off Companion (:8787) and the global site (:8788).

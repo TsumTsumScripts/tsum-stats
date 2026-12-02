@@ -41,8 +41,24 @@ export async function publicSession() {
   if (res.status === 404) throw new Gate('no-page');
   if (!res.ok) throw new Gate('unavailable');
   const body = await res.json();
-  publicPage = {base, updatedAt: body.updatedAt};
+  publicPage = {base, updatedAt: body.updatedAt, rules: body.rules && typeof body.rules === 'object' ? body.rules : null};
   return {base};
+}
+
+/**
+ * What the site's public rules changed on this page (page/src/rules.ts), as short phrases for its
+ * note; [] when it shows everything.
+ */
+export function publicRuleNotes() {
+  const r = publicPage?.rules;
+  if (!r) return [];
+  const out = [];
+  if (r.time) out.push(`times to the ${r.time}`);
+  if (r.rounded) out.push('figures rounded');
+  if (Number.isInteger(r.delayHours)) out.push(`the last ${r.delayHours} h not shown`);
+  if (r.devicesMerged) out.push('devices combined');
+  if (Array.isArray(r.hidden) && r.hidden.length) out.push('some details hidden');
+  return out;
 }
 
 const API = (import.meta.env.VITE_COMPANION_API || 'https://companion.gapapp.app').replace(/\/+$/, '');

@@ -53,7 +53,7 @@ describe("page data", () => {
     pages[name] = { files: { "manifest.json": SHA }, text: { "manifest.json": '{"rounds":3}' } };
     const list = await get(`/page-data/${name}/`);
     expect(list.status).toBe(200);
-    expect(await list.json()).toEqual({ title: "Stats", updatedAt: "2026-12-01T00:00:00Z", files: ["manifest.json"] });
+    expect(await list.json()).toEqual({ title: "Stats", updatedAt: "2026-12-01T00:00:00Z", files: ["manifest.json"], rules: null });
     const file = await get(`/page-data/${name}/manifest.json`);
     expect(file.status).toBe(200);
     expect(file.headers.get("etag")).toBe(`"${SHA}"`);
@@ -125,6 +125,41 @@ describe("page data", () => {
     expect((await get(`/page-data/${name}/`)).status).toBe(502);
     const noKey = { ...(env as unknown as Env), PUBLIC_PAGES_KEY: "" };
     expect((await get(`/page-data/${fresh()}/`, {}, noKey)).status).toBe(502);
+  });
+});
+
+describe("public rules", () => {
+  const RULES = { v: 3, time: "hour", figures: 2, owned: false, drop: ["scriptVersion"] };
+  const ruled = { ...(env as unknown as Env), PUBLIC_RULES: JSON.stringify(RULES) };
+  const month = { format: 1, month: "2026-12", n: 2, dict: { tsum: ["a"], scriptVersion: ["6.0b3"] }, at: [1796170000, 125], tsum: [0, 0], scriptVersion: [0, 0], score: [1234567, 98765], between: [0, 30] };
+
+  it("serves files under the rules, tagged by the rules' version, and hides the collection", async () => {
+    const name = fresh();
+    pages[name] = { files: { "manifest.json": SHA, "rounds-2026-12.json": SHA2, "owned-1.json": shaOf(++n) }, text: { "manifest.json": "{}", "rounds-2026-12.json": JSON.stringify(month), "owned-1.json": "[]" } };
+    const list = (await (await get(`/page-data/${name}/`, {}, ruled)).json()) as { files: string[]; rules: unknown };
+    expect(list.files).toEqual(["manifest.json", "rounds-2026-12.json"]);
+    expect(list.rules).toEqual({ time: "hour", rounded: true, hidden: ["scriptVersion"] });
+    expect((await get(`/page-data/${name}/owned-1.json`, {}, ruled)).status).toBe(404);
+    const res = await get(`/page-data/${name}/rounds-2026-12.json`, {}, ruled);
+    expect(res.headers.get("etag")).toBe(`"${SHA2}-r3"`);
+    const m = (await res.json()) as typeof month & { between?: number[] };
+    expect(m.at).toEqual([Math.floor(1796170000 / 3600) * 3600, 0]);
+    expect(m.score).toEqual([1200000, 99000]);
+    expect(m.dict.scriptVersion).toEqual([""]);
+    expect(m.between).toBeUndefined();
+    // Served again from the cache of the ruled file.
+    const before = seen.length;
+    await (await get(`/page-data/${name}/rounds-2026-12.json`, {}, ruled)).text();
+    expect(seen.length).toBe(before + 0);
+  });
+
+  it("passes files through untouched with no rules, or rules that can't be read", async () => {
+    const name = fresh();
+    pages[name] = { files: { "m.json": SHA }, text: { "m.json": '{"x":1}' } };
+    const bad = { ...(env as unknown as Env), PUBLIC_RULES: "{not json" };
+    const res = await get(`/page-data/${name}/m.json`, {}, bad);
+    expect(res.headers.get("etag")).toBe(`"${SHA}"`);
+    expect(await res.text()).toBe('{"x":1}');
   });
 });
 

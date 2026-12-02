@@ -28,3 +28,20 @@ phases are gap-companion's `PUBLIC-PAGES-PLAN.md`; Companion's side is its `docs
 ## Tests
 
 `npm test` (Companion is a stub of `fetch`), `npm run typecheck`.
+
+## Public rules
+
+`src/rules.ts` can hide or coarsen what every public page shows at once, with no publisher update:
+round times (minute, hour, day), round score/coins/medals to N significant figures and lengths to
+N seconds, blank columns (script version, skill type, source, items, time between rounds, settings
+but an allow-list), leave out the last N hours, merge devices, leave out the collection. Set them as
+JSON in `PUBLIC_RULES` (`wrangler.jsonc`, empty today), and bump its `v` on every change:
+
+```jsonc
+"PUBLIC_RULES": "{\"v\":1,\"delayHours\":24,\"time\":\"hour\",\"figures\":3}"
+```
+
+Empty, every file passes through untouched. With a rule on, a file is changed once per sha, rule
+version (and hour, with a delay) in each data centre and cached; the file list says which rules
+ran, and the page's note names them. The manifest's round count and per-Tsum counts are not cut by
+the delay. A file is parsed whole: a big farm's month (about 9 MB gzip) is the size to test first.

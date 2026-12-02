@@ -33,7 +33,8 @@ tsum-stats/
 │                      rollup); CONTRACT.md is the spec all three sides share
 ├── page/              tsumstats.page's Worker: players' public pages at /@name
 │                      (vite build --mode public into page/site/), data from
-│                      GAP Companion's public route, cached; README.md
+│                      GAP Companion's public route, cached; src/rules.ts
+│                      (public rules: coarsen every page at once); README.md
 ├── docs/              USING.md (the manual), INTERNALS.md (how it is built)
 ├── tools/             build.sh (binaries, pin, release), codemap-check.js,
 │                      self-host-fonts.js (themes' Google Fonts copied into ui/public/fonts),

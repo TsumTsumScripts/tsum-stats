@@ -4,11 +4,13 @@
      link works, and where to report the page. -->
 <script>
   import {onMount} from 'svelte';
-  import {isCompanion, isPublic, isShared, shareExpiresAt} from '../lib/companion.js';
+  import {isCompanion, isPublic, isShared, publicRuleNotes, shareExpiresAt} from '../lib/companion.js';
   import {api, fmt} from '../lib/util.js';
 
   const companion = isCompanion();
   const pub = isPublic();
+  // What the site coarsened on every public page, if anything.
+  const ruleNotes = pub ? publicRuleNotes() : [];
   const shared = isShared();
   // GAP Companion's support page, which takes reports of a shared page.
   const REPORT = 'https://www.gapapp.app/companion/support.html';
@@ -27,7 +29,7 @@
 
 {#if pub}
   <p class="global-note" title="This player's stats, updated as they publish them.">
-    {#if status}Updated {dayOf(status.generatedAt)} · {fmt(status.rounds)} rounds{:else}Tsum Tsum Stats{/if}
+    {#if status}Updated {dayOf(status.generatedAt)} · {fmt(status.rounds)} rounds{:else}Tsum Tsum Stats{/if}{#if ruleNotes.length}{' · '}{ruleNotes.join(' · ')}{/if}
   </p>
 {:else if shared}
   <p class="global-note" title="Someone shared their stats with you through GAP Companion. The page updates as they publish, until the link expires or they turn it off.">
