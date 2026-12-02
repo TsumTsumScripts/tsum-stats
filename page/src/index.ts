@@ -12,6 +12,7 @@ export interface Env {
   ASSETS: Fetcher;
   COMPANION_API: string;
   PUBLIC_PAGES_KEY?: string;
+  REPORT_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
 }
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -55,9 +56,10 @@ export default {
     if (url.pathname === "/page-report") return req.method === "POST" ? report(req, env) : answer(null, 405, { allow: "POST" });
     if (req.method !== "GET" && req.method !== "HEAD") return answer(null, 405, { allow: "GET, HEAD" });
     // /@<name> (or /%40<name>, as some apps write it) with anything after → /@<name>; no name → /.
+    // Names are lower-case: /@Alice → /@alice.
     const page = /^\/(?:@|%40)([^/]*)(\/.*)?$/i.exec(url.pathname);
-    if (page && (!page[1] || page[2] !== undefined || !url.pathname.startsWith("/@"))) {
-      return answer(null, 301, { location: page[1] ? `/@${page[1]}` : "/", "cache-control": "public, max-age=3600" });
+    if (page && (!page[1] || page[2] !== undefined || !url.pathname.startsWith("/@") || page[1] !== page[1].toLowerCase())) {
+      return answer(null, 301, { location: page[1] ? `/@${page[1].toLowerCase()}` : "/", "cache-control": "public, max-age=3600" });
     }
     // The viewer's page, whatever the name: it reads it from the address and asks /page-data/.
     if (page) return env.ASSETS.fetch(new Request(new URL("/", url), { method: req.method, headers: req.headers }));
@@ -154,8 +156,12 @@ function capped(max: number): TransformStream<Uint8Array, Uint8Array> {
 // POST /page-report {"name", "kind", "text"}: a small JSON body only, checked again by Companion.
 async function report(req: Request, env: Env): Promise<Response> {
   if (!/^application\/json\b/i.test(req.headers.get("content-type") || "")) return jsonAnswer({ error: "content-type" }, 415);
-  const text = await req.text().catch(() => "");
-  if (text.length > 2048) return jsonAnswer({ error: "too-large" }, 413);
+  if (Number(req.headers.get("content-length") || 0) > 2048) return jsonAnswer({ error: "too-large" }, 413);
+  // The limiter keys on the address in memory only; nothing about the sender is kept or sent on.
+  const ip = req.headers.get("cf-connecting-ip") || "";
+  if (env.REPORT_LIMIT && !(await env.REPORT_LIMIT.limit({ key: ip })).success) return jsonAnswer({ error: "rate-limited" }, 429, { "retry-after": "60" });
+  const text = await readCapped(req, 2048);
+  if (text === null) return jsonAnswer({ error: "too-large" }, 413);
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -169,6 +175,25 @@ async function report(req: Request, env: Env): Promise<Response> {
   return jsonAnswer(res.status === 202 ? { ok: true } : { error: res.status === 400 ? "bad-body" : "unavailable" }, res.status === 202 ? 202 : res.status === 400 ? 400 : 502, {
     "cache-control": "no-store",
   });
+}
+
+// The body as text, or null past `max` bytes (stops reading there).
+async function readCapped(req: Request, max: number): Promise<string | null> {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
 }
 
 // A GET (or, with `body`, a POST of JSON) to Companion with the key; null when it can't be reached.

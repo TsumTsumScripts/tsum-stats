@@ -28,14 +28,18 @@ async function main() {
     const name = 'g-' + crypto.createHash('sha256').update(m[1]).digest('hex').slice(0, 10);
     const out = path.join(FONTS, name + '.css');
     if (!fs.existsSync(out)) {
-      const google = await (await fetch(m[1], {headers: {'user-agent': UA}})).text();
+      const res = await fetch(m[1], {headers: {'user-agent': UA}});
+      if (!res.ok) throw new Error(`${file}: Google Fonts answered ${res.status}`);
+      const google = await res.text();
       // Google's answer: "/* <subset> */ @font-face {...}" blocks.
       const faces = [...google.matchAll(/\/\* ([a-z-]+) \*\/\s*(@font-face \{[^}]+\})/g)].filter(([, subset]) => KEEP.has(subset));
       if (!faces.length) throw new Error(`${file}: no latin faces in Google's answer`);
       let own = `/* Self-hosted copy of ${m[1]} (tools/self-host-fonts.js): latin and latin-ext only. SIL Open Font License. */\n`;
       for (const [, subset, face] of faces) {
         const url = /url\((https:[^)]+\.woff2)\)/.exec(face)[1];
-        const font = Buffer.from(await (await fetch(url)).arrayBuffer());
+        const got = await fetch(url);
+        if (!got.ok) throw new Error(`${file}: ${url} answered ${got.status}`);
+        const font = Buffer.from(await got.arrayBuffer());
         const fname = crypto.createHash('sha256').update(font).digest('hex').slice(0, 16) + '.woff2';
         fs.writeFileSync(path.join(FONTS, fname), font);
         own += `/* ${subset} */\n${face.replace(url, fname)}\n`;

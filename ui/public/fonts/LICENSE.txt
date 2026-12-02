@@ -1,0 +1,6 @@
+The font files in this folder are copies of fonts from Google Fonts (made by tools/self-host-fonts.js),
+used and redistributed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+
+Families: Nunito, Caprasimo, Figtree, Space Grotesk, Inter, Cinzel, Cinzel Decorative, Alegreya Sans.
+Each is copyright its authors, as named in the font files and on fonts.google.com/specimen/<Family>.
+Only the latin and latin-ext subsets are kept; the files are otherwise unchanged.

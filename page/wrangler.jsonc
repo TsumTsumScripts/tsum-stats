@@ -26,6 +26,9 @@
     "run_worker_first": ["/page-data/*", "/page-report", "/@*", "/%40*"]
   },
 
+  // Reports from one address (the limiter is per location and approximate: a cost and spam brake).
+  "ratelimits": [{ "name": "REPORT_LIMIT", "namespace_id": "26120101", "simple": { "limit": 3, "period": 60 } }],
+
   // Secret (not here): PUBLIC_PAGES_KEY, the same as GAP Companion's. Locally from .dev.vars.
   "vars": {
     "COMPANION_API": "https://companion.gapapp.app"

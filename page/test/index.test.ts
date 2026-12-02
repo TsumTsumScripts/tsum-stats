@@ -139,6 +139,12 @@ describe("reports", () => {
     expect((await post("{}")).status).toBe(400);
     expect((await post("name=a", "application/x-www-form-urlencoded")).status).toBe(415);
     expect((await post("x".repeat(3000))).status).toBe(413);
+    // The address limit (Workers Rate Limiting, absent in tests unless bound).
+    let calls = 0;
+    const limited = { ...(env as unknown as Env), REPORT_LIMIT: { limit: async () => ({ success: ++calls <= 1 }) } };
+    const send = () => worker.fetch(new Request("https://tsumstats.page/page-report", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "a-b-c", kind: "other" }) }), limited, createExecutionContext());
+    expect((await send()).status).toBe(202);
+    expect((await send()).status).toBe(429);
     expect((await get("/page-report")).status).toBe(405);
   });
 });
@@ -159,6 +165,7 @@ describe("the site", () => {
   it("sends /%40name and a bare /@ where they belong", async () => {
     expect((await get("/%40sunny-otter")).headers.get("location")).toBe("/@sunny-otter");
     expect((await get("/@")).headers.get("location")).toBe("/");
+    expect((await get("/@Sunny-Otter")).headers.get("location")).toBe("/@sunny-otter");
   });
 
   it("refuses anything but GET and HEAD", async () => {

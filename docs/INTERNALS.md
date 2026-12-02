@@ -303,7 +303,8 @@ treats them as hostile:
   header by the global build's `_headers` (which also covers the worker script)
   and as a `<meta>`: only this site's own scripts (the saved-theme script is
   `public/theme-boot.js` for that reason), connections to itself, Companion's
-  API, the art host and Google Fonts (`base-uri 'self'`: html-to-image sets a
+  API and the art host; fonts are its own copies in `public/fonts`, made from Google Fonts by
+  `tools/self-host-fonts.js` and allowed only from `'self'` (`base-uri 'self'`: html-to-image sets a
   same-origin `<base>`). `ui/tests/snapshot-hostile.test.mjs`.
 
 ## The global site

@@ -6,7 +6,7 @@
    it re-styles the same classes but with its own shapes, so a change to the page's markup may
    need this file updated. Text meets WCAG AA on the stone panels. Every rule below the tokens
    starts with ":root" so it beats the page's styles (see ember.css). Cinzel and Alegreya Sans
-   come from Google Fonts; offline, system serif and sans stand in. Motion stops for people who
+   are the site's own copies (../fonts, tools/self-host-fonts.js). Motion stops for people who
    prefer reduced motion (the page's own rule). */
 @import url('../fonts/g-b54dee78fe.css');
 

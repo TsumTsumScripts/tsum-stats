@@ -1087,14 +1087,14 @@ applied in `index.html` before the page draws.
   file fails to load. *Midnight Felt* is the Tsum
   Tsum website's dark look: indigo felt, dashed stitching and a marigold accent.
   *Daylight Felt* is the same patches on a cream ground. Both set tokens only,
-  and their fonts (Caprasimo, Figtree) come from Google Fonts, with system fonts
-  offline. Text is 7:1 or better on its panel; keep that if you change a colour.
+  and their fonts (Caprasimo, Figtree) are the site's own copies (`ui/public/fonts`,
+  `tools/self-host-fonts.js`). Text is 7:1 or better on its panel; keep that if you change a colour.
 - **Ember:** a warm dark theme. Besides tokens it restyles
   classes (panels, toggles, KPI tiles, the logo badge), so it may need a touch-up
   when the page's markup changes. It meets WCAG AA contrast (4.5:1 text, 3:1
   borders and focus rings), checked with the glass cards over the brightest
-  glow; keep that if you change its colours. Its fonts come from Google Fonts,
-  with system fonts offline.
+  glow; keep that if you change its colours. Its fonts are the site's own copies
+  (`ui/public/fonts`).
 - **Halloween:** a haunted-manor look from the October event's art (`gameres`
   event 144, "Villains Halloween"; Pumpkin King and Vampire Teddy from
   `gameres_jp`). Unlike *Ember* it is not glass cards: dark stone panels with
@@ -1103,7 +1103,7 @@ applied in `index.html` before the page draws.
   night scene (moon, stars, forest, fog, two bats; the venue's monuments beside
   the page on screens over 1650px). The art is embedded once as `--i-*` custom
   properties at the top of the file; it is about 320 KB. Text meets WCAG AA.
-  Cinzel and Alegreya Sans come from Google Fonts. Motion stops for people who
+  Cinzel and Alegreya Sans are the site's own copies (`ui/public/fonts`). Motion stops for people who
   prefer reduced motion. A maxed Tsum's portrait in the Catalog pulses
   green to violet.
 - **Winter Village** and **Frosted Hearth:** two themes over one shared look,

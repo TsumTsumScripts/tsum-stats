@@ -204,10 +204,10 @@ const WORDS = {
 const PRIVACY = [
   'Privacy on tsumstats.page',
   'Each page here shows the Tsum Tsum stats one player chose to publish, until they make it private. What a page shows is up to that player.',
-  'This site sets no cookies and has no accounts. Your browser keeps the theme you pick, on your device only.',
+  'This site sets no cookies and has no accounts. Your browser keeps your choices here (theme, language and other display settings) on your device only.',
   'Like any web server, the site\u2019s host (Cloudflare) sees your IP address and browser with each request. A sample of requests is logged to keep the site running and is deleted within a week. Nothing is sold or shared for advertising.',
-  'Tsum art comes from tsum-assets.gapscripts.app, run by the same fan project; fonts are served by this site.',
-  'A report you send keeps only the page name, the kind of problem and what you typed: nothing about you.',
+  'Tsum art comes from the art server run by the same fan project; fonts are served by this site. Nothing loads from advertisers or trackers.',
+  'A report you send keeps only the page name, the kind of problem and what you typed: nothing about you. Its request may appear in the sampled logs above, like any other.',
   'To have a page about you taken down, use Report this page at its foot.',
   'This is a fan-made site, not affiliated with Disney or LINE.',
 ];
