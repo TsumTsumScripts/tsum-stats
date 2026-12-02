@@ -13,6 +13,8 @@
   import Seg from './components/Seg.svelte';
   import ThemePicker from './components/ThemePicker.svelte';
   import SnapshotNote from './components/SnapshotNote.svelte';
+  import PublicFoot from './components/PublicFoot.svelte';
+  import {isPublic} from './lib/companion.js';
   import Tip from './components/Tip.svelte';
   import Toasts from './components/Toasts.svelte';
   import {isGlobal} from './lib/global/client.js';
@@ -242,6 +244,7 @@
     {/if}
     <!-- When the site's code was last changed, out of the way at the foot of every page. -->
     {#if globalSite}<GlobalNote />{:else if snapshot}<SnapshotNote />{/if}
+    {#if isPublic()}<PublicFoot />{/if}
     <footer class="site-foot" title={buildTitle}>{buildText}</footer>
   </div>
   {#if local && !readOnly}

@@ -30,7 +30,7 @@ let publicPage = null;
 export async function publicSession() {
   if (publicPage) return {base: publicPage.base};
   const name = publicName();
-  if (!name) throw new Gate('home');
+  if (!name) throw new Gate(location.pathname === '/privacy' ? 'privacy' : 'home');
   const base = new URL(`/page-data/${name}/`, location.origin).href;
   let res;
   try {
@@ -200,6 +200,18 @@ const WORDS = {
 };
 
 // tsumstats.page's words: never GAP Companion, and nothing about whose page it was.
+// tsumstats.page's privacy notice (/privacy), one paragraph a line.
+const PRIVACY = [
+  'Privacy on tsumstats.page',
+  'Each page here shows the Tsum Tsum stats one player chose to publish, until they make it private. What a page shows is up to that player.',
+  'This site sets no cookies and has no accounts. Your browser keeps the theme you pick, on your device only.',
+  'Like any web server, the site\u2019s host (Cloudflare) sees your IP address and browser with each request. A sample of requests is logged to keep the site running and is deleted within a week. Nothing is sold or shared for advertising.',
+  'Tsum art comes from tsum-assets.gapscripts.app, run by the same fan project; fonts are served by this site.',
+  'A report you send keeps only the page name, the kind of problem and what you typed: nothing about you.',
+  'To have a page about you taken down, use Report this page at its foot.',
+  'This is a fan-made site, not affiliated with Disney or LINE.',
+];
+
 const PUBLIC_WORDS = {
   home: 'Players\u2019 Tsum Tsum Stats pages live here, at tsumstats.page/@name. Ask a player for theirs.',
   'no-page': 'There is no page here. It may have been made private or renamed.',
@@ -209,7 +221,8 @@ const PUBLIC_WORDS = {
 
 /** Shows why there are no stats in place of the page. Text only: nothing here is markup. */
 export function gate(reason) {
-  if (isPublic()) return gateWith(PUBLIC_WORDS[reason] ?? PUBLIC_WORDS.unavailable);
+  if (isPublic() && reason === 'privacy') return gateWith(PRIVACY.slice(1), PRIVACY[0]);
+  if (isPublic()) return gateWith(PUBLIC_WORDS[reason] ?? PUBLIC_WORDS.unavailable, 'Tsum Tsum Stats', true);
   // A share link's holder has no Companion to open it from: never tell them to.
   const words = shareLink() !== null
     ? {...WORDS, none: WORDS['share-gone'], expired: WORDS['share-gone'], plan: WORDS['share-paused'],
@@ -218,15 +231,27 @@ export function gate(reason) {
   gateWith(words[reason] ?? words.none);
 }
 
-function gateWith(text) {
+// Text only, never markup: a heading, then each paragraph; links: the privacy notice under it.
+function gateWith(text, title = 'Tsum Tsum Stats', links = false) {
   const root = document.getElementById('app');
   const box = document.createElement('div');
   box.className = 'companion-gate';
   const h = document.createElement('h1');
-  h.textContent = 'Tsum Tsum Stats';
-  const p = document.createElement('p');
-  p.textContent = text;
-  box.append(h, p);
+  h.textContent = title;
+  box.append(h);
+  for (const line of Array.isArray(text) ? text : [text]) {
+    const p = document.createElement('p');
+    p.textContent = line;
+    box.append(p);
+  }
+  if (links) {
+    const p = document.createElement('p');
+    const a = document.createElement('a');
+    a.href = '/privacy';
+    a.textContent = 'Privacy';
+    p.append('A fan-made site, not affiliated with Disney or LINE. · ', a);
+    box.append(p);
+  }
   root.replaceChildren(box);
 }
 

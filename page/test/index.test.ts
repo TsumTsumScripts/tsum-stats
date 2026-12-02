@@ -10,6 +10,7 @@ let SHA = "";
 let SHA2 = "";
 const shaOf = (i: number) => (Date.now().toString(16) + i.toString(16).padStart(4, "0")).padStart(64, "0").slice(-64);
 let seen: string[] = [];
+let reports: unknown[] = [];
 // name → what Companion says: a page's list (and its files' text), or nothing (404).
 let pages: Record<string, { files: Record<string, string>; text: Record<string, string> } | null> = {};
 let n = 0;
@@ -24,6 +25,10 @@ beforeEach(() => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
     seen.push(url.pathname);
     expect(new Headers(init?.headers).get("x-public-key")).toBe("test-key");
+    if (url.pathname === "/v1/public/report") {
+      reports.push(JSON.parse(String(init?.body)));
+      return Response.json({ ok: true }, { status: 202 });
+    }
     const [, , , name, file] = url.pathname.split("/");
     const page = pages[name];
     if (!page) return Response.json({ error: "not-found" }, { status: 404 });
@@ -120,6 +125,21 @@ describe("page data", () => {
     expect((await get(`/page-data/${name}/`)).status).toBe(502);
     const noKey = { ...(env as unknown as Env), PUBLIC_PAGES_KEY: "" };
     expect((await get(`/page-data/${fresh()}/`, {}, noKey)).status).toBe(502);
+  });
+});
+
+describe("reports", () => {
+  const post = (body: string, type = "application/json") =>
+    worker.fetch(new Request("https://tsumstats.page/page-report", { method: "POST", headers: { "content-type": type }, body }), env as unknown as Env, createExecutionContext());
+
+  it("passes a report on to Companion, and refuses what isn't one", async () => {
+    reports = [];
+    expect((await post(JSON.stringify({ name: "sunny-otter", kind: "offensive", text: "x".repeat(900) }))).status).toBe(202);
+    expect(reports).toEqual([{ name: "sunny-otter", kind: "offensive", text: "x".repeat(500) }]);
+    expect((await post("{}")).status).toBe(400);
+    expect((await post("name=a", "application/x-www-form-urlencoded")).status).toBe(415);
+    expect((await post("x".repeat(3000))).status).toBe(413);
+    expect((await get("/page-report")).status).toBe(405);
   });
 });
 

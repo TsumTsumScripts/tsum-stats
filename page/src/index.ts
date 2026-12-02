@@ -51,6 +51,8 @@ const unavailable = () => jsonAnswer({ error: "unavailable" }, 502, { "cache-con
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
+    // A report from a page's form, passed on to Companion (nothing about the sender goes with it).
+    if (url.pathname === "/page-report") return req.method === "POST" ? report(req, env) : answer(null, 405, { allow: "POST" });
     if (req.method !== "GET" && req.method !== "HEAD") return answer(null, 405, { allow: "GET, HEAD" });
     // /@<name> (or /%40<name>, as some apps write it) with anything after → /@<name>; no name → /.
     const page = /^\/(?:@|%40)([^/]*)(\/.*)?$/i.exec(url.pathname);
@@ -149,10 +151,35 @@ function capped(max: number): TransformStream<Uint8Array, Uint8Array> {
   });
 }
 
-async function companion(env: Env, path: string): Promise<Response | null> {
+// POST /page-report {"name", "kind", "text"}: a small JSON body only, checked again by Companion.
+async function report(req: Request, env: Env): Promise<Response> {
+  if (!/^application\/json\b/i.test(req.headers.get("content-type") || "")) return jsonAnswer({ error: "content-type" }, 415);
+  const text = await req.text().catch(() => "");
+  if (text.length > 2048) return jsonAnswer({ error: "too-large" }, 413);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return jsonAnswer({ error: "bad-body" }, 400);
+  }
+  const o = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  if (typeof o.name !== "string" || !NAME.test(o.name) || o.name.length > NAME_MAX) return jsonAnswer({ error: "bad-body" }, 400);
+  const res = await companion(env, "/v1/public/report", { name: o.name, kind: o.kind, text: typeof o.text === "string" ? o.text.slice(0, 500) : "" });
+  if (!res) return unavailable();
+  return jsonAnswer(res.status === 202 ? { ok: true } : { error: res.status === 400 ? "bad-body" : "unavailable" }, res.status === 202 ? 202 : res.status === 400 ? 400 : 502, {
+    "cache-control": "no-store",
+  });
+}
+
+// A GET (or, with `body`, a POST of JSON) to Companion with the key; null when it can't be reached.
+async function companion(env: Env, path: string, body?: unknown): Promise<Response | null> {
   if (!env.PUBLIC_PAGES_KEY) return null;
   try {
-    return await fetch(env.COMPANION_API.replace(/\/+$/, "") + path, { headers: { "x-public-key": env.PUBLIC_PAGES_KEY } });
+    return await fetch(env.COMPANION_API.replace(/\/+$/, "") + path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { "x-public-key": env.PUBLIC_PAGES_KEY, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
   } catch {
     return null;
   }

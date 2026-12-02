@@ -36,6 +36,7 @@ tsum-stats/
 │                      GAP Companion's public route, cached; README.md
 ├── docs/              USING.md (the manual), INTERNALS.md (how it is built)
 ├── tools/             build.sh (binaries, pin, release), codemap-check.js,
+│                      self-host-fonts.js (themes' Google Fonts copied into ui/public/fonts),
 │                      sheet-sync.gs (the group sheet's weekly import),
 │                      sync-share-codes.js (the script's share-code table)
 ├── web/               build output of ui/, embedded by main.go; git-ignored
@@ -182,6 +183,7 @@ allows it).
 | `ui/src/sections/Presets.svelte` | Presets: the gallery (global site, `presets.json`), Convert (pasted share codes, or presets GAP Companion sent in `#/presets?p=`) with Copy code and Add to GAP Companion; on the local app, Share to the gallery and the contributor's own (CONTRACT §2.7, §7.3). Not in a snapshot |
 | `ui/src/sections/Help.svelte` | How to get data in |
 | `components/` dialogs | `DataDialog.svelte` (what is stored, importing, and `Accounts.svelte` in it: the game accounts the Tsum Lists show and the picker for the stretches of rounds no account is known for), `PublishDialog.svelte` (Share), `ContributeDialog.svelte` (the global stats), `CompanionDialog.svelte` (GAP Companion: link with a code and its QR code, then the publish state and choices) |
+| `components/PublicFoot.svelte` | A public page's foot (tsumstats.page): fan-made, Privacy, and the report form sent to the page Worker's `/page-report` |
 | `components/` top bar | `LivePills.svelte` (live devices), `SnapshotNote.svelte`, `GlobalNote.svelte`, `ThemePicker.svelte`, `Dropdown.svelte` |
 | `components/` building blocks | `CopyButton.svelte` (copy as an image; a preview with Share, Copy and Save on touch screens), `Panel.svelte`, `Chart.svelte`, `Legend.svelte`, `Tip.svelte`, `DataTable.svelte` (TanStack core; client or server paging), `Seg.svelte`, `DaysBox.svelte` ("Last [N] days", any rolling time range; the Stats rail and the Tsum page), `Toasts.svelte`, `Avatar.svelte`, `TsumCell.svelte`, `TsumChip.svelte`, `TsumCombo.svelte` (text box with its own suggestion list, in place of `<datalist>`), `Refiled.svelte` (the note where rounds count at another skill level than recorded: how many, which, why, and the switch to the figures as recorded), `NewTsums.svelte` (the global site's Tsums out in the last 30 days, from the catalog's `released`; on the Tsum page's list of Tsums and the Catalog), `QrCode.svelte` (a QR code as one SVG path, dark on white; loads `uqr` only when shown) |
 | `ui/src/lib/util.js` | Formats, `api()`, the catalog, `tsumName`, Tsum colours, `IMAGE_URL`; time ranges (`cleanDays`, `daysLabel`) and the global site's players over one (`playersIn`) |
