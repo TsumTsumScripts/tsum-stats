@@ -7,7 +7,7 @@
 //   1. Extensions -> Apps Script, replace what is there with this whole file,
 //      save.
 //   2. Pick setUp in the function list, Run, and approve the prompts (edit
-//      this spreadsheet, fetch tsum-stats.gapscripts.app, run on a timer).
+//      this spreadsheet, fetch tsumstats.page, run on a timer).
 //   3. Reload the sheet: a "Tsum sync" menu appears, with Sync now.
 // setUp installs the weekly timer (SYNC.weekDay at SYNC.hour, SYNC.timeZone).
 // Running it again replaces the timer; it never adds a second one.
@@ -36,7 +36,7 @@
 // timer, Google emails it to the owner.
 
 const SYNC = {
-  base: 'https://tsum-stats.gapscripts.app/data/global/',
+  base: 'https://tsumstats.page/data/global/',
   sheet: 'Skill levels',
   log: 'Sync log',
   idColumn: 1, // column A holds the Tsum ID, whatever its header says

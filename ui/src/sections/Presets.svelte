@@ -17,7 +17,7 @@
 
   const globalSite = isGlobal();
   const local = __LOCAL_ONLY__ && !globalSite;
-  const GALLERY = 'https://tsum-stats.gapscripts.app/#/presets';
+  const GALLERY = 'https://tsumstats.page/#/presets';
   const skillSlot = TABLE.slots.find(s => s?.key === 'skillType');
   const skillName = id => skillSlot?.options?.[id] ?? id;
 

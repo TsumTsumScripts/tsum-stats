@@ -1401,3 +1401,23 @@ func TestGlobalLists(t *testing.T) {
 		t.Fatalf("the last pass sent %d uploads and %d list requests", len(b), len(l))
 	}
 }
+
+// The global site moved to tsumstats.page: a key saved for its first address
+// carries on there, and --global-url naming the old address means the new one.
+func TestGlobalOldAddressIsTheSameSite(t *testing.T) {
+	app := testApp(t)
+	dir := t.TempDir()
+	saved := `{"url": "https://tsum-stats.gapscripts.app", "id": 17, "key": "k", "enabled": true}`
+	if err := os.WriteFile(filepath.Join(dir, "global.json"), []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range []string{DefaultGlobalURL, OldGlobalURL, OldGlobalURL + "/"} {
+		c := contributorIn(dir, app, flag)
+		if st := c.State(); !st.Joined || !st.Enabled || st.ID != 17 || st.URL != DefaultGlobalURL {
+			t.Errorf("--global-url %s: %+v", flag, st)
+		}
+	}
+	if st := contributorIn(dir, app, "http://127.0.0.1:1").State(); st.Joined {
+		t.Fatalf("the key was offered to another site: %+v", st)
+	}
+}

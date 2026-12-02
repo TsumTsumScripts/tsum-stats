@@ -62,7 +62,7 @@ Databases made by 0.6 and earlier are migrated on first start.
 | `--scan-interval` | `10s` |
 | `--web-dir DIR` | none. Files here replace the built-in site's — see [Changing the site](#changing-the-site) |
 | `--companion-url URL` | `https://companion.gapapp.app`: GAP Companion's server, for keeping a private copy of your stats in your Companion account once you link this computer. A link belongs to one server, so a test server takes another `--dir`. `""` turns it off — see [Publishing to GAP Companion](#publishing-to-gap-companion) |
-| `--global-url URL` | `https://tsum-stats.gapscripts.app`: the global stats site that contributing sends rounds to, and only once you join. A data folder contributes to one site, so a test site takes another `--dir`. `""` turns contributing off — see [Contributing to the global stats](#contributing-to-the-global-stats) |
+| `--global-url URL` | `https://tsumstats.page`: the global stats site that contributing sends rounds to, and only once you join. A data folder contributes to one site, so a test site takes another `--dir`. `""` turns contributing off — see [Contributing to the global stats](#contributing-to-the-global-stats) |
 | `--adb PATH` | adb on `PATH`, else the Android SDK's, else Google's platform-tools |
 | `--device-storage DIR` | `/sdcard/Download/GeneralAutomationPlatform` |
 | `--starter DIR` | none. Also serves the service starter for that starter bundle at `/starter/` — see [The service starter](#the-service-starter) |
@@ -863,7 +863,7 @@ Sharing needs a paid plan (not the free trial).
 
 ## Contributing to the global stats
 
-**The global stats** at <https://tsum-stats.gapscripts.app> pool the rounds of
+**The global stats** at <https://tsumstats.page> pool the rounds of
 every player who chooses to send them: coin efficiency for each Tsum by skill
 level, boost items and game, from far more rounds than one account plays. They
 are worked out again every hour. Nothing is sent until you join.
@@ -950,7 +950,7 @@ dialog as an error, and the next hourly upload tries again.
 **The key** is in `global.json` in the data folder, readable only by you. It
 is sent only to the site it came from, and the state the page reads never
 contains it. `--global-url` picks the site (default
-`https://tsum-stats.gapscripts.app`): it must be `https`, or plain `http` to
+`https://tsumstats.page`): it must be `https`, or plain `http` to
 this computer for a local test copy. A data folder contributes to one site,
 so joining another while a key for the first is saved is refused: start a
 test copy with its own `--dir` too. `""` turns contributing off.

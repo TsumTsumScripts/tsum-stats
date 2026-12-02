@@ -309,7 +309,7 @@ treats them as hostile:
 
 ## The global site
 
-<https://tsum-stats.gapscripts.app> pools the rounds of the players who
+<https://tsumstats.page> pools the rounds of the players who
 contribute into community figures. [USING.md](USING.md#contributing-to-the-global-stats)
 is what a player sees, `global/README.md` the Worker in detail, and
 `global/CLOUDFLARE-SETUP.md` its account, deploy and limits.

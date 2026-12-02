@@ -32,7 +32,22 @@ import (
 const TopicGlobal = "ts/global"
 
 // DefaultGlobalURL is the global stats site; --global-url replaces it.
-const DefaultGlobalURL = "https://tsum-stats.gapscripts.app"
+const DefaultGlobalURL = "https://tsumstats.page"
+
+// OldGlobalURL is the global site's first address (until 0.56). It is the same
+// site, so a key saved for it carries on at DefaultGlobalURL, and --global-url
+// naming it means DefaultGlobalURL.
+const OldGlobalURL = "https://tsum-stats.gapscripts.app"
+
+// globalSiteURL is siteURL as the global site is known: trimmed, OldGlobalURL
+// read as DefaultGlobalURL.
+func globalSiteURL(siteURL string) string {
+	u := strings.TrimRight(strings.TrimSpace(siteURL), "/")
+	if u == OldGlobalURL {
+		return DefaultGlobalURL
+	}
+	return u
+}
 
 const (
 	// RoundStatsSchema is the upload format, the Tsum script's own (roundShare.ts).
@@ -139,7 +154,7 @@ type Contributor struct {
 func NewContributor(dataDir, siteURL string, medalTsums []string, db func() dbx.Builder, version string, notify func(GlobalState)) *Contributor {
 	medals, _ := json.Marshal(append([]string{}, medalTsums...)) // [] for none, never null
 	c := &Contributor{
-		file: filepath.Join(dataDir, "global.json"), url: strings.TrimRight(strings.TrimSpace(siteURL), "/"),
+		file: filepath.Join(dataDir, "global.json"), url: globalSiteURL(siteURL),
 		db: db, medalTsums: string(medals), version: version, notify: notify, http: &http.Client{Timeout: 60 * time.Second},
 		now: time.Now, jitter: func() time.Duration { return rand.N(globalJitter) },
 		first: 2 * time.Minute, interval: time.Hour, wake: make(chan time.Duration, 1),
@@ -147,6 +162,10 @@ func NewContributor(dataDir, siteURL string, medalTsums []string, db func() dbx.
 	}
 	if data, err := os.ReadFile(c.file); err == nil {
 		_ = json.Unmarshal(data, &c.saved)
+		// Saved before the move: the same site, written as the new address at the next save.
+		if c.saved.URL == OldGlobalURL {
+			c.saved.URL = DefaultGlobalURL
+		}
 	}
 	c.memo.basis = sendBasis{c.saved.Keeps, c.saved.Resend}
 	c.next = c.now().Add(c.first) // Run's first timer
