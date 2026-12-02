@@ -484,12 +484,18 @@ its own paths, which run in front of `tsum-global`.
 1. **Token.** Zone routes need **Zone → Workers Routes → Edit** on the
    `tsumstats.page` zone for the token that deploys `tsumstats-page`, besides
    what it has.
-2. **Deploy `tsumstats-page`, then `tsum-global` straight after.** A custom
-   domain belongs to one Worker, so the page Worker lets go of it first. If
-   **Workers → tsumstats-page → Settings → Domains & Routes** still lists the
-   custom domain after its deploy, remove it there, then deploy `tsum-global`.
-   Players' pages are down between the two (the hostname has no record until
-   `tsum-global` attaches it), so do both together.
+2. **Free the custom domain, then deploy `tsum-global`, then `tsumstats-page`.**
+   A custom domain belongs to one Worker. Remove `tsumstats.page` from
+   **Workers → tsumstats-page → Settings → Domains & Routes**, deploy
+   `tsum-global` through the Devkit (it attaches both domains; its check also
+   wants the old address's 301 and API), then `tsumstats-page` (its routes;
+   its check opens `/@<made-up name>`). Players' pages are down from the
+   removal until `tsumstats-page` is deployed (the global site passes `/@name`
+   to it through `PAGE` once `tsum-global` is up, but uncached), so do all
+   three together. The Devkit's guards (`../tools/deploy`) refuse a commit
+   from before the move for either Worker; a rollback restores the previous
+   Worker version as before, but after one here put the custom domain back by
+   hand.
 3. **Check** (with `K` a contributor's key):
    ```sh
    curl -sI https://tsumstats.page/ | head -1                     # 200, the global page
