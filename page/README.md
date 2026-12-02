@@ -31,17 +31,22 @@ phases are gap-companion's `PUBLIC-PAGES-PLAN.md`; Companion's side is its `docs
 
 ## Public rules
 
-`src/rules.ts` can hide or coarsen what every public page shows at once, with no publisher update:
-round times (minute, hour, day), round score/coins/medals to N significant figures and lengths to
-N seconds, blank columns (script version, skill type, source, items, time between rounds, settings
-but an allow-list), leave out the last N hours, merge devices, leave out the collection. Set them as
-JSON in `PUBLIC_RULES` (`wrangler.jsonc`, empty today), and bump its `v` on every change:
+`src/rules.ts` can hide or coarsen what every public page shows at once, with no publisher update.
+Its header lists each rule and what it also takes with it so it can't be undone from other fields
+(a time rule rounds lengths to 10 s and drops the time between rounds; merging devices drops it
+too and merges the collection and skill fixes; a delay blanks the manifest's counts and per-Tsum
+stats, which include the held-back rounds). Set them as JSON in `PUBLIC_RULES` (`wrangler.jsonc`,
+empty today):
 
 ```jsonc
-"PUBLIC_RULES": "{\"v\":1,\"delayHours\":24,\"time\":\"hour\",\"figures\":3}"
+"PUBLIC_RULES": "{\"delayHours\":24,\"time\":\"hour\",\"figures\":3,\"drop\":[\"scriptVersion\",\"settings\"],\"keepSettings\":[\"skillLevel\"]}"
 ```
 
-Empty, every file passes through untouched. With a rule on, a file is changed once per sha, rule
-version (and hour, with a delay) in each data centre and cached; the file list says which rules
-ran, and the page's note names them. The manifest's round count and per-Tsum counts are not cut by
-the delay. A file is parsed whole: a big farm's month (about 9 MB gzip) is the size to test first.
+Empty, every file passes through untouched. A value that isn't exactly right is logged and left
+out (check the Worker's logs after a change). With a rule on, a file is changed once per sha and
+rule set (and hour, for the manifest and a month the delay can still reach) in each data centre and
+cached; the key is a hash of the rules, so any change shows at the next read. The file list says
+which rules ran, and the page's note names them. A ruled file is parsed whole: one past 24 MB
+unpacked is not shown (`MAX_RULED_BYTES`), so check a big farm's months before turning rules on.
+Under a delay, the ETag still changes when the player publishes, and the Tsums tab's all-time list
+is empty (its figures come from the manifest, which counts the held-back rounds).

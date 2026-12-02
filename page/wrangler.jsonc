@@ -16,6 +16,9 @@
 
   "routes": [{ "pattern": "tsumstats.page", "custom_domain": true }],
 
+  // A ruled file is parsed and rewritten whole (src/rules.ts): room for a big month.
+  "limits": { "cpu_ms": 5000 },
+
   // /@<name> reaches the Worker, which answers with the viewer's index.html (the asset router would
   // send it to /%40<name> instead); /@<name>/... goes to /@<name>, since the page's relative URLs
   // (themes/, data/catalog.json) only work from there. Any other unknown path is index.html too.
@@ -32,7 +35,8 @@
   // Secret (not here): PUBLIC_PAGES_KEY, the same as GAP Companion's. Locally from .dev.vars.
   "vars": {
     "COMPANION_API": "https://companion.gapapp.app",
-    // The public rules (src/rules.ts): empty, so every page shows all its data. Bump "v" on every change.
+    // The public rules (src/rules.ts): empty, so every page shows all its data. A bad value is
+    // logged and left out; the cache follows any change by itself.
     "PUBLIC_RULES": ""
   },
 

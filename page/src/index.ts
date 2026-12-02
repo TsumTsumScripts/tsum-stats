@@ -8,7 +8,7 @@
 // private, lapsed or deleted is gone within a minute; a file is kept by its sha (content never
 // changes under a sha). Any page not shown is the same 404. Nothing here is ever indexed.
 
-import { cutoffOf, parseRules, ruleFile, ruleHides, rulesNote, type Rules } from "./rules";
+import { changesHourly, cutoffOf, parseRules, ruleFile, ruleHides, rulesId, rulesNote, type Rules } from "./rules";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -26,6 +26,8 @@ const LIST_SECONDS = 60;
 const FILE_SECONDS = 86_400;
 // The viewer reads a file up to the same size (ui/src/lib/snapshot/worker.js MAX_BYTES).
 const MAX_BYTES = 64 * 1024 * 1024;
+// The largest file the rules change: parse, change and write fit the Worker's 128 MB at about 4x.
+const MAX_RULED_BYTES = 24 * 1024 * 1024;
 // Cache keys live under a host no one requests, so a visitor's URL (or query) never picks one.
 const KEY_HOST = "https://cache.tsumstats.page.internal";
 
@@ -78,7 +80,9 @@ export default {
     const rules = parseRules(env.PUBLIC_RULES);
     if (!file) {
       const files = Object.keys(list.files).filter((f) => !ruleHides(rules, f));
-      return jsonAnswer({ title: list.title, updatedAt: list.updatedAt, files, rules: rulesNote(rules) }, 200, { "cache-control": "no-cache" });
+      // Under a time or delay rule, when it last published would say more than the page does.
+      const updatedAt = rules?.time || rules?.delayHours ? null : list.updatedAt;
+      return jsonAnswer({ title: list.title, updatedAt, files, rules: rulesNote(rules) }, 200, { "cache-control": "no-cache" });
     }
     const sha = list.files[file];
     if (!sha || ruleHides(rules, file)) return notFound();
@@ -98,27 +102,31 @@ export default {
 
 const cacheKey = (path: string) => new Request(`${KEY_HOST}/${path}`);
 
-// A file under the rules: made once per file, rule version (and, with a delay, hour) in this data
-// centre, and kept like a file. Its tag names all three, so a browser's copy follows a rule change.
+// A file under the rules: made once per file, rule set (and, with a delay, hour, for the files the
+// hour can change) in this data centre, and kept like a file. Its tag names all of them, so a
+// browser's copy follows a rule change.
 async function ruled(req: Request, env: Env, ctx: ExecutionContext, rules: Rules, name: string, file: string, sha: string): Promise<Response> {
   const cutoff = cutoffOf(rules);
-  const variant = `${sha}-r${rules.v}${cutoff !== null ? `-${cutoff}` : ""}`;
+  const variant = `${sha}-${await rulesId(rules)}${changesHourly(rules, file, cutoff) ? `-${cutoff}` : ""}`;
   const etag = `"${variant}"`;
   const headers = { etag, "cache-control": "no-cache", "content-type": "application/json; charset=utf-8" };
   const match = (req.headers.get("if-none-match") || "").split(",").map((s) => s.trim().replace(/^W\//, ""));
   if (match.includes(etag)) return answer(null, 304, headers);
   if (req.method === "HEAD") return answer(null, 200, headers);
-  const key = cacheKey(`ruled/${variant}`);
+  const key = cacheKey(`ruled/${file}/${variant}`);
   const hit = await caches.default.match(key);
   if (hit?.body) return answer(hit.body, 200, headers);
   const got = await fileBody(env, ctx, name, file, sha);
   if (got === "unavailable") return unavailable();
   if (!got) return notFound();
+  // Parsed whole: past MAX_RULED_BYTES the Worker's memory isn't enough, so the page can't show it
+  // (better than showing it unruled).
   let text: string;
   try {
-    text = await new Response(got.body).text();
+    text = await new Response(got.body.pipeThrough(capped(MAX_RULED_BYTES))).text();
   } catch {
-    return unavailable(); // past MAX_BYTES
+    console.error(`rules: ${file} of ${name} is past ${MAX_RULED_BYTES} bytes, not shown`);
+    return unavailable();
   }
   let json: unknown;
   try {
@@ -127,14 +135,14 @@ async function ruled(req: Request, env: Env, ctx: ExecutionContext, rules: Rules
     return unavailable();
   }
   if (!json || typeof json !== "object" || Array.isArray(json)) return unavailable();
-  const out = ruleFile(rules, file, json as Record<string, unknown>);
+  const out = ruleFile(rules, file, json as Record<string, unknown>, cutoff);
   if (!out) return notFound();
   const body = JSON.stringify(out);
   // Kept only when it is the file the list named (not one replaced in the last minute).
   if (got.sha === sha) {
     ctx.waitUntil(caches.default.put(key, new Response(body, { headers: { "cache-control": `public, max-age=${FILE_SECONDS}` } })).catch(() => {}));
   }
-  return answer(body, 200, { ...headers, etag: got.sha === sha ? etag : `"${got.sha}-r${rules.v}"` });
+  return answer(body, 200, { ...headers, etag: got.sha === sha ? etag : `"${got.sha}-${await rulesId(rules)}"` });
 }
 
 // The page's file list: from this data centre's cache (60 s), else from Companion. null: not shown

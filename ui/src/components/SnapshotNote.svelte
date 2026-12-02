@@ -29,7 +29,7 @@
 
 {#if pub}
   <p class="global-note" title="This player's stats, updated as they publish them.">
-    {#if status}Updated {dayOf(status.generatedAt)} · {fmt(status.rounds)} rounds{:else}Tsum Tsum Stats{/if}{#if ruleNotes.length}{' · '}{ruleNotes.join(' · ')}{/if}
+    {#if status}Updated {dayOf(status.generatedAt)}{#if status.rounds != null}{' · '}{fmt(status.rounds)} rounds{/if}{:else}Tsum Tsum Stats{/if}{#if ruleNotes.length}{' · '}{ruleNotes.join(' · ')}{/if}
   </p>
 {:else if shared}
   <p class="global-note" title="Someone shared their stats with you through GAP Companion. The page updates as they publish, until the link expires or they turn it off.">

@@ -55,9 +55,11 @@ export function publicRuleNotes() {
   const out = [];
   if (r.time) out.push(`times to the ${r.time}`);
   if (r.rounded) out.push('figures rounded');
+  if (r.lengthsRounded) out.push('round lengths rounded');
   if (Number.isInteger(r.delayHours)) out.push(`the last ${r.delayHours} h not shown`);
   if (r.devicesMerged) out.push('devices combined');
   if (Array.isArray(r.hidden) && r.hidden.length) out.push('some details hidden');
+  if (r.noCollection) out.push('collection not shown');
   return out;
 }
 

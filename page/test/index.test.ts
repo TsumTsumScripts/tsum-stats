@@ -129,7 +129,7 @@ describe("page data", () => {
 });
 
 describe("public rules", () => {
-  const RULES = { v: 3, time: "hour", figures: 2, owned: false, drop: ["scriptVersion"] };
+  const RULES = { time: "hour", figures: 2, owned: false, drop: ["scriptVersion"] };
   const ruled = { ...(env as unknown as Env), PUBLIC_RULES: JSON.stringify(RULES) };
   const month = { format: 1, month: "2026-12", n: 2, dict: { tsum: ["a"], scriptVersion: ["6.0b3"] }, at: [1796170000, 125], tsum: [0, 0], scriptVersion: [0, 0], score: [1234567, 98765], between: [0, 30] };
 
@@ -138,10 +138,10 @@ describe("public rules", () => {
     pages[name] = { files: { "manifest.json": SHA, "rounds-2026-12.json": SHA2, "owned-1.json": shaOf(++n) }, text: { "manifest.json": "{}", "rounds-2026-12.json": JSON.stringify(month), "owned-1.json": "[]" } };
     const list = (await (await get(`/page-data/${name}/`, {}, ruled)).json()) as { files: string[]; rules: unknown };
     expect(list.files).toEqual(["manifest.json", "rounds-2026-12.json"]);
-    expect(list.rules).toEqual({ time: "hour", rounded: true, hidden: ["scriptVersion"] });
+    expect(list.rules).toEqual({ time: "hour", rounded: true, lengthsRounded: true, hidden: ["scriptVersion"], noCollection: true });
     expect((await get(`/page-data/${name}/owned-1.json`, {}, ruled)).status).toBe(404);
     const res = await get(`/page-data/${name}/rounds-2026-12.json`, {}, ruled);
-    expect(res.headers.get("etag")).toBe(`"${SHA2}-r3"`);
+    expect(res.headers.get("etag")).toMatch(new RegExp(`^"${SHA2}-[0-9a-f]{12}"$`));
     const m = (await res.json()) as typeof month & { between?: number[] };
     expect(m.at).toEqual([Math.floor(1796170000 / 3600) * 3600, 0]);
     expect(m.score).toEqual([1200000, 99000]);
