@@ -107,8 +107,9 @@ type CompanionPublisher struct {
 	http    *http.Client
 	now     func() time.Time
 	// Run's clock: how often it looks for changes, how long the stats must rest before a publish,
+	// the shortest time between two publishes it starts itself (each costs GAP Companion writes),
 	// how often it publishes while rounds keep coming, and the daily check for anything else.
-	tick, settle, hourly, daily time.Duration
+	tick, settle, minGap, hourly, daily time.Duration
 	pollMin                     time.Duration // the shortest wait between polls while linking
 
 	mu        sync.Mutex
@@ -130,7 +131,7 @@ func NewCompanionPublisher(dataDir, server string, site fs.FS, db func() dbx.Bui
 	c := &CompanionPublisher{
 		file: filepath.Join(dataDir, "companion.json"), server: strings.TrimRight(server, "/"), site: site, db: db, version: version, notify: notify,
 		http: &http.Client{Timeout: 2 * time.Minute}, now: time.Now,
-		tick: 5 * time.Minute, settle: 5 * time.Minute, hourly: time.Hour, daily: 24 * time.Hour, pollMin: time.Second,
+		tick: 5 * time.Minute, settle: 5 * time.Minute, minGap: 15 * time.Minute, hourly: time.Hour, daily: 24 * time.Hour, pollMin: time.Second,
 		wake: make(chan struct{}, 1),
 	}
 	if data, err := os.ReadFile(c.file); err == nil {
@@ -162,7 +163,7 @@ func (c *CompanionPublisher) view() CompanionState {
 	s.Devices = cmpOr(c.saved.Devices, DevicesAnonymous)
 	s.Collection = !c.saved.NoOwned
 	s.PublishedAt, s.Bytes, s.Rounds = c.saved.PublishedAt, c.saved.Bytes, c.saved.Rounds
-	s.AfterMin, s.BusyMin = int((c.settle+c.tick)/time.Minute), int(c.hourly/time.Minute)
+	s.AfterMin, s.BusyMin = int((max(c.settle, c.minGap)+c.tick)/time.Minute), int(c.hourly/time.Minute)
 	s.Shared = c.shared
 	return s
 }
@@ -358,7 +359,8 @@ func (c *CompanionPublisher) Wake() {
 	}
 }
 
-// Run looks for changes every tick and publishes: once the stats have rested `settle`, hourly
+// Run looks for changes every tick and publishes: once the stats have rested `settle` (and at least
+// `minGap` after its last publish), hourly
 // while rounds keep coming, daily anyway (it costs nothing when nothing changed), or when woken.
 // It returns when stop closes.
 func (c *CompanionPublisher) Run(stop <-chan struct{}) {
@@ -395,7 +397,7 @@ func (c *CompanionPublisher) check(force bool) {
 	}
 	changed := fp != c.sentFP
 	due := force ||
-		(changed && now.Sub(c.changedAt) >= c.settle) ||
+		(changed && now.Sub(c.changedAt) >= c.settle && now.Sub(c.tried) >= c.minGap) ||
 		(changed && now.Sub(c.tried) >= c.hourly) ||
 		now.Sub(c.tried) >= c.daily
 	c.mu.Unlock()

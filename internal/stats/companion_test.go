@@ -200,8 +200,8 @@ func TestCompanionLink(t *testing.T) {
 	again := NewCompanionPublisher(dir, f.srv.URL, nil, app.DB, "0.30", nil)
 	if st := again.State(); !st.Linked {
 		t.Fatal("the link did not survive a restart")
-	} else if st.AfterMin != 10 || st.BusyMin != 60 {
-		t.Fatalf("the page's schedule: within %d min, every %d min; want 10 and 60", st.AfterMin, st.BusyMin)
+	} else if st.AfterMin != 20 || st.BusyMin != 60 {
+		t.Fatalf("the page's schedule: within %d min, every %d min; want 20 and 60", st.AfterMin, st.BusyMin)
 	}
 	if other := NewCompanionPublisher(dir, "http://elsewhere.test", nil, app.DB, "0.30", nil); other.State().Linked {
 		t.Fatal("a link to one server counted for another")
@@ -321,8 +321,13 @@ func TestCompanionCheckTiming(t *testing.T) {
 	}
 	now = now.Add(c.settle)
 	c.check(false)
+	if commits() != 1 {
+		t.Fatal("published sooner than minGap after the last publish")
+	}
+	now = now.Add(c.minGap - c.tick - c.settle)
+	c.check(false)
 	if commits() != 2 {
-		t.Fatalf("not published after resting: %d", commits())
+		t.Fatalf("not published after resting and minGap: %d", commits())
 	}
 	// Rounds every few minutes: published hourly, not at every look.
 	for i := 3; i <= 15; i++ {
