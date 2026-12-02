@@ -1,7 +1,7 @@
 # The global stats Worker
 
 `global/` is the cloud side of the global Tsum Tsum Stats site,
-<https://tsum-stats.gapscripts.app>. It is one Cloudflare Worker,
+<https://tsumstats.page>. It is one Cloudflare Worker,
 `tsum-global`, with a D1 database and an R2 bucket of the same name. It takes
 rounds from the tsum-stats installs whose players joined, rolls them up every
 hour into community figures, and serves those figures and the page that reads
@@ -253,7 +253,7 @@ content-type`). Locally the key is `local-admin-key-not-a-secret`; in
 production it is in `~/.config/tsum-global/secrets.env`.
 
 ```sh
-H=https://tsum-stats.gapscripts.app        # or http://127.0.0.1:8788
+H=https://tsumstats.page        # or http://127.0.0.1:8788
 ADMIN_KEY=$(sed -n 's/^ADMIN_KEY=//p' ~/.config/tsum-global/secrets.env)
 J='Content-Type: application/json'
 

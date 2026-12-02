@@ -25,6 +25,8 @@ export interface CallInit {
   ip?: string;
   now?: number;
   env?: Env;
+  /** The origin asked, https://tsumstats.page unless a test says otherwise. */
+  host?: string;
 }
 
 export async function call(path: string, init: CallInit = {}): Promise<Response> {
@@ -35,7 +37,7 @@ export async function call(path: string, init: CallInit = {}): Promise<Response>
   const method = init.method ?? (body !== undefined ? "POST" : "GET");
   // Every POST says it is JSON, as the forwarder's do, unless a test says otherwise.
   if (method === "POST" && !Object.keys(headers).some(h => h.toLowerCase() === "content-type")) headers["content-type"] = "application/json";
-  const req = new Request("https://tsum-stats.gapscripts.app" + path, { method, headers, body });
+  const req = new Request((init.host ?? "https://tsumstats.page") + path, { method, headers, body });
   const ctx = createExecutionContext();
   const res = await handle(req, init.env ?? env, ctx, init.now ?? NOW);
   await waitOnExecutionContext(ctx);

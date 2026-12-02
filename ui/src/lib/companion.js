@@ -32,9 +32,10 @@ export async function publicSession() {
   const name = publicName();
   if (!name) {
     // tsumstats.page/alice (typed without the @) means /@alice.
-    // The site's own folders (and /privacy) are not names.
+    // The site's own folders (and /privacy) are not names, nor are the global site's, which shares
+    // the host (its /api and /companion).
     const bare = /^\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/.exec(location.pathname.toLowerCase());
-    const site = ['privacy', 'assets', 'data', 'fonts', 'img', 'themes', 'vendor', 'page-data', 'page-report'];
+    const site = ['privacy', 'assets', 'data', 'fonts', 'img', 'themes', 'vendor', 'page-data', 'page-report', 'api', 'companion'];
     if (bare && !site.includes(bare[1]) && bare[1].length >= 3 && bare[1].length <= 30) {
       location.replace(`/@${bare[1]}${location.hash}`);
       throw new Gate('moving');

@@ -4,6 +4,8 @@ export interface Env {
   DB: D1Database;
   BUCKET: R2Bucket;
   ASSETS: Fetcher;
+  // The pages' Worker (tsumstats-page), for a file this site doesn't have. Unbound in tests and wrangler dev.
+  PAGE?: Fetcher;
   // Secrets: DEVICE_KEY re-keys device tags and addresses, ADMIN_KEY opens the admin routes.
   DEVICE_KEY: string;
   ADMIN_KEY: string;

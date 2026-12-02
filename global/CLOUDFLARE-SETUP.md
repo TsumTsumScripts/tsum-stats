@@ -472,6 +472,38 @@ Plans**. Nothing in the code changes. Then:
    secrets files, what live means, the rollback, that the branch must be on
    origin, and that it goes before a tsum-stats release with Contribute.
 
+## 9. The move to tsumstats.page (2026-12)
+
+The site moves from `tsum-stats.gapscripts.app` to `tsumstats.page`, which it
+shares with players' public pages (the Worker `tsumstats-page`, `../page`).
+`tsum-global` takes `tsumstats.page` as its custom domain and keeps the old one
+(old binaries upload there; it redirects everything but `/api` and
+`/data/global`). `tsumstats-page` gives up the custom domain for zone routes on
+its own paths, which run in front of `tsum-global`.
+
+1. **Token.** Zone routes need **Zone → Workers Routes → Edit** on the
+   `tsumstats.page` zone for the token that deploys `tsumstats-page`, besides
+   what it has.
+2. **Deploy `tsumstats-page`, then `tsum-global` straight after.** A custom
+   domain belongs to one Worker, so the page Worker lets go of it first. If
+   **Workers → tsumstats-page → Settings → Domains & Routes** still lists the
+   custom domain after its deploy, remove it there, then deploy `tsum-global`.
+   Players' pages are down between the two (the hostname has no record until
+   `tsum-global` attaches it), so do both together.
+3. **Check** (with `K` a contributor's key):
+   ```sh
+   curl -sI https://tsumstats.page/ | head -1                     # 200, the global page
+   curl -sI https://tsumstats.page/@<a public name> | head -1     # 200, a player's page
+   curl -s  https://tsumstats.page/page-data/<that name>/ | head -c 200
+   curl -sI https://tsum-stats.gapscripts.app/ | grep -i location # https://tsumstats.page/
+   curl -s -H "authorization: Bearer $K" https://tsum-stats.gapscripts.app/api/v1/me | head -c 80
+   ```
+4. **Then** release tsum-stats 0.56, whose default `--global-url` is the new
+   address (a key saved for the old one carries on). Never the other way
+   round: a binary on the new address before the Worker is there can't upload.
+5. Keep `tsum-stats.gapscripts.app` attached for as long as binaries before
+   0.56 are in use.
+
 ## Never
 
 - **`wrangler login`** for this project, or any wrangler command on an OAuth

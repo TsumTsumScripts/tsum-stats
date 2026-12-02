@@ -3,6 +3,8 @@
 //   GET /page-data/<name>/        → {"title", "updatedAt", "files": [name]}
 //   GET /page-data/<name>/<file>  → the file (JSON), ETag its sha
 // (/@<name> itself is answered here too, with the viewer's index.html.)
+// The host is the global site's (../global): these paths reach this Worker by its routes, and any
+// file the global site doesn't have by its PAGE binding (page/README.md).
 // both from GAP Companion's public route (GET /v1/public/<name>[/<file>], x-public-key), cached in
 // this data centre. The file list is kept 60 s and checked before every file, so a page made
 // private, lapsed or deleted is gone within a minute; a file is kept by its sha (content never

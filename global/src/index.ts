@@ -34,11 +34,26 @@ async function authAdmin(req: Request, env: Env): Promise<void> {
   if (!(await sameSecret(bearer(req), env.ADMIN_KEY))) throw new HttpError(401, "unauthorized");
 }
 
+/** The site's address. */
+export const HOST = "tsumstats.page";
+/** Its first address: still answers the API and the published files (wrangler.jsonc), sends the rest here. */
+export const OLD_HOST = "tsum-stats.gapscripts.app";
+
 /** Answers one request; nowMs is the server's clock, which tests set. */
 export async function handle(req: Request, env: Env, ctx: ExecutionContext, nowMs = Date.now()): Promise<Response> {
-  const path = new URL(req.url).pathname;
+  const url = new URL(req.url);
+  const path = url.pathname;
+  const machine = path.startsWith("/api/") || path.startsWith("/data/global/");
+  if (url.hostname === OLD_HOST && !machine) {
+    // The browser keeps the #/… part across the redirect.
+    return new Response(null, { status: 301, headers: { location: `https://${HOST}${path}${url.search}`, "cache-control": "public, max-age=86400" } });
+  }
   if (path.startsWith("/data/global/")) return serveData(req, env, ctx, path.slice("/data/global/".length));
-  if (!path.startsWith("/api/")) return env.ASSETS.fetch(req);
+  if (!path.startsWith("/api/")) {
+    const res = await env.ASSETS.fetch(req);
+    // Not this site's: the pages' Worker's (its bundles, /privacy, /@name, /name for /@name).
+    return res.status === 404 && env.PAGE ? env.PAGE.fetch(req) : res;
+  }
   try {
     // Keys and device hashes made without the secret would never match again.
     if (!env.DEVICE_KEY) throw new Error("DEVICE_KEY is not set");

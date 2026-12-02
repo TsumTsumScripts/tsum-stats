@@ -14,7 +14,17 @@
   // Logs of a sample only: every public view is a request.
   "observability": { "enabled": true, "head_sampling_rate": 0.1 },
 
-  "routes": [{ "pattern": "tsumstats.page", "custom_domain": true }],
+  // The host is the global site's (../global, the Worker tsum-global, its custom domain since
+  // 2026-12); these routes run in front of it for the pages' own paths, so the cache here works as
+  // on a custom domain. Any file the global site doesn't have (the viewer's bundles, /name) comes
+  // here through its PAGE binding.
+  "routes": [
+    { "pattern": "tsumstats.page/@*", "zone_name": "tsumstats.page" },
+    { "pattern": "tsumstats.page/%40*", "zone_name": "tsumstats.page" },
+    { "pattern": "tsumstats.page/page-data/*", "zone_name": "tsumstats.page" },
+    { "pattern": "tsumstats.page/page-report", "zone_name": "tsumstats.page" },
+    { "pattern": "tsumstats.page/privacy", "zone_name": "tsumstats.page" }
+  ],
 
   // A ruled file is parsed and rewritten whole (src/rules.ts): room for a big month.
   "limits": { "cpu_ms": 5000 },

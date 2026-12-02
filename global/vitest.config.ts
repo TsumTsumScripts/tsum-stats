@@ -23,6 +23,12 @@ export default defineConfig(async () => {
             DEVICE_KEY: "test-device-key",
             ADMIN_KEY: "test-admin-key",
           },
+          // wrangler.jsonc binds PAGE to the pages' Worker (../page); a stand-in that names the path.
+          workers: [{
+            name: "tsumstats-page",
+            modules: true,
+            script: "export default { fetch: (req) => new Response('page ' + new URL(req.url).pathname) };",
+          }],
         },
       }),
     ],

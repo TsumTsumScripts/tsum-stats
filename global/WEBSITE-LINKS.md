@@ -1,7 +1,7 @@
 # Website links for the global stats
 
 The edits to make in `../tsum-tsum-website` once
-<https://tsum-stats.gapscripts.app> is live, that is once
+<https://tsumstats.page> is live, that is once
 [CLOUDFLARE-SETUP.md](CLOUDFLARE-SETUP.md) step 6 passes. Not before, or the
 links lead nowhere. Nothing here has been changed in that repo yet.
 
@@ -21,7 +21,7 @@ tool*.
 
 ```ts
         {to: '/starter', label: 'Starter tool', position: 'left'},
-        {href: 'https://tsum-stats.gapscripts.app', label: 'Global stats', position: 'left'},
+        {href: 'https://tsumstats.page', label: 'Global stats', position: 'left'},
         {type: 'docSidebar', sidebarId: 'docs', position: 'left', label: 'Docs'},
 ```
 
@@ -32,7 +32,7 @@ The footer's *The script* column can link it too, after *Tsum Tsum Stats*:
 
 ```ts
             {label: 'Tsum Tsum Stats', to: '/stats-site'},
-            {label: 'Global stats', href: 'https://tsum-stats.gapscripts.app'},
+            {label: 'Global stats', href: 'https://tsumstats.page'},
 ```
 
 ## 2. Contribute to the global stats, on /stats-site
@@ -42,7 +42,7 @@ The page's source is `src/pages/stats-site.tsx`. Three edits.
 **a. A constant**, beside `statsRepo` at the top:
 
 ```tsx
-const globalStats = 'https://tsum-stats.gapscripts.app';
+const globalStats = 'https://tsumstats.page';
 ```
 
 **b. A new section**, after *Get started*: the last `<Patch tone="surface" …>`

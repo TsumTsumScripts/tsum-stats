@@ -180,7 +180,14 @@ count at, whatever their age: their day's figures are made again (§3.2).
 
 ## 2. The Worker's HTTP API
 
-Host `https://tsum-stats.gapscripts.app`. JSON in and out; every reply has
+Host `https://tsumstats.page` (since 2026-12). Its first address,
+`https://tsum-stats.gapscripts.app`, answers `/api/*` and `/data/global/*`
+the same, since binaries before 0.56 upload there (Go drops `Authorization`
+on a redirect to another host); every other path there is a 301 to the same
+path and query on `tsumstats.page`. The host is shared with players' public
+pages (`../page`): their Worker's routes take `/@*`, `/page-data/*`,
+`/page-report` and `/privacy`, and a path this site has no file for is passed
+to it (the `PAGE` service binding). JSON in and out; every reply has
 `ok`. **Every `POST` under `/api/` must say `Content-Type: application/json`**
 (parameters such as `charset` allowed), or it is refused with 415, after the
 route and method are checked and before the key is: a page on another site
@@ -1518,7 +1525,7 @@ answer has `tsum.go: TsumDetail`'s fields, plus `global: {approx: true}`:
 
 ### 7.1 Settings (`<data dir>/global.json`, mode 0600)
 
-`{"url": "https://tsum-stats.gapscripts.app", "id": 17, "key": "…", "enabled": true, "joinedAt": "…", "sent": 12345, "lastUpload": "…", "lastCheck": "…", "lastError": "", "retryAt": "", "keeps": 2, "resend": 1, "lists": 1}`
+`{"url": "https://tsumstats.page", "id": 17, "key": "…", "enabled": true, "joinedAt": "…", "sent": 12345, "lastUpload": "…", "lastCheck": "…", "lastError": "", "retryAt": "", "keeps": 2, "resend": 1, "lists": 1}`
 
 `keeps` is the highest `keeps` an upload's reply named (§2.2), `resend` the
 highest `resend` an upload's or `/me`'s reply named, and `lists` the highest
@@ -1636,7 +1643,7 @@ nothing. `lastError` is shown only for its own site (or when `url` is `""`).
   the site's error code, `unauthorized`, or `not-joined` (no key saved); an
   unreachable site is 502 `{code: "unreachable", message}`.
 - Realtime topic `ts/global`: the `GET` state after every change.
-- Flag `--global-url` (default `https://tsum-stats.gapscripts.app`): `https`,
+- Flag `--global-url` (default `https://tsumstats.page`): `https`,
   or `http` to this computer (a local `wrangler dev`); empty turns contributing
   off. A data folder contributes to one site, so a test site takes another
   `--dir`.

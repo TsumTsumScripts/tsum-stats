@@ -60,7 +60,9 @@ check_config() {
   fi
   ACCOUNT_ID="$(sed -n 's/^[[:space:]]*"account_id":[[:space:]]*"\([0-9a-f]\{32\}\)".*/\1/p' wrangler.jsonc)"
   [ -n "$ACCOUNT_ID" ] || die "wrangler.jsonc has no 32-hex account_id"
-  grep -q '"pattern": "tsum-stats\.gapscripts\.app"' wrangler.jsonc || die "the route is not tsum-stats.gapscripts.app"
+  grep -q '"pattern": "tsumstats\.page", "custom_domain": true' wrangler.jsonc || die "the routes do not include tsumstats.page"
+  grep -q '"pattern": "tsum-stats\.gapscripts\.app", "custom_domain": true' wrangler.jsonc \
+    || die "the routes do not include tsum-stats.gapscripts.app (binaries before 0.56 upload there)"
   # wrangler deploy runs a build command with its own environment, the token in it.
   if grep -q '"build"[[:space:]]*:' wrangler.jsonc; then
     die "wrangler.jsonc has a build command: wrangler deploy would run it with the token"
@@ -168,4 +170,4 @@ fi
 cf d1 migrations apply tsum-global --remote
 cf deploy "${SECRET_ARGS[@]+"${SECRET_ARGS[@]}"}"
 
-echo "deploy: done. https://tsum-stats.gapscripts.app/ (the first data appears after the next :05 rollup)"
+echo "deploy: done. https://tsumstats.page/ (the first data appears after the next :05 rollup)"

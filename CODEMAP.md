@@ -29,7 +29,7 @@ tsum-stats/
 ├── internal/starter/  the service starter's website (/starter/, --starter)
 ├── ui/                the page (Svelte 5), built three ways: web/ (local),
 │                      a snapshot, global/site/ (vite build --mode global)
-├── global/            the global site's Cloudflare Worker (D1 + R2, hourly
+├── global/            the global site's Cloudflare Worker at tsumstats.page (D1 + R2, hourly
 │                      rollup); CONTRACT.md is the spec all three sides share
 ├── page/              tsumstats.page's Worker: players' public pages at /@name
 │                      (vite build --mode public into page/site/), data from
@@ -70,7 +70,7 @@ Cloudflare account only, never the GAP one (`global/README.md`,
 | The global site's three parts, its days, the rollup, its tests; **changing a figure on every side** | `docs/INTERNALS.md` § The global site (its "Changing a query") |
 | Upload format, Worker API, write budget, D1 schema, hourly job, R2 layout, published files, bins, page routes, forwarder settings | `global/CONTRACT.md` §1--§7 (code cites it as `CONTRACT §n`) |
 | The Worker's files, tests, running it locally, admin routes, Free vs Paid, tunables | `global/README.md` § Layout, § Tests, § Running it locally, § Admin routes, § Designed for Workers Free, § Tunables |
-| The Cloudflare account, token, D1/R2, secrets, deploy, checks, limits, what never to do | `global/CLOUDFLARE-SETUP.md` §1--§8, § Never |
+| The Cloudflare account, token, D1/R2, secrets, deploy, checks, limits, the move to tsumstats.page, what never to do | `global/CLOUDFLARE-SETUP.md` §1--§9, § Never |
 | The website edits that link to the global site | `global/WEBSITE-LINKS.md` |
 | Where `catalog.json` comes from; a Tsum the Worker does not know | `docs/INTERNALS.md` § The catalog; `global/README.md` (a Tsum newer than the deploy) |
 | Building the binaries, the pin, publishing a release | `docs/INTERNALS.md` § Building and shipping; the header of `tools/build.sh` |
@@ -227,7 +227,7 @@ by-hand deploy when the Devkit is not available.
 
 | File | Owns |
 |:--|:--|
-| `global/src/index.ts` | Routing, the JSON-only POST rule, the cron entry |
+| `global/src/index.ts` | Routing, the JSON-only POST rule, the cron entry; the old host's redirect, and files it lacks passed to the pages' Worker (`PAGE`) |
 | `global/src/env.ts`, `global/src/http.ts`, `global/src/crypto.ts`, `global/src/days.ts` | Bindings and tunables; replies and bodies; hashes, HMAC and keys; UTC days, keys, bins |
 | `global/src/catalog.ts` | Tsum ids and medal Tsums, bundled from `ui/public/data/catalog.json` |
 | `global/src/records.ts`, `global/src/ingest.ts` | An upload's records → rounds (read as `csv.go` reads them); `POST /api/v1/rounds` in one D1 batch, sums to `pending`; a keyless upload (the Tsum script) joins first and gets its key back (CONTRACT §2.2.1) |
@@ -242,7 +242,7 @@ by-hand deploy when the Devkit is not available.
 
 Tests (vitest in workerd; `vitest.config.ts` binds `test/tunables.json`, the
 Free numbers, in place of `wrangler.jsonc`'s): `admin.test.ts`,
-`archive.test.ts`, `refile.test.ts` (the skill level correction), `lists.test.ts` (Tsum Lists as evidence: storage, accounts and links, bounds, the order of evidence, final days, an unlink), `data.test.ts`, `deploy.test.ts` (the token reaches wrangler
+`archive.test.ts`, `refile.test.ts` (the skill level correction), `lists.test.ts` (Tsum Lists as evidence: storage, accounts and links, bounds, the order of evidence, final days, an unlink), `data.test.ts`, `host.test.ts` (tsumstats.page and the old address), `deploy.test.ts` (the token reaches wrangler
 only), `ingest.test.ts`, `presets.test.ts` (the gallery), `records.test.ts`, `rollup.test.ts`,
 `unlink.test.ts`, `tunables.test.ts`, `volume.test.ts` (a day of 80,000
 rounds), `recompute-cost.test.ts` (the rows a day's full recompute reads), `parity.test.ts` (driven by Go's `TestGlobalParity`; skipped by `npm

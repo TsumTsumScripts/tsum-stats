@@ -16,18 +16,33 @@
   "preview_urls": false,
   "observability": { "enabled": true },
 
-  // A stable upload address: every tsum-stats binary has it built in.
-  "routes": [{ "pattern": "tsum-stats.gapscripts.app", "custom_domain": true }],
+  // tsumstats.page is the site (moved there 2026-12). tsum-stats.gapscripts.app,
+  // its first address, stays on: every tsum-stats binary before 0.56 uploads
+  // there (a redirect would lose the key: Go drops Authorization across hosts),
+  // so it answers /api and /data/global as before and sends the rest to
+  // tsumstats.page (src/index.ts).
+  "routes": [
+    { "pattern": "tsumstats.page", "custom_domain": true },
+    { "pattern": "tsum-stats.gapscripts.app", "custom_domain": true }
+  ],
+
+  // Players' pages share the host: the Worker tsumstats-page (../page) has routes
+  // for its own paths (/@*, /page-data/*, /page-report, /privacy), which run
+  // before this one. A file this site doesn't have (the page's own script
+  // bundles, a mistyped /name) is passed on to it through this binding.
+  "services": [{ "binding": "PAGE", "service": "tsumstats-page" }],
 
   // The page, built by `vite build --mode global` in ../ui. It routes by hash
-  // (#/stats), so an unknown path is a plain 404 rather than index.html. Only
-  // /api and /data reach the Worker first: /data/global/* is answered from R2,
-  // the rest of /data (the catalog) falls through to these files.
+  // (#/stats). An unknown path reaches the Worker, which passes it on to the
+  // pages' Worker. /api and /data reach the Worker first: /data/global/* is
+  // answered from R2, the rest of /data (the catalog) falls through to these
+  // files. So do the pages a visitor opens (the site's and the Companion
+  // viewer's), so the old address can send them to the new one.
   "assets": {
     "directory": "./site",
     "binding": "ASSETS",
     "not_found_handling": "none",
-    "run_worker_first": ["/api/*", "/data/*"]
+    "run_worker_first": ["/api/*", "/data/*", "/", "/index.html", "/companion/", "/companion/index.html"]
   },
 
   "d1_databases": [

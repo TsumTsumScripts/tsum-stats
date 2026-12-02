@@ -12,6 +12,11 @@ phases are gap-companion's `PUBLIC-PAGES-PLAN.md`; Companion's side is its `docs
   file list is cached 60 s per data centre and checked before every file, so a page made private,
   lapsed or deleted is gone within a minute; files are cached by sha. Every page not shown is the
   same 404.
+- **The host** is shared with the global stats site (`../global`, the Worker `tsum-global`), whose
+  custom domain it is since 2026-12: this Worker has zone routes in front of it for `/@*`,
+  `/%40*`, `/page-data/*`, `/page-report` and `/privacy` (so its cache works as on a custom
+  domain), and any other path the global site has no file for (the viewer's bundles, `/name`)
+  reaches it through the global Worker's `PAGE` binding. `tsumstats.page/` is the global page.
 - **Account:** the personal Cloudflare account only (`account_id` pinned in `wrangler.jsonc`), like
   the global site. It holds a key that reads public pages and nothing of the GAP account.
 
