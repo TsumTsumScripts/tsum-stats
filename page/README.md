@@ -6,7 +6,9 @@ phases are gap-companion's `PUBLIC-PAGES-PLAN.md`; Companion's side is its `docs
 
 - **The page** is the stats viewer in public mode: `npm run build:public` in `../ui` builds it into
   `site/` (git-ignored), with its `_headers` (CSP, `noindex`) and a `robots.txt` that blocks nothing
-  (a blocked crawler would never see the `noindex`). It reads the name from the address.
+  (a blocked crawler would never see the `noindex`). It reads the name from the address. Its bundle is
+  `pub/app.js` and `pub/app.css`, never `assets/`: the global site on the same host has its own
+  `assets/app.js`.
 - **The Worker** (`src/index.ts`) answers `/@<name>` with the page and `/page-data/<name>/[file]`
   from GAP Companion's `GET /v1/public/<name>[/<file>]`, sending the `PUBLIC_PAGES_KEY` secret. The
   file list is cached 60 s per data centre and checked before every file, so a page made private,

@@ -205,9 +205,11 @@ export default defineConfig(({mode}) => {
     build: {
       outDir: global ? '../global/site' : companion ? '../global/site/companion' : pub ? '../page/site' : '../web',
       emptyOutDir: true,
-      // Fixed names, so a --web-dir file can stand in for a built one.
+      // Fixed names, so a --web-dir file can stand in for a built one. The public build's go in
+      // pub/: it shares tsumstats.page with the global site, whose assets/app.js is another build
+      // (a file the global site doesn't have reaches the pages' Worker, global/wrangler.jsonc).
       rollupOptions: {
-        output: {entryFileNames: 'assets/app.js', chunkFileNames: 'assets/[name].js', assetFileNames: a => (a.names?.[0]?.endsWith('.css') ? 'assets/app.css' : 'assets/[name][extname]')},
+        output: (dir => ({entryFileNames: `${dir}/app.js`, chunkFileNames: `${dir}/[name].js`, assetFileNames: a => (a.names?.[0]?.endsWith('.css') ? `${dir}/app.css` : `${dir}/[name][extname]`)}))(pub ? 'pub' : 'assets'),
       },
     },
     server: {
