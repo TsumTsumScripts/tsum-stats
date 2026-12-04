@@ -230,9 +230,11 @@ function cutCell(c, i, r, medalTsums, out, outBins) {
   const sum = k => kept.reduce((s, b) => s + b[k], 0);
   const n = sum(B.n);
   const row = Object.fromEntries(RAW.map(k => [k, c[k][i]]));
-  // The kept rounds' gaps are not told apart from the rest: none (the others' average stands for them), the longest the cell's.
+  // The kept rounds' gaps are not told apart from the rest: their share of the cell's, so the cell's own average gap
+  // stands for them (none would leave the average to the uncut cells alone); the longest the cell's.
+  const share = n / c.rounds[i];
   Object.assign(row, {rounds: n, secs: sum(B.secs), scoreSum: sum(B.score), baseSum: sum(B.base), finalSum: sum(B.final),
-    baseSq: null, finalSq: null, medalsSq: null, gapSum: 0, gapN: 0});
+    baseSq: null, finalSq: null, medalsSq: null, gapSum: c.gapSum[i] * share, gapN: c.gapN[i] * share});
   if (c.medal[i]) Object.assign(row, {medalsN: n, medalsSum: sum(B.medals), medalsSecs: row.secs});
   else if (c.medalsN[i] === c.rounds[i]) Object.assign(row, {medalsN: n, medalsSum: 0, medalsSecs: row.secs});
   // A cell whose medals were read for some rounds only: its share of them, about.
