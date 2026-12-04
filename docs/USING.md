@@ -203,9 +203,9 @@ the old entry stays until its lists are deleted.
 ## The Stats page
 
 **Expected coins an hour leads.** It is what an hour of play earns you with
-the luck taken out: each round's base coins, times 1.39 when it used +Coin
-(the coin bonus at its average, 39 % of base coins over 29,289 +Coin rounds;
-the commonly cited odds give 41 %), less what its items cost, over the
+the luck taken out: each round's base coins, times 1.407 when it used +Coin
+(the coin bonus at its average, 40.7 % of base coins over the global site's
+515,868 +Coin rounds, jackpots included; the commonly cited odds give 41 %), less what its items cost, over the
 rounds' play time (`Expected` and `ExpectedBonus` in `summary.go`). The
 multiplier a round happened to draw does not move it, so it is four or five
 times steadier than final coins, and it is the same figure whatever the
@@ -634,8 +634,8 @@ nothing is left out of them. Stats keeps every round.
   which a per-round figure misses. *Pays* or *Costs* needs the change to be
   more than two standard errors (±); within that it says *Unclear*. +Exp and
   +Score say *For exp* and *For score*: their coin figure is only their cost.
-  The note gives +Coin's break-even: it pays in any round over 500 / 0.39 ≈
-  1,282 base coins. The script version is not held equal, so rounds without an
+  The note gives +Coin's break-even: it pays in any round over 500 / 0.407 ≈
+  1,229 base coins. The script version is not held equal, so rounds without an
   item may still be from an older script. Hidden in Medals mode.
 - **By chain settings:** chains per scan and max chain length taken together,
   a row per pair the Tsum was played with, against the most played pair; the

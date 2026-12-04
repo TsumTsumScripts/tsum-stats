@@ -1422,7 +1422,7 @@ cells' rounds.
   cells whose `stated` is not their `skill`, as `{tsum, from, to, rounds}`
   with the levels as text, by Tsum, then `from`, then `to`; the same list
   with and without `levels=recorded`. Every group's expected net coins
-  (`summary.go: Expected`): a cell's `expCoins` is `baseSum × (1 + 0.39 when
+  (`summary.go: Expected`): a cell's `expCoins` is `baseSum × (1 + 0.407 when
   its items have +Coin) − cost × rounds`, `expSeconds` its `secs`,
   `expRounds` its rounds, and `expSq` the square expanded from `baseSq` and
   `baseSum`; a cell whose items are unknown has none.

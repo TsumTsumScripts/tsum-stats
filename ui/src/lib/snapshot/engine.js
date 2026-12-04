@@ -25,7 +25,7 @@ export function itemCost(mask) {
  * (summary.go: ExpectedBonus): a fixed figure, so expected coins carry none of
  * a round's bonus luck.
  */
-export const EXPECTED_BONUS = 0.39;
+export const EXPECTED_BONUS = 0.407;
 
 /**
  * A round's expected net coins (summary.go: expSQL): its base coins, times

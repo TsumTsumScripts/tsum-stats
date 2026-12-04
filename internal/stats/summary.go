@@ -324,11 +324,12 @@ var itemBits = []struct {
 const itemsKnownSQL = "items IS NOT NULL"
 
 // ExpectedBonus is what the +Coin item's coin bonus adds on average, as a
-// share of base coins: 39.3 % over 29,289 +Coin rounds (November 2026); the
-// commonly cited odds give 40.6 %. A fixed figure, so expected coins carry
+// share of base coins: 40.7 % over the global site's 515,868 +Coin rounds,
+// jackpots included (August to December 2026, steady month to month); the
+// commonly cited odds give 40.6 %. It was 0.39, from 29,289 rounds. A fixed figure, so expected coins carry
 // none of a round's bonus luck and every engine gives the same answer. The
 // engines' EXPECTED_BONUS is the same number.
-const ExpectedBonus = 0.39
+const ExpectedBonus = 0.407
 
 // Expected is the sums behind expected net coins: a round's base coins, times
 // 1 + ExpectedBonus when it used +Coin, less what its items cost. Only rounds
