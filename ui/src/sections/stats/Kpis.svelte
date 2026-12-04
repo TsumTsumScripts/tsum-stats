@@ -17,7 +17,8 @@
   // (the global Stats page: a rate over everyone's play together says nothing).
   // steady: show the consistency tile (the Tsum page has its own, with a target).
   // incomplete: the rounds left out for an unread figure (the summary's incompleteRounds).
-  let {t, m, coins, basis, noMedals = false, approx = false, missing = '', totalFirst = false, steady = true, incomplete = 0, copyFrom = null} = $props();
+  // jackpotsOut: the coin-bonus jackpots are left out of these figures (the Tsum page in final coins).
+  let {t, m, coins, basis, noMedals = false, approx = false, missing = '', totalFirst = false, steady = true, incomplete = 0, jackpotsOut = false, copyFrom = null} = $props();
   let node;
 
   const u = $derived(coins === 'medals' ? 'medals' : 'coins');
@@ -34,7 +35,7 @@
   // [label, value, class, note, short: the value's form for a tile it does not fit]
   // Expected net coins lead in coin modes: what an hour of play pays, without the coin bonus's luck.
   const expected = $derived(medals || expHour(t) === null ? null
-    : ['Expected coins an hour of play', fmt(expHour(t)), 'hero coin', [errText(t), `+Coin's bonus at its ${pct(EXPECTED_BONUS)} average, less item costs`].filter(Boolean).join(' · '), fmtShort(expHour(t))]);
+    : ['Expected coins an hour of play', fmt(expHour(t)), 'hero coin', [errText(t), `base coins with +Coin's bonus at its ${pct(EXPECTED_BONUS)} average, less item costs · the same in Base and Final`].filter(Boolean).join(' · '), fmtShort(expHour(t))]);
   // The same with the time between rounds counted: an hour of the script running, not only of play.
   const running = $derived(medals || runHour(t) === null ? null
     : ['Expected/h, between rounds included', fmt(runHour(t)), 'coin',
@@ -47,7 +48,7 @@
   const medalRunning = $derived(!medals || runRateHour(t) === null ? null
     : ['Medals/h, between rounds included', fmt(runRateHour(t)), 'medal', gapsNote(rateBetweenShare(t)), fmtShort(runRateHour(t))]);
   const total = $derived([totalFirst ? `Total ${basis}` : `Total ${u}`, fmt(t.totalCoins), `${totalFirst ? 'hero ' : ''}${unitCls}`,
-    medals || bonus === null ? '' : `coin bonus added ${pct(bonus)}`, fmtShort(t.totalCoins)]);
+    medals || bonus === null ? '' : `coin bonus added ${pct(bonus)}${jackpotsOut ? ', jackpots left out' : ''}`, fmtShort(t.totalCoins)]);
   const medalTotal = $derived(['Total medals', fmt(m.totalCoins), 'medal',
     m.rounds ? `earned in ${fmt(m.earnedRounds)} of ${fmt(m.rounds)} rounds (${pct(m.earnedRounds / m.rounds)})` : '', fmtShort(m.totalCoins)]);
   const tiles = $derived([

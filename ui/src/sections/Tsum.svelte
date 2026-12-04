@@ -462,11 +462,11 @@
           {/if}
           {#if standing?.vsAll !== null && standing?.vsAll !== undefined}
             <span class="fact" class:up={standing.vsAll > 0} class:down={standing.vsAll < 0}
-              title="Against all {whose === 'your' ? 'your ' : ''}Tsums together, {standing.medals ? `${fmt(standing.all * 3600)} medals/h` : `${fmt(standing.all * 3600)} expected coins/h`}">
-              <b>{standing.vsAll > 0 ? '+' : ''}{pct(standing.vsAll)}</b> vs all Tsums
+              title="Against all {whose === 'your' ? 'your ' : ''}{standing.medals ? 'medal ' : ''}Tsums together, {standing.medals ? `${fmt(standing.all * 3600)} medals/h` : `${fmt(standing.all * 3600)} expected coins/h`}">
+              <b>{standing.vsAll > 0 ? '+' : ''}{pct(standing.vsAll)}</b> vs all {standing.medals ? 'medal ' : ''}Tsums
             </span>
           {/if}
-          {#if standing?.share}<span class="fact"><b>{pct(standing.share)}</b> of {whose} rounds</span>{/if}
+          {#if standing?.share}<span class="fact"><b>{pct(standing.share)}</b> of {whose} {standing.medals ? "medal Tsums' " : ''}rounds</span>{/if}
           {#if players !== null}
             <span class="fact" class:dim={fewPlayers} title="Contributors who sent rounds of it over {players.over}{fewPlayers ? '. Too few players\' rounds to stand for everyone\'s yet' : ''}">
               <b>{fmt(players.n)}</b> {players.n === 1 ? 'player' : 'players'}{fewPlayers ? ' · few' : ''}
@@ -613,7 +613,7 @@
       </div>
     {:else if s}
       <div class="tsum-overview" bind:this={overview}>
-        <Kpis t={s.totals} m={s.medals.totals} coins={filter.coins} {basis} noMedals approx={globalSite} steady={false} incomplete={s.incompleteRounds ?? 0} copyFrom={() => overview} />
+        <Kpis t={s.totals} m={s.medals.totals} coins={filter.coins} {basis} noMedals approx={globalSite} steady={false} incomplete={s.incompleteRounds ?? 0} jackpotsOut={Boolean(detail.jackpots?.rounds)} copyFrom={() => overview} />
         <Insights {detail} own={owned?.own} {entry} {unit} {basis} {target} {setTarget} {whose} approx={globalSite} />
         {#if detail.jackpots?.rounds}
           <p class="jackpot-note sub" title="The +Coin item's rare 11×, 21× and 51× coin bonuses are luck, not the Tsum, and one of them can move a few hundred rounds' figures by a tenth">
