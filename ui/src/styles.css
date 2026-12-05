@@ -919,6 +919,9 @@ td.medal .bd-bar > span.best { background: var(--medal); }
 .copy-card::before { content: ''; position: absolute; inset: 6px; border-radius: 16px; border: 1.5px dashed var(--seam); pointer-events: none; }
 .cc-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
 .cc-head .avatar.lg { width: 64px; height: 64px; font-size: 20px; }
+/* The rest of the row, not just the text's width: the picture keeps each box's measured size, and a phone
+   drawing the display font a little wider there wrapped "Judy & Nick" over the line below. */
+.cc-title { flex: 1; min-width: 0; }
 .cc-tsum { font-family: var(--font-display); font-weight: 800; font-size: 22px; line-height: 1.1; }
 .cc-title h2 { font-size: 17px; margin: 0; }
 .cc-tsum + h2 { color: var(--muted); font-size: 15px; font-weight: 700; }
