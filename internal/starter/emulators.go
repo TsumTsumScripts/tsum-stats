@@ -123,9 +123,10 @@ func mapSerial(serial string, found []emuFound, supported []string) hostMapping 
 			errs = append(errs, f.Label+": "+f.Err)
 		}
 		for _, in := range f.Inst {
-			// MuMu's second port (5555 + 2i) only for a running instance reached by
-			// host:port: emulator-5554 also reads as 5555 and is an AVD.
-			alias := f.Host == "mumu" && in.Running && !strings.HasPrefix(serial, "emulator-") && mumuAltPort(in.Port) == port
+			// MuMu's second port (5555 + 2i), only for a running instance. adb lists it as
+			// 127.0.0.1:5555 or emulator-5554; an AVD on 5554 is told apart by the boot id
+			// check (Watcher.confirmAlias) before the alias is used.
+			alias := f.Host == "mumu" && in.Running && mumuAltPort(in.Port) == port
 			// MuMu's first instance also answers on its old port, 7555.
 			if in.Port == port || f.Host == "mumu" && port == 7555 && in.Port == 16384 || alias {
 				cands = append(cands, emuMatch{Host: f.Host, Label: f.Label, EmuInstance: in, Alias: alias && in.Port != port})

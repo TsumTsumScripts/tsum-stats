@@ -133,7 +133,7 @@ func TestMapSerial(t *testing.T) {
 		{"mumu alt port: stopped instance is no alias", "127.0.0.1:5557", []emuFound{mumu}, "", true, true, "No emulator instance found on port 5557"},
 		{"mumu running, ldplayer stopped on 5555", "127.0.0.1:5555", []emuFound{mumu, ld}, "mumu:0", true, true, ""},
 		{"stopped mumu on 5557 leaves ldplayer", "127.0.0.1:5557", []emuFound{mumu, ld1}, "ldplayer:1", true, true, ""},
-		{"an AVD on 5554 is never mumu's alias", "emulator-5554", []emuFound{mumu}, "", true, false, "No emulator instance found on port 5555"},
+		{"mumu alt port as emulator-5554 (boot id confirms it)", "emulator-5554", []emuFound{mumu}, "mumu:0", true, false, ""},
 		{"emulator- serial", "emulator-5554", []emuFound{ld}, "ldplayer:0", true, false, ""},
 		{"two on 5555 both stopped", "127.0.0.1:5555", []emuFound{ld, bs}, "", true, true, "2 emulator instances use port 5555"},
 		{"two on 5555, one running", "127.0.0.1:5555", []emuFound{ld, bsOn}, "bluestacks:Pie64", true, true, ""},

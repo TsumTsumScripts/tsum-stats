@@ -577,10 +577,16 @@ func TestRebootRefusesMuMu(t *testing.T) {
 }
 
 // MuMu's second port counts only once that device is confirmed in this boot.
+// MuMu's 5555 is used only once confirmed, whether adb lists it as 127.0.0.1:5555 or emulator-5554.
 func TestWatchAliasNeedsConfirming(t *testing.T) {
+	for _, serial := range []string{"127.0.0.1:5555", "emulator-5554"} {
+		t.Run(serial, func(t *testing.T) { aliasNeedsConfirming(t, serial) })
+	}
+}
+
+func aliasNeedsConfirming(t *testing.T, serial string) {
 	s, _ := watchStarter(t, "")
 	w := s.watch
-	const serial = "127.0.0.1:5555"
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.found = []emuFound{{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{{ID: "0", Name: "one", Port: 16384, Running: true}}}}
