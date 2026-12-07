@@ -278,8 +278,9 @@ Reply **200**:
   Worker before it leaves `keeps` out. When it goes up, the forwarder sends
   every round in its window once more (§7.2), so the rounds the site kept
   without a field get it.
-- `resend`: the site's last **call for a full re-upload** (`state` `resend`,
-  raised by `POST /api/v1/admin/resend`, §2.5), 0 until the first. Read in
+- `resend`: the site's last **call for a full re-upload**: `state` `resend`
+  plus the contributor's own `contributors.resend`, each raised by `POST
+  /api/v1/admin/resend` (§2.5), so it only goes up; 0 until the first. Read in
   the key's own query (`contributors.ts: authContributor`), so it costs no
   statement. When it goes up, the forwarder sends every round it has once
   more (§7.2). `/api/v1/me` carries it too, so a pass with nothing new to
@@ -457,6 +458,10 @@ counted in the day's budget (§2.6).
   pass sends every round in its window again; unchanged rounds write nothing,
   changed ones are recomputed as any change is. The window is the
   forwarder's 60 days, which is all §1.2 accepts: an archived day stays final.
+  `resend {"contributor": id}`: the same for that contributor only: its
+  `contributors.resend` goes up by one. Reply `{contributor, resend}`, the
+  number it is now told. 404 for no such contributor, 400 for a bad id or one
+  being unlinked.
 - `restore {"evidence": true}`: the same for the oldest day in `state`
   `evidence_days` (§3.2: a day out of D1 that changed bounds can move), a
   call at a time; reply as `restore`'s plus `days`, how many such days are
@@ -599,7 +604,7 @@ with each list and no player has to name an account.
 
 ## 3. Storage
 
-### 3.1 D1 schema (`global/migrations/0001_init.sql`, `0002_cell_bins.sql`, `0003_skill_type.sql`, `0005_presets.sql`: the gallery's `presets`, `0006_preset_limits.sql`: its limits, §2.7, `0007_gaps.sql`: the time between rounds, `0008_skill_fix.sql`: the skill level correction, `0009_tsum_lists.sql`: Tsum Lists as evidence, §1.3, `0010_upload_log.sql`: the upload log and `pending`'s keys)
+### 3.1 D1 schema (`global/migrations/0001_init.sql`, `0002_cell_bins.sql`, `0003_skill_type.sql`, `0005_presets.sql`: the gallery's `presets`, `0006_preset_limits.sql`: its limits, §2.7, `0007_gaps.sql`: the time between rounds, `0008_skill_fix.sql`: the skill level correction, `0009_tsum_lists.sql`: Tsum Lists as evidence, §1.3, `0010_upload_log.sql`: the upload log and `pending`'s keys, `0011_contributor_resend.sql`: `contributors.resend`)
 
 ```sql
 CREATE TABLE contributors (
@@ -612,7 +617,8 @@ CREATE TABLE contributors (
   rounds_total INTEGER NOT NULL DEFAULT 0,
   dup_rounds INTEGER NOT NULL DEFAULT 0,
   day TEXT,                              -- the day day_rounds counts
-  day_rounds INTEGER NOT NULL DEFAULT 0
+  day_rounds INTEGER NOT NULL DEFAULT 0,
+  resend INTEGER NOT NULL DEFAULT 0      -- added to state `resend` for this contributor (§2.5)
 );
 INSERT INTO contributors (id, key_hash, status, created_at) VALUES (0, NULL, 'active', 0);
 

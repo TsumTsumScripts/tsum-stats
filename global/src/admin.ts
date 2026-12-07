@@ -201,9 +201,19 @@ export async function adminPost(action: string, req: Request, env: Env, nowMs: n
       return takedown(body, env, nowMs);
 
     case "resend": {
-      // Every contributor's next pass sends every round it has once more
+      // {} : every contributor's next pass sends every round it has once more
       // (CONTRACT §7.2): the replies carry the new number, and a forwarder
       // that sees it go up re-sends its window. Unchanged rounds write nothing.
+      // {"contributor": id}: the same for that contributor only.
+      if (body.contributor !== undefined) {
+        const id = contributorId(body.contributor);
+        await linked(env, id);
+        const [r] = await spend(db, nowMs, { est: 1, cap: null }, [
+          db.prepare(`UPDATE contributors SET resend = resend + 1 WHERE id = ?1
+            RETURNING resend + coalesce((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'resend'), 0) AS resend`).bind(id),
+        ]);
+        return ok({ contributor: id, resend: (r.results[0] as { resend: number }).resend });
+      }
       const [r] = await spend(db, nowMs, { est: 1, cap: null }, [
         db.prepare(`INSERT INTO state (key, value) VALUES ('resend', '1')
           ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1 RETURNING CAST(value AS INTEGER) AS resend`),

@@ -52,6 +52,20 @@ describe("admin", () => {
     expect(await json(call("/api/v1/me", { key: c.key }))).toMatchObject({ resend: 2 });
   });
 
+  it("calls for a re-upload from one contributor only", async () => {
+    const a = await joinNew(), b = await joinNew(NOW + 1000);
+    expect(await json(admin("resend", {}))).toEqual({ ok: true, resend: 1 });
+    expect(await json(admin("resend", { contributor: a.id }))).toEqual({ ok: true, contributor: a.id, resend: 2 });
+    expect(await json(call("/api/v1/me", { key: a.key }))).toMatchObject({ resend: 2 });
+    expect(await json(call("/api/v1/me", { key: b.key }))).toMatchObject({ resend: 1 });
+    // A later call for everyone still moves both up.
+    expect(await json(admin("resend", {}))).toEqual({ ok: true, resend: 2 });
+    expect((await upload(a.key, series(1))).body).toMatchObject({ resend: 3 });
+    expect((await upload(b.key, series(1, { tag: "0b0000000001" }))).body).toMatchObject({ resend: 2 });
+    expect((await admin("resend", { contributor: 999 })).status).toBe(404);
+    expect((await admin("resend", { contributor: "1" })).status).toBe(400);
+  });
+
   it("refuses bad ids and contributors being unlinked", async () => {
     const c = await joinNew();
     expect((await admin("ban", { id: 999 })).status).toBe(404);
