@@ -62,6 +62,7 @@ cite it by section (`CONTRACT §3.2`).
 | `migrations/0008_skill_fix.sql` | `cells4` / `cell_bins4` keyed by the recorded skill level too (`stated`), copied from `cells3` / `cell_bins3`; `skill_units`, `skill_fix` and `pending.units` for the skill level correction |
 | `migrations/0009_tsum_lists.sql` | `tsum_lists` (a row a list, its Tsums one JSON value), `device_links`, and `skill_bound`, what the lists say of each device's Tsums over time |
 | `migrations/0010_upload_log.sql` | `upload_log`, what came in per hour and contributor, and `pending.keys` / `pending.at`, for the GAP Devkit's Tsum Stats tab |
+| `migrations/0011_contributor_resend.sql` | `contributors.resend`, a call for a re-upload aimed at one contributor |
 | `wrangler.jsonc` | Bindings, the route, the cron, the local dev address, the tunables |
 | `deploy.sh` | The deploy from a terminal, with its account checks, for when the GAP Devkit (its Tsum Tsum global stats card is the deploy) is not available |
 | `test/` | vitest in workerd (below) |
@@ -268,6 +269,7 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN_KEY" -H "$J" -d '{"day":"2026-0
 curl -s -X POST -H "Authorization: Bearer $ADMIN_KEY" -H "$J" -d '{"evidence":true}' $H/api/v1/admin/restore   # the oldest day out of D1 that new Tsum Lists can move; repeat until "days": 0
 curl -s -X POST -H "Authorization: Bearer $ADMIN_KEY" -H "$J" -d '{}' $H/api/v1/admin/rollup
 curl -s -X POST -H "Authorization: Bearer $ADMIN_KEY" -H "$J" -d '{}' $H/api/v1/admin/resend
+curl -s -X POST -H "Authorization: Bearer $ADMIN_KEY" -H "$J" -d '{"contributor":17}' $H/api/v1/admin/resend
 ```
 
 | Route | Does | Reply |
@@ -278,9 +280,9 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN_KEY" -H "$J" -d '{}' $H/api/v1/
 | `POST rebuild` | Marks days dirty for the next runs, at most 400: `{from, to}`, or `{}` for every day with rounds in D1. Also how a Tsum the catalog learned comes into the figures | `{from, to, days}` |
 | `POST restore` | Brings an archived day back to recompute it: marked dirty at once if its rounds are still in D1, else read back from its files. A big day takes several calls: repeat until `done` | `{day, done, files, left, rounds}` |
 | `POST rollup` | Runs the hourly job now | The run's report |
-| `POST resend` | Calls for a full re-upload: every contributor's next pass sends every round it has (its last 60 days, all the site accepts) once more. Unchanged rounds write nothing, so it costs reads and CPU more than writes; spread over a day, as each app's hourly pass comes round. For when the site needs rounds it stored before back whole, such as after a fault, or for a field a migration starts deriving that cannot come from what D1 has | `{resend}`, the call's number |
+| `POST resend` | Calls for a full re-upload: every contributor's next pass sends every round it has (its last 60 days, all the site accepts) once more. Unchanged rounds write nothing, so it costs reads and CPU more than writes; spread over a day, as each app's hourly pass comes round. For when the site needs rounds it stored before back whole, such as after a fault, or for a field a migration starts deriving that cannot come from what D1 has. `{"contributor": id}` asks that contributor only, such as for rounds a fixed check once rejected; any other field is refused (400), so a typo never becomes a call to everyone | `{resend}`, the call's number; `{contributor, resend}`, the number that contributor is now told |
 
-Ban, unban and merge refuse id 0 and a contributor being unlinked (400), and
+Ban, unban, merge and a targeted resend refuse id 0 and a contributor being unlinked (400), and
 an unknown id (404); merge also refuses `from` = `into`.
 
 To remove a contributor's rounds from everything, ban it, then have it unlink

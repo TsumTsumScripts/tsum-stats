@@ -92,10 +92,13 @@ export async function makeContributor(req: Request, env: Env, nowMs: number, cli
     db.prepare("INSERT INTO join_limits (ip_hash, day, n) VALUES (?1, ?2, 1) ON CONFLICT (ip_hash, day) DO UPDATE SET n = n + 1").bind(ip, day),
     db.prepare(`INSERT INTO state (key, value) VALUES ('contributor_seq', (SELECT max(id) + 1 FROM contributors))
       ON CONFLICT (key) DO UPDATE SET value = max(CAST(value AS INTEGER) + 1, (SELECT max(id) + 1 FROM contributors))`),
-    db.prepare(`INSERT INTO contributors (id, key_hash, created_at, client)
-      VALUES ((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'contributor_seq'), ?1, ?2, ?3) RETURNING id`)
+    // A new row starts at resend_floor, so a player who joins again is never
+    // told less than an earlier id of theirs was (admin.ts: resend).
+    db.prepare(`INSERT INTO contributors (id, key_hash, created_at, client, resend)
+      VALUES ((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'contributor_seq'), ?1, ?2, ?3,
+        coalesce((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'resend_floor'), 0)) RETURNING id`)
       .bind(await sha256Hex(key), now, name),
-    db.prepare("SELECT coalesce((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'resend'), 0) AS resend"),
+    db.prepare("SELECT coalesce((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'resend'), 0) + coalesce((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'resend_floor'), 0) AS resend"),
   ]);
   return {
     id: (made.results[0] as { id: number }).id,

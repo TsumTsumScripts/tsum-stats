@@ -280,7 +280,10 @@ Reply **200**:
   without a field get it.
 - `resend`: the site's last **call for a full re-upload**: `state` `resend`
   plus the contributor's own `contributors.resend`, each raised by `POST
-  /api/v1/admin/resend` (§2.5), so it only goes up; 0 until the first. Read in
+  /api/v1/admin/resend` (§2.5), so it only goes up; 0 until the first. A
+  new contributor starts its own at `state` `resend_floor`, the highest own
+  number ever set, so a player whose id was merged away and who joins again
+  is never told less than before. Read in
   the key's own query (`contributors.ts: authContributor`), so it costs no
   statement. When it goes up, the forwarder sends every round it has once
   more (§7.2). `/api/v1/me` carries it too, so a pass with nothing new to
@@ -460,8 +463,12 @@ counted in the day's budget (§2.6).
   forwarder's 60 days, which is all §1.2 accepts: an archived day stays final.
   `resend {"contributor": id}`: the same for that contributor only: its
   `contributors.resend` goes up by one. Reply `{contributor, resend}`, the
-  number it is now told. 404 for no such contributor, 400 for a bad id or one
-  being unlinked.
+  number it is now told (state plus own; `resend {}` replies with state
+  only). A banned contributor is accepted. It also raises `state`
+  `resend_floor` to that contributor's own number. 404 for no such
+  contributor, 400 for a bad id or one being unlinked. Any other field, with
+  or without `contributor`, is 400: a mistyped targeted call must not become
+  a call to everyone.
 - `restore {"evidence": true}`: the same for the oldest day in `state`
   `evidence_days` (§3.2: a day out of D1 that changed bounds can move), a
   call at a time; reply as `restore`'s plus `days`, how many such days are
@@ -1148,7 +1155,7 @@ newest: {tsum: {day: contributors}}, catalog}`),
 rounds]]`), `restore:<day>`, `settings_archived`, `span:<id>`,
 `unlink:<id>`, `merged:<id>`, `gone:<id>`, `nocompact:<month>`,
 `evidence_queue` (`{contributor: 1}`), `evidence_days` (`[day]`),
-`contributor_seq`, `run:<ms>` (below); and `resend`, written only by its admin route (§2.5).
+`contributor_seq`, `run:<ms>` (below); and `resend` and `resend_floor`, written only by the resend admin route (§2.5).
 
 **Each run's record**, `state` `run:<ms>` (its start in epoch ms, 13
 digits): `{}` written with the claimed days at the start, then the run's

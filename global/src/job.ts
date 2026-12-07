@@ -32,7 +32,7 @@
 //   presets_dirty     presets changed since presets.json was published (presets.ts)
 //   run:<ms>          one run of the job, by the time it started: {} when it starts (claimed with the days), its report and
 //                     each step's ms once it finishes (finish writes it with the rest). One left {} is a run that died. Kept RUNS_DAYS
-// and, written by the admin route only, resend (the full re-upload number, CONTRACT §2.2).
+// and, written by the resend admin route only, resend (the full re-upload number, CONTRACT §2.2) and resend_floor.
 import { archiveStarved, archiveStep, dropRestored, dropStep } from "./archive";
 import { RECORD } from "./budget";
 import { catalogId } from "./catalog";

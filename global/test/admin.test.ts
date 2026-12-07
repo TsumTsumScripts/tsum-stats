@@ -63,7 +63,25 @@ describe("admin", () => {
     expect((await upload(a.key, series(1))).body).toMatchObject({ resend: 3 });
     expect((await upload(b.key, series(1, { tag: "0b0000000001" }))).body).toMatchObject({ resend: 2 });
     expect((await admin("resend", { contributor: 999 })).status).toBe(404);
-    expect((await admin("resend", { contributor: "1" })).status).toBe(400);
+    for (const body of [{ contributor: "1" }, { contributor: 0 }, { contributor: null }, { id: a.id }, { contributor: a.id, x: 1 }]) {
+      expect((await admin("resend", body)).status, JSON.stringify(body)).toBe(400);
+    }
+    // A banned contributor is still told.
+    await admin("ban", { id: b.id });
+    expect(await json(admin("resend", { contributor: b.id }))).toEqual({ ok: true, contributor: b.id, resend: 3 });
+  });
+
+  it("never tells a player less after their id is merged away", async () => {
+    const a = await joinNew(), b = await joinNew(NOW + 1000);
+    expect(await json(admin("resend", { contributor: a.id }))).toMatchObject({ resend: 1 });
+    expect(await json(admin("resend", { contributor: a.id }))).toMatchObject({ resend: 2 });
+    await admin("merge", { from: a.id, into: b.id });
+    // a's player joins again: told at least the 2 it saw before.
+    const c = await joinNew(NOW + 2000);
+    expect(await json(call("/api/v1/me", { key: c.key }))).toMatchObject({ resend: 2 });
+    expect(await json(admin("resend", {}))).toEqual({ ok: true, resend: 1 });
+    expect(await json(call("/api/v1/me", { key: c.key }))).toMatchObject({ resend: 3 });
+    expect(await json(call("/api/v1/me", { key: b.key }))).toMatchObject({ resend: 1 });
   });
 
   it("refuses bad ids and contributors being unlinked", async () => {

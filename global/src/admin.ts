@@ -204,16 +204,25 @@ export async function adminPost(action: string, req: Request, env: Env, nowMs: n
       // {} : every contributor's next pass sends every round it has once more
       // (CONTRACT §7.2): the replies carry the new number, and a forwarder
       // that sees it go up re-sends its window. Unchanged rounds write nothing.
-      // {"contributor": id}: the same for that contributor only.
-      if (body.contributor !== undefined) {
+      // {"contributor": id}: the same for that contributor only. resend_floor
+      // keeps the highest own number set, and new rows start there, so the
+      // number a player is told never drops when an id is merged away.
+      // Any other field is refused: a typo must not become a site-wide call.
+      const fields = Object.keys(body);
+      if (fields.length === 1 && fields[0] === "contributor") {
         const id = contributorId(body.contributor);
         await linked(env, id);
-        const [r] = await spend(db, nowMs, { est: 1, cap: null }, [
+        const [r] = await spend(db, nowMs, { est: 2, cap: null }, [
           db.prepare(`UPDATE contributors SET resend = resend + 1 WHERE id = ?1
             RETURNING resend + coalesce((SELECT CAST(value AS INTEGER) FROM state WHERE key = 'resend'), 0) AS resend`).bind(id),
+          db.prepare(`INSERT INTO state (key, value) SELECT 'resend_floor', resend FROM contributors WHERE id = ?1
+            ON CONFLICT (key) DO UPDATE SET value = max(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER))`).bind(id),
         ]);
+        // The row went (a merge or an unlink) between the check and the update.
+        if (!r.results.length) throw new HttpError(404, "not-found");
         return ok({ contributor: id, resend: (r.results[0] as { resend: number }).resend });
       }
+      if (fields.length) throw new HttpError(400, "bad-request");
       const [r] = await spend(db, nowMs, { est: 1, cap: null }, [
         db.prepare(`INSERT INTO state (key, value) VALUES ('resend', '1')
           ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1 RETURNING CAST(value AS INTEGER) AS resend`),
