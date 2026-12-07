@@ -2,19 +2,19 @@
 #
 # One binary per system, checked against the sha256 here before it replaces
 # the running one. Written by tools/build.sh.
-version=0.60
-url_darwin_arm64=https://github.com/TsumTsumScripts/tsum-stats/releases/download/v0.60/tsum-stats-darwin-arm64
-sha256_darwin_arm64=2a0201ea9dcc8ff7df8f189fe6313b48443519e5719a49382e03227885e2e5e4
-size_darwin_arm64=27900546
-url_darwin_amd64=https://github.com/TsumTsumScripts/tsum-stats/releases/download/v0.60/tsum-stats-darwin-amd64
-sha256_darwin_amd64=b3630180207c5648fa4768aa3270e6a99dc88b960c2d68382fd6b04381e53f3a
+version=0.61
+url_darwin_arm64=https://github.com/TsumTsumScripts/tsum-stats/releases/download/v0.61/tsum-stats-darwin-arm64
+sha256_darwin_arm64=9a1717e739c99c4b71c0b5b30b4eb2d6eb8b3a49907e11dd80c0266efebbc603
+size_darwin_arm64=27900562
+url_darwin_amd64=https://github.com/TsumTsumScripts/tsum-stats/releases/download/v0.61/tsum-stats-darwin-amd64
+sha256_darwin_amd64=b8f03ed3a7d2e6f07e75152f6141a5fa573afc3f19a56e0924b9841533519f21
 size_darwin_amd64=29125360
-url_linux_amd64=https://github.com/TsumTsumScripts/tsum-stats/releases/download/v0.60/tsum-stats-linux-amd64
-sha256_linux_amd64=56a50221af536207cb78d4522b1290424db19d1e74fe12545dfc6b1a0faa1dd9
+url_linux_amd64=https://github.com/TsumTsumScripts/tsum-stats/releases/download/v0.61/tsum-stats-linux-amd64
+sha256_linux_amd64=c2690a7242d9ff26f2cc32dadd76ebbcde8498d4b70f043d6cbef46a29e1b54a
 size_linux_amd64=28647584
-url_linux_arm64=https://github.com/TsumTsumScripts/tsum-stats/releases/download/v0.60/tsum-stats-linux-arm64
-sha256_linux_arm64=4e362afcd4a56f6b2cf5a8bca481a5ef44a37516885c131cdf898a531a4a05df
+url_linux_arm64=https://github.com/TsumTsumScripts/tsum-stats/releases/download/v0.61/tsum-stats-linux-arm64
+sha256_linux_arm64=d0a9a59f1c92187170d85e3c938953275782336bc01e9d14e620cac40751e6db
 size_linux_arm64=27263136
-url_windows_amd64=https://github.com/TsumTsumScripts/tsum-stats/releases/download/v0.60/tsum-stats-windows-amd64.exe
-sha256_windows_amd64=e3b8d5f8d468cf0463d97a206e3b4eb2f65d492ff8a0cd759a7b314120baf99d
+url_windows_amd64=https://github.com/TsumTsumScripts/tsum-stats/releases/download/v0.61/tsum-stats-windows-amd64.exe
+sha256_windows_amd64=68fb8f2fd1eaa40bbfb36cf23d3ce9b6611fd8953baa5e0a545004d1f9b8c34e
 size_windows_amd64=29288960
