@@ -35,7 +35,7 @@ type Starter struct {
 	version string
 
 	// twins: the device list's serials that showed one boot id, kept serial ->
-	// the others (map[string][]string); proof that MuMu's two ports are one device.
+	// the others (map[string][]twin); proof that MuMu's two ports are one device.
 	twins atomic.Value
 
 	mu        sync.Mutex

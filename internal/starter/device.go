@@ -243,7 +243,7 @@ func (s *Starter) Devices(ctx context.Context) []Device {
 	sort.SliceStable(raw, func(i, j int) bool { return port5xxx(raw[i].serial) && !port5xxx(raw[j].serial) })
 	remote := remoteHosts()
 	seen := map[string]string{} // boot id -> the serial kept for it
-	twins := map[string][]string{}
+	twins := map[string][]twin{}
 	var unique []rawDevice
 	for _, d := range raw {
 		if d.state == "device" {
@@ -252,7 +252,7 @@ func (s *Starter) Devices(ctx context.Context) []Device {
 				id = d.serial
 			}
 			if kept, ok := seen[id]; ok {
-				twins[kept] = append(twins[kept], d.serial)
+				twins[kept] = append(twins[kept], twin{d.serial, id})
 				if host, _, err := net.SplitHostPort(d.serial); err == nil && contains(remote, host) {
 					_, _ = s.run(ctx, 5*time.Second, "disconnect", d.serial)
 				}
@@ -276,10 +276,22 @@ func (s *Starter) Devices(ctx context.Context) []Device {
 	return rows
 }
 
-// sameDevice reports whether the last device list saw a and b as one device.
-func (s *Starter) sameDevice(a, b string) bool {
-	twins, _ := s.twins.Load().(map[string][]string)
-	return contains(twins[a], b) || contains(twins[b], a)
+// twin is a serial the device list folded into another: same boot id.
+type twin struct{ serial, boot string }
+
+// sameDevice reports whether the last device list saw a and b as one device,
+// in boot [boot] when it is known (a stale list must not vouch for a new boot).
+func (s *Starter) sameDevice(a, b, boot string) bool {
+	twins, _ := s.twins.Load().(map[string][]twin)
+	match := func(kept, other string) bool {
+		for _, t := range twins[kept] {
+			if t.serial == other && (boot == "" || t.boot == boot) {
+				return true
+			}
+		}
+		return false
+	}
+	return match(a, b) || match(b, a)
 }
 
 // DeviceRow re-reads one device; ok is false when adb no longer lists it.

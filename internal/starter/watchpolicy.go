@@ -63,6 +63,7 @@ type watchObs struct {
 	RequestAt     int64 // GAP asked the host to restart the device; 0 = no request
 	RequestReason string
 	UpdatingAt    int64  // GAP is restarting its own service on a new build; 0 = not updating
+	Emu           string // the emulator seen from inside (mumu), "" when none or unknown
 	Warn          string // for the status line only: the device script could not write its stamp
 }
 
@@ -73,7 +74,7 @@ func parseWatch(out string) (watchObs, bool) {
 		return watchObs{}, false
 	}
 	num := func(k string) int64 { n, _ := strconv.ParseInt(strings.TrimSpace(kv(out, k)), 10, 64); return n }
-	o := watchObs{Reachable: true, AdbState: "device", Now: num("now"), BootID: strings.TrimSpace(kv(out, "boot_id")),
+	o := watchObs{Reachable: true, AdbState: "device", Now: num("now"), BootID: strings.TrimSpace(kv(out, "boot_id")), Emu: strings.TrimSpace(kv(out, "emu")),
 		Booted: kv(out, "booted") == "1", Uptime: num("uptime"), Running: kv(out, "running") == "1",
 		UID: strings.TrimSpace(kv(out, "uid")), Alive: num("alive"), AliveActive: kv(out, "alive_active") == "1"}
 	if at, reason, _ := strings.Cut(strings.TrimSpace(kv(out, "request")), " "); at != "" {
@@ -114,7 +115,8 @@ type hostInfo struct {
 }
 
 // guestRebootFreezes: restarting Android from adb hangs or freezes this
-// emulator (seen on MuMu), so only an emulator restart may recover it.
+// emulator (seen on MuMu), so only an emulator restart may recover it. Emu is
+// the mapped family, else what the device said of itself (emu=).
 func guestRebootFreezes(h hostInfo) bool { return h.Emu == "mumu" }
 
 type watchAction string
@@ -208,7 +210,7 @@ func decide(st watchState, o watchObs, now time.Time, lim WatchLimits, host host
 		if ok {
 			return decision{Act: watchEmulator, Take: true, NoReboot: guestRebootFreezes(host), Why: why + ". Restarting the emulator."}
 		}
-		if host.TCP {
+		if host.TCP || guestRebootFreezes(host) {
 			// GAP asks only while the stamp says the emulator can be restarted from
 			// here (--host-restart). That changed since, and adb reboot can freeze a
 			// PC emulator, so the request is only taken: GAP reports the restart failed.
@@ -310,6 +312,19 @@ func decideDead(st watchState, o watchObs, now time.Time, lim WatchLimits, host 
 		return decision{Act: watchConnect, Why: "adb still cannot reach it. Reconnecting."}
 	}
 	return decision{Why: "adb still cannot reach it."}
+}
+
+// hostWord is what the stamp tells GAP (--host-restart): host when a restart
+// request would restart the emulator now, wait when only this program's own
+// limits stop it, adb when it can't (not mapped, off, or given up).
+func hostWord(st watchState, now time.Time, lim WatchLimits, host hostInfo) string {
+	if ok, _ := emuAllowed(st, now, lim, host); ok {
+		return "host"
+	}
+	if !host.Local || !host.Mapped || lim.EmuRestartsPer6h == 0 || st.EmuFailures >= lim.EmuGiveUpAfter {
+		return "adb"
+	}
+	return "wait"
 }
 
 // emuAllowed says whether an automatic emulator restart may happen now, and why not.

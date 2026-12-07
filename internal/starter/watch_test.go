@@ -99,6 +99,9 @@ func TestDecide(t *testing.T) {
 	mapped := hostInfo{TCP: true, Local: true, Mapped: true}
 	unmapped := hostInfo{TCP: true, Local: true, Why: "No emulator instance found on port 5555."}
 	mumu := hostInfo{TCP: true, Local: true, Mapped: true, Emu: "mumu"}
+	avd := hostInfo{Local: true}                     // emulator-5554: not TCP
+	mumuUSBish := hostInfo{Local: true, Emu: "mumu"} // MuMu listed as emulator-5554, said emu=mumu
+	mumuRemote := hostInfo{TCP: true, Emu: "mumu"}   // on another computer, said emu=mumu
 	remote := hostInfo{TCP: true, Why: "On another computer: only adb can restart it from here."}
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
 	times := func(n int, d time.Duration) []time.Time {
@@ -142,12 +145,15 @@ func TestDecide(t *testing.T) {
 		{"request at 55 s: left to GAP", watchState{}, with(func(o *watchObs) { o.RequestAt = dev - 55 }), mapped, watchWait, false, "restarts by itself"},
 		{"request at 90 s: left to GAP", watchState{}, with(func(o *watchObs) { o.RequestAt = dev - 90 }), mapped, watchWait, false, "restarts by itself"},
 		{"request at 50 s", watchState{}, with(func(o *watchObs) { o.RequestAt = dev - 50 }), mapped, watchEmulator, true, ""},
-		{"request beats a stopped GAP", watchState{}, with(func(o *watchObs) { o.RequestAt, o.Running = dev-1, false }), unmapped, watchWait, true, ""},
+		{"request beats a stopped GAP", watchState{}, with(func(o *watchObs) { o.RequestAt, o.Running = dev-1, false }), unmapped, watchWait, true, "Not restarting Android"},
+		{"request, MuMu as emulator-5554: dropped", watchState{}, request, mumuUSBish, watchWait, true, "Not restarting Android"},
+		{"request, an AVD: adb reboot is safe", watchState{}, request, avd, watchReboot, true, "Restarting Android"},
 
 		// 2. GAP not running.
 		{"booting", watchState{}, with(func(o *watchObs) { o.Booted, o.Running, o.Uptime = false, false, 100 }), mapped, watchWait, false, "Android is starting"},
 		{"stuck booting, emulator", watchState{}, with(func(o *watchObs) { o.Booted, o.Running = false, false }), mapped, watchEmulator, false, "starting for 10 min"},
 		{"stuck booting mumu, emulator limit: waits, no adb reboot", watchState{EmuRestarts: times(3, time.Hour)}, with(func(o *watchObs) { o.Booted, o.Running = false, false }), mumu, watchWait, false, "3 times in 6 hours"},
+		{"stuck booting, remote MuMu: waits, no adb reboot", watchState{}, with(func(o *watchObs) { o.Booted, o.Running = false, false }), mumuRemote, watchWait, false, "starting for"},
 		{"stuck booting, no emulator", watchState{}, with(func(o *watchObs) { o.Booted, o.Running = false, false }), remote, watchReboot, false, "Restarting Android"},
 		{"stuck booting, restarted lately", watchState{StuckAt: ago(20 * time.Minute)}, with(func(o *watchObs) { o.Booted, o.Running = false, false }), remote, watchWait, false, "restarted recently"},
 		{"just booted", watchState{}, with(func(o *watchObs) { o.Running, o.Uptime = false, 10 }), mapped, watchWait, false, "just started"},
@@ -299,7 +305,8 @@ func TestWatchConfig(t *testing.T) {
 // $FAKE_TAKE_FAIL makes --take fail, $FAKE_PUSH_FAIL makes push fail.
 const fakeWatchADB = `#!/bin/sh
 echo "$*" >> "$FAKE_CALLS"
-[ "$1" = -s ] && shift 2
+SERIAL=""
+[ "$1" = -s ] && { SERIAL=$2; shift 2; }
 case "$1" in
   devices) printf 'List of devices attached\n127.0.0.1:16384\tdevice model:x\n' ;;
   push)
@@ -312,6 +319,8 @@ case "$1" in
       *" watch --emulator"*) printf 'proto=1\nrc=0\n' ;;
       *" watch"*) cat "$FAKE_WATCH" ;;
       *" start"*) printf 'proto=1\nrunning=0\nstep=launch\nrunning=1\nrc=0\n' ;;
+      *boot_id*) [ "$SERIAL" = "$FAKE_BOOT_SERIAL" ] && echo "$FAKE_BOOT" ;;
+      *MuMuShared*) [ -n "$FAKE_MUMU" ] && echo mumu ;;
     esac ;;
 esac
 `
@@ -332,6 +341,9 @@ func watchStarter(t *testing.T, reply string) (*Starter, string) {
 	t.Setenv("FAKE_WATCH", watch)
 	t.Setenv("FAKE_TAKE_FAIL", "")
 	t.Setenv("FAKE_PUSH_FAIL", "")
+	t.Setenv("FAKE_BOOT_SERIAL", "")
+	t.Setenv("FAKE_BOOT", "")
+	t.Setenv("FAKE_MUMU", "")
 	s, err := New(dir, "test")
 	if err != nil {
 		t.Fatal(err)
@@ -485,7 +497,7 @@ func TestWatchTellsGAPHostRestart(t *testing.T) {
 	for _, c := range []struct {
 		emus []Emulator
 		want string
-	}{{[]Emulator{&fakeEmu{}}, "--host-restart 1"}, {nil, "--host-restart 0"}} {
+	}{{[]Emulator{&fakeEmu{}}, "--host-restart host"}, {nil, "--host-restart adb"}} {
 		s, calls := watchStarter(t, "proto=1\nnow=1000\nboot_id=b1\nbooted=1\nuptime=900\nrunning=1\nuid=2000\nalive=995\nalive_active=1\nrc=0\n")
 		s.watch.emus = c.emus
 		s.watch.refreshEmus(context.Background(), true)
@@ -493,6 +505,74 @@ func TestWatchTellsGAPHostRestart(t *testing.T) {
 		if b, _ := os.ReadFile(calls); !strings.Contains(string(b), "watch "+c.want) {
 			t.Fatalf("want %s: %s", c.want, b)
 		}
+	}
+}
+
+func TestHostWord(t *testing.T) {
+	now := time.Now()
+	lim := defaultWatchConfig().Limits
+	mapped := hostInfo{TCP: true, Local: true, Mapped: true}
+	if w := hostWord(watchState{}, now, lim, mapped); w != "host" {
+		t.Errorf("free: %s", w)
+	}
+	if w := hostWord(watchState{EmuAt: now}, now, lim, mapped); w != "wait" {
+		t.Errorf("just restarted: %s", w)
+	}
+	if w := hostWord(watchState{EmuFailures: lim.EmuGiveUpAfter}, now, lim, mapped); w != "adb" {
+		t.Errorf("gave up: %s", w)
+	}
+	if w := hostWord(watchState{}, now, lim, hostInfo{TCP: true, Local: true}); w != "adb" {
+		t.Errorf("unmapped: %s", w)
+	}
+}
+
+func TestParseWatchEmu(t *testing.T) {
+	o, ok := parseWatch("proto=1\nnow=1\nboot_id=b\nemu=mumu\nrc=0\n")
+	if !ok || o.Emu != "mumu" {
+		t.Fatalf("%+v", o)
+	}
+}
+
+// confirmAlias reads the boot id through the instance's own port.
+func TestConfirmAlias(t *testing.T) {
+	s, _ := watchStarter(t, "")
+	w := s.watch
+	const serial = "127.0.0.1:5555"
+	w.mu.Lock()
+	w.found = []emuFound{{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{{ID: "0", Name: "one", Port: 16384, Running: true}}}}
+	w.foundAt = time.Now()
+	w.dev(serial).state.BootID = "b1"
+	w.mu.Unlock()
+	t.Setenv("FAKE_BOOT_SERIAL", "127.0.0.1:16384")
+	t.Setenv("FAKE_BOOT", "other")
+	w.confirmAlias(context.Background(), serial, "b1")
+	w.mu.Lock()
+	m := w.mappingLocked(serial)
+	w.mu.Unlock()
+	if m.Match != nil || !strings.Contains(m.Why, "does not show this device") {
+		t.Fatalf("another device behind 16384: %+v", m)
+	}
+	t.Setenv("FAKE_BOOT", "b1")
+	w.mu.Lock()
+	w.dev(serial).aliasAt = time.Time{} // past the retry wait
+	w.mu.Unlock()
+	w.confirmAlias(context.Background(), serial, "b1")
+	w.mu.Lock()
+	m = w.mappingLocked(serial)
+	w.mu.Unlock()
+	if m.Match == nil {
+		t.Fatalf("same device: %+v", m)
+	}
+}
+
+// The page's Restart Android never runs adb reboot on MuMu.
+func TestRebootRefusesMuMu(t *testing.T) {
+	s, calls := watchStarter(t, "")
+	t.Setenv("FAKE_MUMU", "1")
+	r := s.Run(context.Background(), "127.0.0.1:5555", "reboot", Options{Confirm: true}, func(string) {})
+	b, _ := os.ReadFile(calls)
+	if strings.Contains(string(b), "127.0.0.1:5555 reboot") || !strings.Contains(r.Msg, "MuMu") {
+		t.Fatalf("result %+v, calls %s", r, b)
 	}
 }
 
@@ -518,11 +598,15 @@ func TestWatchAliasNeedsConfirming(t *testing.T) {
 		t.Fatalf("new boot: %+v", m)
 	}
 	// The device list saw both ports as one device: enough, watched or not.
-	s.twins.Store(map[string][]string{serial: {"127.0.0.1:16384"}})
+	s.twins.Store(map[string][]twin{serial: {{"127.0.0.1:16384", "b2"}}})
 	if m := w.mappingLocked(serial); m.Match == nil {
 		t.Fatalf("listed as one device: %+v", m)
 	}
-	s.twins.Store(map[string][]string{serial: {"127.0.0.1:16416"}})
+	s.twins.Store(map[string][]twin{serial: {{"127.0.0.1:16384", "b1"}}})
+	if m := w.mappingLocked(serial); m.Match != nil {
+		t.Fatalf("listed in an older boot: %+v", m)
+	}
+	s.twins.Store(map[string][]twin{serial: {{"127.0.0.1:16416", "b2"}}})
 	if m := w.mappingLocked(serial); m.Match != nil {
 		t.Fatalf("twin on another port: %+v", m)
 	}

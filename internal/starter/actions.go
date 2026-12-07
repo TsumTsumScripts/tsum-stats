@@ -58,6 +58,10 @@ func (s *Starter) Run(ctx context.Context, serial, action string, opt Options, l
 		if !opt.Confirm {
 			return Result{Msg: "Nothing was done: the restart was not confirmed."}
 		}
+		// MuMu hangs or freezes when Android restarts from inside (its shared folder says it is MuMu).
+		if out, _ := s.run(ctx, 10*time.Second, "-s", serial, "shell", "[ -d /mnt/shared/MuMuShared ] && echo mumu"); strings.Contains(out, "mumu") {
+			return Result{Msg: "Not restarting Android: MuMu can freeze when Android restarts from inside. Use Restart emulator now."}
+		}
 		logf("restarting Android on " + serial + " (adb reboot) ...")
 		out, err := s.run(ctx, 30*time.Second, "-s", serial, "reboot")
 		logLines(logf, out)

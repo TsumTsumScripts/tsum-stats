@@ -70,6 +70,7 @@ type watchDevice struct {
 	// instance's own port, or why not, and when that was last tried.
 	aliasBoot, aliasWhy string
 	aliasAt             time.Time
+	emu                 string // the emulator the device last said it is (emu=)
 }
 
 // Watcher is watch mode for one starter.
@@ -294,10 +295,13 @@ func (w *Watcher) check(ctx context.Context, serial, adbState string) {
 
 	// Tell GAP, in the stamp, whether a restart request would be served (--host-restart).
 	w.mu.Lock()
-	can, _ := emuAllowed(w.dev(serial).state, time.Now(), w.cfg.Limits, w.mappingLocked(serial).info())
+	word := hostWord(w.dev(serial).state, time.Now(), w.cfg.Limits, w.hostLocked(serial))
 	w.mu.Unlock()
-	o, problem := w.look(ctx, serial, adbState, can)
+	o, problem := w.look(ctx, serial, adbState, word)
 	if o.Reachable {
+		w.mu.Lock()
+		w.dev(serial).emu = o.Emu
+		w.mu.Unlock()
 		w.confirmAlias(ctx, serial, o.BootID)
 	}
 	now := time.Now()
@@ -311,7 +315,7 @@ func (w *Watcher) check(ctx context.Context, serial, adbState string) {
 	}
 	d.state = observe(d.state, o, now)
 	m := w.mappingLocked(serial)
-	dec := decide(d.state, o, now, w.cfg.Limits, m.info())
+	dec := decide(d.state, o, now, w.cfg.Limits, w.hostLocked(serial))
 	sent := d.emuSent
 	w.mu.Unlock()
 
@@ -361,15 +365,11 @@ func (w *Watcher) take(ctx context.Context, serial string) bool {
 // look runs the watch verb. problem is set when the device answers but the
 // answer cannot be used, which no action can fix; a restart is then never
 // tried. Only adb failing to reach the device leads to the recovery ladder.
-func (w *Watcher) look(ctx context.Context, serial, adbState string, canRestart bool) (watchObs, string) {
+func (w *Watcher) look(ctx context.Context, serial, adbState, hostWord string) (watchObs, string) {
 	if adbState != "device" {
 		return watchObs{AdbState: adbState}, ""
 	}
-	flag := "0"
-	if canRestart {
-		flag = "1"
-	}
-	r := w.watchVerb(ctx, serial, "--host-restart", flag)
+	r := w.watchVerb(ctx, serial, "--host-restart", hostWord)
 	if r.problem != "" {
 		return watchObs{}, r.problem
 	}
@@ -578,7 +578,11 @@ func (w *Watcher) mappingLocked(serial string) hostMapping {
 	if m.Match != nil && m.Match.Alias {
 		d := w.devs[serial]
 		own := net.JoinHostPort("127.0.0.1", strconv.Itoa(m.Match.Port))
-		listed := w.s.sameDevice(serial, own) // the device list saw one boot id on both
+		boot := ""
+		if d != nil {
+			boot = d.state.BootID
+		}
+		listed := w.s.sameDevice(serial, own, boot) // the device list saw this boot id on both
 		if !listed && (d == nil || d.aliasBoot == "" || d.aliasBoot != d.state.BootID) {
 			m.Why = fmt.Sprintf("Checking that this is %s %s (adb port %d) …", m.Match.Label, m.Match.Name, m.Match.Port)
 			if d != nil && d.aliasWhy != "" {
@@ -588,6 +592,16 @@ func (w *Watcher) mappingLocked(serial string) hostMapping {
 		}
 	}
 	return m
+}
+
+// hostLocked is what decide() knows of the serial's host: the mapping, with the
+// emulator family the device last reported when the mapping has none.
+func (w *Watcher) hostLocked(serial string) hostInfo {
+	h := w.mappingLocked(serial).info()
+	if d := w.devs[serial]; h.Emu == "" && d != nil {
+		h.Emu = d.emu
+	}
+	return h
 }
 
 // aliasRetry is how often an alias that did not confirm is checked again.
