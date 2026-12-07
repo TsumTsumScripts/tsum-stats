@@ -308,19 +308,23 @@ echo "$*" >> "$FAKE_CALLS"
 SERIAL=""
 [ "$1" = -s ] && { SERIAL=$2; shift 2; }
 case "$1" in
-  devices) printf 'List of devices attached\n127.0.0.1:16384\tdevice model:x\n' ;;
+  devices)
+    printf 'List of devices attached\n127.0.0.1:16384\tdevice model:x\n'
+    for d in $FAKE_MORE_DEVICES; do printf '%s\tdevice model:x\n' "$d"; done ;;
   push)
     if [ -n "$FAKE_PUSH_FAIL" ]; then echo "adb: error: failed to copy: remote No space left on device"; exit 1; fi ;;
   connect|reboot) ;;
   shell)
     case "$2" in
       *" watch --take"*)
-        if [ -n "$FAKE_TAKE_FAIL" ]; then printf 'proto=1\ntaken=0\nerr=watch-dir-unwritable\nrc=1\n'; else printf 'proto=1\ntaken=1\nrc=0\n'; fi ;;
+        if [ -n "$FAKE_TAKE_FAIL" ]; then printf 'proto=1\ntaken=0\nerr=watch-dir-unwritable\nrc=1\n'
+        elif [ -n "$FAKE_TAKE_GONE" ]; then printf 'proto=1\ntaken=0\ngone=1\nrc=0\n'
+        else printf 'proto=1\ntaken=1\nrc=0\n'; fi ;;
       *" watch --emulator"*) printf 'proto=1\nrc=0\n' ;;
       *" watch"*) cat "$FAKE_WATCH" ;;
       *" start"*) printf 'proto=1\nrunning=0\nstep=launch\nrunning=1\nrc=0\n' ;;
       *boot_id*)
-        [ "$SERIAL" = "$FAKE_BOOT_SERIAL" ] && echo "$FAKE_BOOT"
+        case " $FAKE_BOOT_SERIAL " in *" $SERIAL "*) echo "$FAKE_BOOT" ;; esac
         case "$2" in *"pm path"*) [ -n "$FAKE_PM" ] && echo "package:/data/app/gap/base.apk" ;; esac ;;
       *MuMuShared*) [ -n "$FAKE_MUMU" ] && echo mumu ;;
     esac ;;
@@ -347,6 +351,8 @@ func watchStarter(t *testing.T, reply string) (*Starter, string) {
 	t.Setenv("FAKE_BOOT", "")
 	t.Setenv("FAKE_MUMU", "")
 	t.Setenv("FAKE_PM", "")
+	t.Setenv("FAKE_MORE_DEVICES", "")
+	t.Setenv("FAKE_TAKE_GONE", "")
 	s, err := New(dir, "test")
 	if err != nil {
 		t.Fatal(err)
@@ -728,7 +734,7 @@ func TestRestartRechecksAlias(t *testing.T) {
 		setAlias()
 		t.Setenv("FAKE_BOOT_SERIAL", "127.0.0.1:16384")
 		t.Setenv("FAKE_BOOT", c.ownBoot)
-		err := w.restartEmulator(context.Background(), serial, func(string) {})
+		err := w.restartEmulator(context.Background(), serial, false, func(string) {})
 		if fe.ran != c.ran || (err == nil) != c.ran {
 			t.Errorf("%s: ran=%v err=%v", c.name, fe.ran, err)
 		}

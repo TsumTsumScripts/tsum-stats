@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,34 +44,35 @@ func (w *Watcher) helpOnLocked() bool {
 }
 
 // helpScan works out, at most once a minute, which devices restart help runs
-// on, and returns them (own serial -> device).
+// on, and returns them (own serial -> device). Off in watch.json takes effect at once.
 func (w *Watcher) helpScan(ctx context.Context) map[string]helped {
 	w.mu.Lock()
+	if !w.helpOnLocked() {
+		w.helped, w.helpWhy = nil, "Restart help is off in watch.json."
+		if w.cfgErr != "" || !w.cfgOK {
+			w.helpWhy = "Restart help is off until watch.json can be read."
+		}
+		w.mu.Unlock()
+		return nil
+	}
 	if !w.helpAt.IsZero() && time.Since(w.helpAt) < helpEvery {
 		out := w.helped
 		w.mu.Unlock()
 		return out
 	}
 	w.helpAt = time.Now()
-	on := w.helpOnLocked()
 	w.mu.Unlock()
 
-	set := map[string]helped{}
-	why := ""
-	switch {
-	case !on:
-		why = "Restart help is off in watch.json."
-	case !w.lease():
-		why = "Restart help runs in another starter on this computer: " + w.leaseOwner() + "."
-	default:
-		set, why = w.helpFind(ctx)
-	}
+	set, why := w.helpFind(ctx)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	now := time.Now()
 	for own, h := range w.helped { // keep one mid-restart, so GAP is started after it
 		d := w.devs[own]
-		if _, ok := set[own]; !ok && on && why == "" && now.Before(h.until) && d != nil && (now.Before(d.state.GraceUntil) || d.state.StartAfter) && !w.offLocked(own, h.inst) {
+		if _, ok := set[own]; ok || why != "" || !now.Before(h.until) || d == nil || !(now.Before(d.state.GraceUntil) || d.state.StartAfter) {
+			continue
+		}
+		if off, watched := w.excludedLocked(own, h.inst, d.state.BootID); !off && !watched {
 			set[own] = h
 		}
 	}
@@ -78,7 +80,9 @@ func (w *Watcher) helpScan(ctx context.Context) map[string]helped {
 	return set
 }
 
-// helpFind lists the running MuMu instances with GAP installed and no explicit entry.
+// helpFind lists the running MuMu instances with GAP installed that no entry
+// turns off or puts under watch mode. It reads the boot id of every local serial,
+// so an entry on any of an instance's serials (5555, emulator-5554, 16384) counts.
 func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
 	w.refreshEmus(ctx, false)
 	w.mu.Lock()
@@ -94,9 +98,29 @@ func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
 	if len(insts) == 0 {
 		return map[string]helped{}, "No MuMu instance is running."
 	}
+	if !w.lease() {
+		return map[string]helped{}, "Restart help runs in another starter on this computer: " + w.leaseOwner() + "."
+	}
 	state := map[string]string{}
 	for _, d := range w.s.listDevices(ctx) {
 		state[d.serial] = d.state
+	}
+	w.mu.Lock()
+	own := map[string]bool{}
+	for _, in := range insts {
+		if until, skip := w.notInstalled[ownSerial(in)]; !skip || time.Now().After(until) {
+			own[ownSerial(in)] = true
+		}
+	}
+	w.mu.Unlock()
+	read := map[string]bool{} // serial -> also ask whether GAP is installed
+	for serial := range own {
+		read[serial] = true
+	}
+	for serial, st := range state {
+		if host, _, ok := serialPort(serial); ok && isLoopback(host) && st == "device" && !own[serial] {
+			read[serial] = false
+		}
 	}
 	type probe struct {
 		boot      string
@@ -105,21 +129,24 @@ func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
 	probes := map[string]probe{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for _, in := range insts {
-		own := ownSerial(in)
+	for serial, pm := range read {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if state[own] != "device" {
-				_, _ = w.s.run(ctx, 5*time.Second, "connect", own)
+			cmd := "cat /proc/sys/kernel/random/boot_id"
+			if pm {
+				if state[serial] != "device" {
+					_, _ = w.s.run(ctx, 5*time.Second, "connect", serial)
+				}
+				cmd += "; pm path " + gapPkg
 			}
-			out, _ := w.s.run(ctx, 8*time.Second, "-s", own, "shell", "cat /proc/sys/kernel/random/boot_id; pm path "+gapPkg)
+			out, _ := w.s.run(ctx, 8*time.Second, "-s", serial, "shell", cmd)
 			boot, rest, _ := strings.Cut(strings.TrimSpace(out), "\n")
-			if len(strings.TrimSpace(boot)) != 36 { // not a boot id: no answer
+			if boot = strings.TrimSpace(boot); len(boot) != 36 { // not a boot id: no answer
 				return
 			}
 			mu.Lock()
-			probes[own] = probe{strings.TrimSpace(boot), strings.Contains(rest, "package:")}
+			probes[serial] = probe{boot, strings.Contains(rest, "package:")}
 			mu.Unlock()
 		}()
 	}
@@ -128,42 +155,39 @@ func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	set := map[string]helped{}
-	w.helpNot = map[string]string{}
-	twins, _ := w.s.twins.Load().(map[string][]twin)
+	w.helpNot, w.helpGroup = map[string]string{}, map[string][]string{}
 	for _, in := range insts {
-		own := ownSerial(in)
-		p, ok := probes[own]
+		o := ownSerial(in)
+		p, ok := probes[o]
 		switch {
+		case !own[o]:
+			w.helpNot[o] = "GAP is not installed."
+			continue
 		case !ok:
-			w.helpNot[own] = "Its adb port " + strconv.Itoa(in.Port) + " does not answer."
+			w.helpNot[o] = "Its adb port " + strconv.Itoa(in.Port) + " does not answer."
 			continue
 		case !p.installed:
-			w.helpNot[own] = "GAP is not installed."
+			w.notInstalled[o] = time.Now().Add(helpKeep) // asked again in 10 minutes
+			w.helpNot[o] = "GAP is not installed."
 			continue
-		case w.offLocked(own, in.ID):
-			w.helpNot[own] = "Turned off for this emulator."
+		}
+		group := []string{o}
+		for serial, q := range probes {
+			if serial != o && q.boot == p.boot {
+				group = append(group, serial)
+			}
+		}
+		sort.Strings(group[1:])
+		w.helpGroup[o] = group
+		off, watched := w.excludedLocked(o, in.ID, p.boot)
+		if off {
+			w.helpNot[o] = "Turned off for this emulator."
 			continue
-		case w.watchedLocked(in, p.boot):
+		}
+		if watched {
 			continue // watch mode covers it
 		}
-		h := helped{inst: in.ID, until: time.Now().Add(helpKeep)}
-		for kept, ts := range twins { // the page's device list: serials seen in the same boot
-			group := []string{kept}
-			in := false
-			for _, t := range ts {
-				group = append(group, t.serial)
-				in = in || t.boot == p.boot && (t.serial == own || kept == own)
-			}
-			if !in {
-				continue
-			}
-			for _, serial := range group {
-				if serial != own {
-					h.twins = appendNew(h.twins, serial)
-				}
-			}
-		}
-		set[own] = h
+		set[o] = helped{inst: in.ID, twins: group[1:], until: time.Now().Add(helpKeep)}
 	}
 	return set, ""
 }
@@ -179,43 +203,47 @@ func appendNew(list []string, s string) []string {
 
 func ownSerial(in EmuInstance) string { return net.JoinHostPort("127.0.0.1", strconv.Itoa(in.Port)) }
 
-// offLocked: an explicit off for the instance, its own serial, or a serial that
-// maps to it. Caller holds mu.
-func (w *Watcher) offLocked(own, inst string) bool {
-	if c, ok := w.cfg.Devices[instKey(inst)]; ok && !c.On {
-		return true
+// excludedLocked: an entry turns restart help off for this instance (off), or
+// puts it under watch mode (watched). An entry counts on the instance key, on
+// any serial seen in its boot (helpGroup), or on a serial that maps to it.
+// Caller holds mu.
+func (w *Watcher) excludedLocked(own, inst, boot string) (off, watched bool) {
+	serials := append([]string{instKey(inst), own}, w.helpGroup[own]...)
+	for _, serial := range serials {
+		if c, ok := w.cfg.Devices[serial]; ok {
+			if c.On {
+				watched = true
+			} else {
+				off = true
+			}
+		}
 	}
 	for serial, c := range w.cfg.Devices {
-		if c.On || strings.HasPrefix(serial, "mumu:") {
+		if strings.HasPrefix(serial, "mumu:") {
 			continue
 		}
-		if serial == own {
-			return true
-		}
+		mapped := false
 		if m := w.mappingLocked(serial); m.Match != nil && m.Match.Host == "mumu" && m.Match.ID == inst {
-			return true
+			mapped = true
+		}
+		if d := w.devs[serial]; d != nil && boot != "" && d.state.BootID == boot {
+			mapped = true
+		}
+		if mapped {
+			if c.On {
+				watched = true
+			} else {
+				off = true
+			}
 		}
 	}
-	return false
+	return off, watched
 }
 
-// watchedLocked: watch mode is on for a serial of this instance. Caller holds mu.
-func (w *Watcher) watchedLocked(in EmuInstance, boot string) bool {
-	if w.cfg.Devices[instKey(in.ID)].On || w.cfg.Devices[ownSerial(in)].On {
-		return true
-	}
-	for serial, c := range w.cfg.Devices {
-		if !c.On {
-			continue
-		}
-		if m := w.mappingLocked(serial); m.Match != nil && m.Match.Host == "mumu" && m.Match.ID == in.ID {
-			return true
-		}
-		if d := w.devs[serial]; d != nil && d.state.BootID == boot {
-			return true
-		}
-	}
-	return false
+// offLocked: restart help is turned off for this instance. Caller holds mu.
+func (w *Watcher) offLocked(own, inst string) bool {
+	off, _ := w.excludedLocked(own, inst, "")
+	return off
 }
 
 // helpOf is the helped device a serial is, or is a twin of: its own serial.
@@ -249,7 +277,8 @@ func (w *Watcher) lease() bool {
 	if err == nil {
 		owner, at, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
 		sec, _ := strconv.ParseInt(at, 10, 64)
-		if owner != w.s.bundle && time.Since(time.Unix(sec, 0)) < leaseFor {
+		age := time.Since(time.Unix(sec, 0))
+		if owner != w.s.bundle && age < leaseFor && age > -leaseFor { // one from the future: the clock went back
 			return false
 		}
 	}
@@ -261,7 +290,10 @@ func (w *Watcher) lease() bool {
 	if os.Rename(tmp, w.leasePath) != nil {
 		os.Remove(tmp)
 	}
-	return true
+	// Two starters taking it at once both rename; the file says who won.
+	b, _ = os.ReadFile(w.leasePath)
+	owner, _, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
+	return owner == w.s.bundle
 }
 
 func (w *Watcher) leaseOwner() string {
@@ -280,28 +312,47 @@ func defaultLeasePath() string {
 
 // ------------------------------------------------------------ remembered state
 
-// statePath is watch-state.json: each device's watchState, so a restart of the
-// starter (its own updates) keeps Stop, the restart counts and limits.
+// kept is the part of a device's watchState that outlives a restart of the
+// starter (watch-state.json): Stop, the emulator restart history and limits, and
+// restart help's start after its own restart. What adb saw (dead since, grace,
+// reconnects, rooted) is not kept: it is seen again within a check.
+type kept struct {
+	BootID      string      `json:"bootId,omitempty"`
+	UserStopped bool        `json:"userStopped,omitempty"`
+	EmuRestarts []time.Time `json:"emuRestarts,omitempty"`
+	EmuAt       time.Time   `json:"emuAt,omitzero"`
+	EmuFailures int         `json:"emuFailures,omitempty"`
+	StartAfter  bool        `json:"startAfter,omitempty"`
+	StartFrom   string      `json:"startFrom,omitempty"`
+}
+
+func keptOf(st watchState) kept {
+	return kept{st.BootID, st.UserStopped, st.EmuRestarts, st.EmuAt, st.EmuFailures, st.StartAfter, st.StartFrom}
+}
+
+// loadState reads watch-state.json. Caller holds mu.
 func (w *Watcher) loadState() {
 	b, err := os.ReadFile(w.statePath)
 	if err != nil {
 		return
 	}
-	var m map[string]watchState
+	var m map[string]kept
 	if json.Unmarshal(b, &m) != nil {
 		return
 	}
-	for serial, st := range m {
-		w.dev(serial).state = st
+	for serial, k := range m {
+		st := &w.dev(serial).state
+		st.BootID, st.UserStopped, st.EmuRestarts, st.EmuAt, st.EmuFailures = k.BootID, k.UserStopped, k.EmuRestarts, k.EmuAt, k.EmuFailures
+		st.StartAfter, st.StartFrom = k.StartAfter, k.StartFrom
 	}
 }
 
-// saveStateLocked writes watch-state.json when a state changed. Caller holds mu.
+// saveStateLocked writes watch-state.json when it changed. Caller holds mu.
 func (w *Watcher) saveStateLocked() {
-	m := map[string]watchState{}
+	m := map[string]kept{}
 	for serial, d := range w.devs {
-		if d.state.BootID != "" || d.state.UserStopped || len(d.state.EmuRestarts) > 0 || d.state.EmuFailures > 0 || d.state.StartAfter {
-			m[serial] = d.state
+		if k := keptOf(d.state); k.BootID != "" || k.UserStopped || len(k.EmuRestarts) > 0 || k.EmuFailures > 0 || k.StartAfter {
+			m[serial] = k
 		}
 	}
 	b, err := json.MarshalIndent(m, "", "  ")

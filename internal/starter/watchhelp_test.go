@@ -116,6 +116,15 @@ func TestHelpScan(t *testing.T) {
 		t.Fatalf("GAP not installed: %+v %v", got, w.helpNot)
 	}
 	t.Setenv("FAKE_PM", "1")
+	if got := scanNow(w); len(got) != 0 {
+		t.Fatalf("not installed is remembered for a while: %+v", got)
+	}
+	w.mu.Lock()
+	w.notInstalled = map[string]time.Time{}
+	w.mu.Unlock()
+	if got := scanNow(w); len(got) != 1 {
+		t.Fatalf("installed again: %+v", got)
+	}
 
 	fe.stopped = true
 	w.mu.Lock()
@@ -284,5 +293,146 @@ func TestWatchStatePersists(t *testing.T) {
 	st := w2.devs["127.0.0.1:16384"].state
 	if !st.UserStopped || len(st.EmuRestarts) != 1 || st.BootID != helpBoot1 {
 		t.Fatalf("after a restart: %+v", st)
+	}
+}
+
+// An entry on a second port (5555, emulator-5554) counts for the instance with
+// the page closed: restart help reads every local serial's boot id itself.
+func TestHelpEntryOnSecondPort(t *testing.T) {
+	for _, second := range []string{"127.0.0.1:5555", "emulator-5554"} {
+		for _, on := range []bool{false, true} {
+			s, _, _ := helpStarter(t, "")
+			w := s.watch
+			t.Setenv("FAKE_MORE_DEVICES", second)
+			t.Setenv("FAKE_BOOT_SERIAL", ownMuMu+" "+second)
+			w.mu.Lock()
+			w.cfg.Devices = map[string]watchDeviceConfig{second: {On: on}}
+			w.mu.Unlock()
+			if got := scanNow(w); len(got) != 0 {
+				t.Fatalf("%s on=%v: helped %+v", second, on, got)
+			}
+			w.mu.Lock()
+			w.cfg.Devices = map[string]watchDeviceConfig{}
+			w.mu.Unlock()
+			got := scanNow(w)
+			if h, ok := got[ownMuMu]; !ok || len(h.twins) != 1 || h.twins[0] != second {
+				t.Fatalf("%s: no entry: helped with its twin locked: %+v", second, got)
+			}
+			// Another boot on that port is another device: its entry does not count.
+			t.Setenv("FAKE_BOOT_SERIAL", ownMuMu)
+			w.mu.Lock()
+			w.cfg.Devices = map[string]watchDeviceConfig{second: {On: false}}
+			w.mu.Unlock()
+			if got := scanNow(w); len(got) != 1 {
+				t.Fatalf("%s off, another device: %+v", second, got)
+			}
+		}
+	}
+}
+
+// What adb saw is not restored after a restart of the starter: the recovery
+// ladder waits again rather than act on a dead spell from before.
+func TestWatchStateKeepsOnlyWhatOutlivesARestart(t *testing.T) {
+	s, _ := watchStarter(t, "")
+	w := s.watch
+	w.mu.Lock()
+	st := &w.dev("127.0.0.1:16384").state
+	st.BootID, st.UserStopped, st.Rooted = helpBoot1, true, true
+	st.DeadSince, st.GraceUntil, st.RebootTried, st.EmuPending = time.Now().Add(-time.Hour), time.Now().Add(time.Hour), true, true
+	w.saveStateLocked()
+	w.mu.Unlock()
+	got := newWatcher(s).devs["127.0.0.1:16384"].state
+	if !got.UserStopped || got.BootID != helpBoot1 {
+		t.Fatalf("kept: %+v", got)
+	}
+	if got.Rooted || !got.DeadSince.IsZero() || !got.GraceUntil.IsZero() || got.RebootTried || got.EmuPending {
+		t.Fatalf("restored what adb saw: %+v", got)
+	}
+}
+
+// Restart help never adb reboots and never opens a closed instance.
+func TestHelpRestartOnlyWhileRunning(t *testing.T) {
+	d := decideHelp(watchState{}, watchObs{Reachable: true, Booted: true, Running: true, Now: 1000, RequestAt: 995},
+		time.Unix(1000, 0), defaultWatchLimits(), hostInfo{Local: true, Mapped: true, Emu: "mumu", TCP: true})
+	if d.Act != watchEmulator || !d.NoReboot || !d.Running {
+		t.Fatalf("decision: %+v", d)
+	}
+	s, fe, _ := helpStarter(t, "")
+	fe.stopped = true
+	err := s.watch.restartEmulator(context.Background(), ownMuMu, true, func(string) {})
+	if fe.ran || err == nil || !strings.Contains(err.Error(), "not running") {
+		t.Fatalf("closed instance: ran=%v err=%v", fe.ran, err)
+	}
+}
+
+// A device kept mid-restart is dropped as soon as watch mode or an off covers it.
+func TestHelpStickyRespectsEntries(t *testing.T) {
+	s, _, _ := helpStarter(t, "")
+	w := s.watch
+	if len(scanNow(w)) != 1 {
+		t.Fatal("not helped")
+	}
+	w.mu.Lock()
+	w.dev(ownMuMu).state.StartAfter = true
+	w.mu.Unlock()
+	t.Setenv("FAKE_BOOT", "") // mid-restart: its port does not answer
+	if got := scanNow(w); len(got) != 1 {
+		t.Fatalf("kept mid-restart: %+v", got)
+	}
+	w.mu.Lock()
+	w.cfg.Devices = map[string]watchDeviceConfig{"mumu:0": {On: true}}
+	w.mu.Unlock()
+	if got := scanNow(w); len(got) != 0 {
+		t.Fatalf("watch mode turned on mid-restart: %+v", got)
+	}
+}
+
+// Use restart help again clears the off on every serial of the instance.
+func TestSetAutoClearsTheGroup(t *testing.T) {
+	s, _, _ := helpStarter(t, "")
+	w := s.watch
+	t.Setenv("FAKE_MORE_DEVICES", "127.0.0.1:5555")
+	t.Setenv("FAKE_BOOT_SERIAL", ownMuMu+" 127.0.0.1:5555")
+	scanNow(w)
+	w.mu.Lock()
+	w.cfg.Devices = map[string]watchDeviceConfig{"127.0.0.1:5555": {On: false}, ownMuMu: {On: false}, "127.0.0.1:5557": {On: true}}
+	w.mu.Unlock()
+	if err := w.setAuto(ownMuMu); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.cfg.Devices) != 1 || !w.cfg.Devices["127.0.0.1:5557"].On {
+		t.Fatalf("after: %+v", w.cfg.Devices)
+	}
+}
+
+// A request another watcher took (gone=1) is not acted on.
+func TestTakenByAnotherWatcher(t *testing.T) {
+	s, fe, calls := helpStarter(t, helpReply(helpBoot1, true, 900, "995 slow"))
+	t.Setenv("FAKE_TAKE_GONE", "1")
+	w := s.watch
+	help := scanNow(w)[ownMuMu]
+	w.check(context.Background(), ownMuMu, "device", &help)
+	b, _ := os.ReadFile(calls)
+	if fe.ran || strings.Contains(string(b), " reboot") {
+		t.Fatalf("acted on a request it did not take: ran=%v\n%s", fe.ran, b)
+	}
+	w.mu.Lock()
+	status := w.devs[ownMuMu].status
+	w.mu.Unlock()
+	if !strings.Contains(status, "already taken") {
+		t.Fatalf("status: %q", status)
+	}
+}
+
+// Two starters taking the lease at once: the file names one winner.
+func TestLeaseOneWinner(t *testing.T) {
+	s, _, _ := helpStarter(t, "")
+	w := s.watch
+	if !w.lease() {
+		t.Fatal("first take")
+	}
+	_ = os.WriteFile(w.leasePath, []byte(fmt.Sprintf("/other\n%d\n", time.Now().Add(time.Hour).Unix())), 0o644)
+	if !w.lease() {
+		t.Fatal("a lease from the future (clock set back) is taken over")
 	}
 }

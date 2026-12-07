@@ -142,6 +142,8 @@ type decision struct {
 	Stuck bool   // the action is for Android stuck while starting
 	// NoReboot: a failed emulator restart is not followed by adb reboot.
 	NoReboot bool
+	// Running: the emulator is restarted only while its instance is running.
+	Running bool
 }
 
 // How long a restart we caused is given before watch mode acts again, and how
@@ -243,6 +245,8 @@ func decideHelp(st watchState, o watchObs, now time.Time, lim WatchLimits, host 
 		if d.Act == watchReboot { // not MuMu: restart help never runs adb reboot
 			d = decision{Act: watchWait, Take: true, Why: "GAP asked for a restart, but restart help never restarts Android from inside."}
 		}
+		// Never adb reboot after a failed emulator restart, never open a closed instance.
+		d.NoReboot, d.Running = true, true
 		return d
 	}
 	if !o.Booted {

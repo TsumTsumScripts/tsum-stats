@@ -102,13 +102,15 @@ type Watcher struct {
 	finding bool
 	cfgOK   bool // watch.json parsed at least once: restart help stays off until it has
 
-	helpAt     time.Time
-	helped     map[string]helped // own serial -> device restart help runs on
-	helpWhy    string            // why it runs on none, when it doesn't run at all
-	helpNot    map[string]string // own serial -> why not
-	leasePath  string
-	statePath  string
-	stateSaved string
+	helpAt       time.Time
+	helped       map[string]helped    // own serial -> device restart help runs on
+	helpWhy      string               // why it runs on none, when it doesn't run at all
+	helpNot      map[string]string    // own serial -> why not
+	helpGroup    map[string][]string  // own serial -> it and its other serials in the same boot
+	notInstalled map[string]time.Time // own serial -> GAP was not installed; asked again after
+	leasePath    string
+	statePath    string
+	stateSaved   string
 
 	emuMu       sync.Mutex // one emulator listing at a time
 	installed   []Emulator
@@ -120,7 +122,8 @@ type Watcher struct {
 func newWatcher(s *Starter) *Watcher {
 	w := &Watcher{s: s, path: filepath.Join(s.bundle, "watch.json"), logPath: filepath.Join(s.bundle, "watch.log"),
 		emus: hostEmulators(), cfg: defaultWatchConfig(), devs: map[string]*watchDevice{}, pushed: map[string]string{},
-		leasePath: defaultLeasePath(), statePath: filepath.Join(s.bundle, "watch-state.json")}
+		leasePath: defaultLeasePath(), statePath: filepath.Join(s.bundle, "watch-state.json"),
+		helpGroup: map[string][]string{}, notInstalled: map[string]time.Time{}}
 	w.mu.Lock()
 	w.load()
 	w.loadState()
@@ -251,11 +254,26 @@ func (w *Watcher) setAuto(serial string) error {
 	if w.cfgErr != "" {
 		return errors.New(w.cfgErr + "\nFix or delete watch.json in the starter folder, then try again.")
 	}
-	delete(w.cfg.Devices, serial)
+	// Only offs: a serial with watch mode on keeps it.
+	drop := func(key string) {
+		if c, ok := w.cfg.Devices[key]; ok && !c.On {
+			delete(w.cfg.Devices, key)
+		}
+	}
+	drop(serial)
 	if inst := w.instOfLocked(serial); inst != "" {
-		delete(w.cfg.Devices, instKey(inst))
+		drop(instKey(inst))
 		if port := w.instPortLocked(inst); port != 0 {
-			delete(w.cfg.Devices, ownSerial(EmuInstance{Port: port}))
+			own := ownSerial(EmuInstance{Port: port})
+			drop(own)
+			for _, sr := range w.helpGroup[own] {
+				drop(sr)
+			}
+		}
+		for key := range w.cfg.Devices { // a serial that maps to it
+			if m := w.mappingLocked(key); m.Match != nil && m.Match.Host == "mumu" && m.Match.ID == inst {
+				drop(key)
+			}
 		}
 	}
 	w.helpAt = time.Time{}
@@ -273,6 +291,17 @@ func (w *Watcher) instOfLocked(serial string) string {
 	for own, h := range w.helped {
 		if own == serial || contains(h.twins, serial) {
 			return h.inst
+		}
+	}
+	for own, group := range w.helpGroup {
+		if contains(group, serial) {
+			for _, f := range w.found {
+				for _, in := range f.Inst {
+					if f.Host == "mumu" && ownSerial(in) == own {
+						return in.ID
+					}
+				}
+			}
 		}
 	}
 	return ""
@@ -450,9 +479,13 @@ func (w *Watcher) check(ctx context.Context, serial, adbState string, help *help
 
 	// Take GAP's request first. A request that stays (gap-watch not writable)
 	// means GAP reboots by itself after 60 s, so acting too would restart it twice.
-	if dec.Take && !w.take(ctx, serial) {
-		dec = decision{Why: "Could not take GAP's restart request (gap-watch is not writable), so GAP restarts by itself."}
-		w.event(serial, dec.Why, false)
+	if dec.Take {
+		if taken, gone := w.take(ctx, serial); gone {
+			dec = decision{Why: "GAP's restart request was already taken by another watcher."}
+		} else if !taken {
+			dec = decision{Why: "Could not take GAP's restart request (gap-watch is not writable), so GAP restarts by itself."}
+			w.event(serial, dec.Why, false)
+		}
 	}
 	res := acted{ok: true}
 	if dec.Act != watchWait {
@@ -472,15 +505,20 @@ func (w *Watcher) check(ctx context.Context, serial, adbState string, help *help
 	w.mu.Unlock()
 }
 
-// take deletes GAP's restart request; false when it is still there.
-func (w *Watcher) take(ctx context.Context, serial string) bool {
+// take deletes GAP's restart request. taken: this call took it, so it is ours
+// to act on; gone: it was already gone (another watcher took it, or GAP did).
+func (w *Watcher) take(ctx context.Context, serial string) (taken, gone bool) {
 	r := w.watchVerb(ctx, serial, "--take")
-	if kv(r.out, "taken") == "1" {
+	switch {
+	case kv(r.out, "taken") == "1":
 		w.logLine(serial, "took GAP's restart request")
-		return true
+		return true, false
+	case kv(r.out, "gone") == "1":
+		w.logLine(serial, "GAP's restart request was already taken")
+		return false, true
 	}
 	w.logLine(serial, "could not delete GAP's restart request: "+orDash(firstLine(r.out+r.problem)))
-	return false
+	return false, false
 }
 
 // look runs the watch verb. problem is set when the device answers but the
@@ -607,7 +645,8 @@ func (w *Watcher) act(ctx context.Context, serial string, d decision) acted {
 	ok := false
 	switch d.Act {
 	case watchTake:
-		ok = kv(w.watchVerb(ctx, serial, "--take").out, "taken") == "1"
+		out := w.watchVerb(ctx, serial, "--take").out
+		ok = kv(out, "taken") == "1" || kv(out, "gone") == "1"
 	case watchStart, watchForceStart:
 		r := w.s.start(ctx, serial, d.Act == watchForceStart, logf)
 		logLines(logf, r.Msg)
@@ -625,7 +664,7 @@ func (w *Watcher) act(ctx context.Context, serial string, d decision) acted {
 		logLines(logf, out)
 		ok = err == nil
 	case watchEmulator:
-		err := w.restartEmulator(ctx, serial, logf)
+		err := w.restartEmulator(ctx, serial, d.Running, logf)
 		if err == nil {
 			ok = true
 			break
@@ -797,7 +836,8 @@ func (w *Watcher) confirmAlias(ctx context.Context, serial, bootID string) {
 }
 
 // restartEmulator finds the serial's instance afresh and restarts it.
-func (w *Watcher) restartEmulator(ctx context.Context, serial string, logf func(string)) error {
+// running: only while the instance is running (restart help never opens a closed one).
+func (w *Watcher) restartEmulator(ctx context.Context, serial string, running bool, logf func(string)) error {
 	w.refreshEmus(ctx, true)
 	w.mu.Lock()
 	m := w.mappingLocked(serial)
@@ -812,6 +852,9 @@ func (w *Watcher) restartEmulator(ctx context.Context, serial string, logf func(
 		return errors.New(m.Why)
 	}
 	in := m.Match.EmuInstance
+	if running && !in.Running {
+		return errors.New(m.Match.Label + " " + in.Name + " is not running any more, so it was not opened")
+	}
 	if m.Match.Alias {
 		if err := w.checkAlias(ctx, serial, in); err != nil {
 			return err
@@ -864,7 +907,7 @@ func (w *Watcher) checkAlias(ctx context.Context, serial string, in EmuInstance)
 // A closed page does not cancel it: stopping between shutdown and launch
 // would leave the emulator off (restartEmulator still has its own time limit).
 func (w *Watcher) restartNow(ctx context.Context, serial string, logf func(string)) Result {
-	err := w.restartEmulator(context.WithoutCancel(ctx), serial, func(l string) { logf(l); w.logLine(serial, "  "+l) })
+	err := w.restartEmulator(context.WithoutCancel(ctx), serial, false, func(l string) { logf(l); w.logLine(serial, "  "+l) })
 	now := time.Now()
 	w.mu.Lock()
 	st := &w.dev(serial).state
@@ -1014,9 +1057,11 @@ func (w *Watcher) helpViewLocked(dv *watchDeviceView) {
 		return
 	}
 	inst := w.instOfLocked(dv.Serial)
-	if c, ok := w.cfg.Devices[dv.Serial]; ok && !c.On || inst != "" && w.offLocked("", inst) {
-		dv.Help = "off"
-		return
+	if inst != "" {
+		if port := w.instPortLocked(inst); port != 0 && w.offLocked(ownSerial(EmuInstance{Port: port}), inst) {
+			dv.Help = "off"
+			return
+		}
 	}
 	if own, ok := w.helpOfLocked(dv.Serial); ok {
 		dv.Help = "on"
