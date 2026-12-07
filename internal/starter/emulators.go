@@ -117,7 +117,7 @@ func mapSerial(serial string, found []emuFound, supported []string) hostMapping 
 		}
 		for _, in := range f.Inst {
 			// MuMu's first instance also answers on its old port, 7555.
-			if in.Port == port || f.Host == "mumu" && port == 7555 && in.Port == 16384 {
+			if in.Port == port || f.Host == "mumu" && (port == 7555 && in.Port == 16384 || mumuAltPort(in.Port) == port) {
 				cands = append(cands, emuMatch{Host: f.Host, Label: f.Label, EmuInstance: in})
 			}
 		}
@@ -195,6 +195,15 @@ func mumuInstance(in mumuInfo) EmuInstance {
 		port = 16384 + 32*n
 	}
 	return EmuInstance{ID: id, Name: in.Name, Port: port, Running: in.IsProcessStarted || in.IsAndroidStarted}
+}
+
+// mumuAltPort is the second adb port MuMu opens for the instance on [port]
+// (16384 + 32i): 5555 + 2i, the one LAN setups often connect to. 0 off the grid.
+func mumuAltPort(port int) int {
+	if port < 16384 || (port-16384)%32 != 0 {
+		return 0
+	}
+	return 5555 + 2*((port-16384)/32)
 }
 
 // parseLDList2 reads `ldconsole list2`: one line per instance, "index,title,

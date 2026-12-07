@@ -113,6 +113,7 @@ func TestParseBlueStacks(t *testing.T) {
 func TestMapSerial(t *testing.T) {
 	mumu := emuFound{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{{ID: "0", Name: "MuMu Player 12", Port: 16384, Running: true}, {ID: "1", Name: "M2", Port: 16416}}}
 	ld := emuFound{Host: "ldplayer", Label: "LDPlayer 9", Inst: []EmuInstance{{ID: "0", Name: "LDPlayer", Port: 5555}}}
+	ld1 := emuFound{Host: "ldplayer", Label: "LDPlayer 9", Inst: []EmuInstance{{ID: "1", Name: "LDPlayer-1", Port: 5557}}}
 	bs := emuFound{Host: "bluestacks", Label: "BlueStacks 5", Inst: []EmuInstance{{ID: "Pie64", Name: "Pie64", Port: 5555}}}
 	bsOn := bs
 	bsOn.Inst = []EmuInstance{{ID: "Pie64", Name: "Pie64", Port: 5555, Running: true}}
@@ -128,6 +129,10 @@ func TestMapSerial(t *testing.T) {
 		{"mumu by port", "127.0.0.1:16384", []emuFound{mumu, ld}, "mumu:0", true, true, ""},
 		{"mumu old port", "127.0.0.1:7555", []emuFound{mumu}, "mumu:0", true, true, ""},
 		{"stopped instance", "127.0.0.1:16416", []emuFound{mumu}, "mumu:1", true, true, ""},
+		{"mumu alt port", "127.0.0.1:5555", []emuFound{mumu}, "mumu:0", true, true, ""},
+		{"mumu alt port, second", "127.0.0.1:5557", []emuFound{mumu}, "mumu:1", true, true, ""},
+		{"mumu running, ldplayer stopped on 5555", "127.0.0.1:5555", []emuFound{mumu, ld}, "mumu:0", true, true, ""},
+		{"mumu and ldplayer on 5557, both stopped", "127.0.0.1:5557", []emuFound{mumu, ld1}, "", true, true, "2 emulator instances use port 5557"},
 		{"emulator- serial", "emulator-5554", []emuFound{ld}, "ldplayer:0", true, false, ""},
 		{"two on 5555 both stopped", "127.0.0.1:5555", []emuFound{ld, bs}, "", true, true, "2 emulator instances use port 5555"},
 		{"two on 5555, one running", "127.0.0.1:5555", []emuFound{ld, bsOn}, "bluestacks:Pie64", true, true, ""},
