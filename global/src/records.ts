@@ -78,7 +78,7 @@ export interface Checked {
 }
 
 // Plausible figures: about twice the largest seen.
-const MAX = { score: 200_000_000, base: 120_000, final: 1_500_000, medals: 2_000 };
+const MAX = { score: 800_000_000, base: 250_000, final: 3_000_000, medals: 3_000 };
 const PACE_MS = 40_000;
 /** Clock skew allowed: how far ahead of now a time, or before its start a round's end, may be. */
 const SKEW = 10 * 60;

@@ -46,10 +46,10 @@ describe("rejections", () => {
     ["duration", record({ duration: 0 })],
     ["duration", record({ duration: -5 })],
     ["range", record({ score: -1 })],
-    ["range", record({ score: 200_000_001 })],
-    ["range", record({ base: 120_001 })],
-    ["range", record({ final: 1_500_001 })],
-    ["range", record({ medals: 2001 })],
+    ["range", record({ score: 800_000_001 })],
+    ["range", record({ base: 250_001 })],
+    ["range", record({ final: 3_000_001 })],
+    ["range", record({ medals: 3001 })],
     ["range", record({ medals: -1 })],
   ];
   for (const [i, [reason, rec]] of cases.entries()) {
