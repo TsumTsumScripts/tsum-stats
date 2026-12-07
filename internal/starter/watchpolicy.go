@@ -109,8 +109,13 @@ type hostInfo struct {
 	TCP    bool   // reached over adb connect (host:port), so a reconnect can help
 	Local  bool   // the emulator runs on this computer
 	Mapped bool   // exactly one emulator instance has this device's port
+	Emu    string // that instance's family (mumu, ldplayer, ...), when mapped
 	Why    string // why the emulator cannot be restarted from here
 }
+
+// guestRebootFreezes: restarting Android from adb hangs or freezes this
+// emulator (seen on MuMu), so only an emulator restart may recover it.
+func guestRebootFreezes(h hostInfo) bool { return h.Emu == "mumu" }
 
 type watchAction string
 
@@ -129,6 +134,8 @@ type decision struct {
 	Take  bool   // delete GAP's restart request before acting, so GAP does not reboot by itself too
 	Why   string // the device's status line, and the log entry when Act is set
 	Stuck bool   // the action is for Android stuck while starting
+	// NoReboot: a failed emulator restart is not followed by adb reboot.
+	NoReboot bool
 }
 
 // How long a restart we caused is given before watch mode acts again, and how
@@ -199,13 +206,13 @@ func decide(st watchState, o watchObs, now time.Time, lim WatchLimits, host host
 		}
 		ok, whyNot := emuAllowed(st, now, lim, host)
 		if ok {
-			return decision{Act: watchEmulator, Take: true, Why: why + ". Restarting the emulator."}
+			return decision{Act: watchEmulator, Take: true, NoReboot: guestRebootFreezes(host), Why: why + ". Restarting the emulator."}
 		}
-		if host.Local && host.TCP && !host.Mapped {
-			// A PC emulator this computer can't restart: restarting Android from inside
-			// can freeze it (MuMu) with nothing to recover it, so the request is only
-			// taken; GAP reports the restart failed.
-			return decision{Act: watchWait, Take: true, Why: why + ", but this emulator can't be restarted from here: " + orDash(whyNot) + " Not restarting Android, which can freeze a PC emulator."}
+		if host.TCP {
+			// GAP asks only while the stamp says the emulator can be restarted from
+			// here (--host-restart). That changed since, and adb reboot can freeze a
+			// PC emulator, so the request is only taken: GAP reports the restart failed.
+			return decision{Act: watchWait, Take: true, Why: why + ", but this emulator can't be restarted from here now: " + orDash(whyNot) + " Not restarting Android."}
 		}
 		return decision{Act: watchReboot, Take: true, Why: why + ". Restarting Android."}
 	}
@@ -255,8 +262,12 @@ func decideBooting(st watchState, o watchObs, now time.Time, lim WatchLimits, ho
 		return decision{Why: "Android is starting."}
 	}
 	why := fmt.Sprintf("Android has been starting for %s.", ago(o.Uptime))
-	if ok, _ := emuAllowed(st, now, lim, host); ok {
-		return decision{Act: watchEmulator, Stuck: true, Why: why + " Restarting the emulator."}
+	ok, whyNot := emuAllowed(st, now, lim, host)
+	if ok {
+		return decision{Act: watchEmulator, Stuck: true, NoReboot: guestRebootFreezes(host), Why: why + " Restarting the emulator."}
+	}
+	if guestRebootFreezes(host) {
+		return decision{Why: why + " " + whyNot}
 	}
 	if !st.StuckAt.IsZero() && now.Sub(st.StuckAt) < stuckEvery {
 		return decision{Why: why + " It was restarted recently. Waiting."}
@@ -282,13 +293,13 @@ func decideDead(st watchState, o watchObs, now time.Time, lim WatchLimits, host 
 	if reconnect && st.LastConnect.Before(st.DeadSince) {
 		return decision{Act: watchConnect, Why: "adb lost the device. Reconnecting."}
 	}
-	if !st.RebootTried && o.AdbState != "" && dead >= wait+rebootAfterSec*time.Second {
+	if !st.RebootTried && !guestRebootFreezes(host) && o.AdbState != "" && dead >= wait+rebootAfterSec*time.Second {
 		return decision{Act: watchReboot, Why: "adb still cannot reach it. Restarting Android."}
 	}
 	if dead >= wait+emuAfterSec*time.Second {
 		ok, why := emuAllowed(st, now, lim, host)
 		if ok {
-			return decision{Act: watchEmulator, Why: "Still unreachable. Restarting the emulator."}
+			return decision{Act: watchEmulator, NoReboot: guestRebootFreezes(host), Why: "Still unreachable. Restarting the emulator."}
 		}
 		if reconnect {
 			return decision{Act: watchConnect, Why: "Still unreachable. " + why}

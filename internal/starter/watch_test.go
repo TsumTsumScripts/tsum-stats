@@ -98,6 +98,7 @@ func TestDecide(t *testing.T) {
 	with := func(f func(o *watchObs)) watchObs { o := healthy; f(&o); return o }
 	mapped := hostInfo{TCP: true, Local: true, Mapped: true}
 	unmapped := hostInfo{TCP: true, Local: true, Why: "No emulator instance found on port 5555."}
+	mumu := hostInfo{TCP: true, Local: true, Mapped: true, Emu: "mumu"}
 	remote := hostInfo{TCP: true, Why: "On another computer: only adb can restart it from here."}
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
 	times := func(n int, d time.Duration) []time.Time {
@@ -134,8 +135,8 @@ func TestDecide(t *testing.T) {
 		// 1. GAP's restart request.
 		{"request, emulator mapped", watchState{}, request, mapped, watchEmulator, true, "GAP asked for a restart (command)"},
 		{"request, no emulator: dropped, never a guest reboot", watchState{}, request, unmapped, watchWait, true, "Not restarting Android"},
-		{"request, remote", watchState{}, request, remote, watchReboot, true, "Restarting Android"},
-		{"request, emulator limit reached", watchState{EmuRestarts: times(3, time.Hour)}, request, mapped, watchReboot, true, ""},
+		{"request, remote: dropped, never adb reboot", watchState{}, request, remote, watchWait, true, "Not restarting Android"},
+		{"request, emulator limit reached: dropped", watchState{EmuRestarts: times(3, time.Hour)}, request, mapped, watchWait, true, "Not restarting Android"},
 		{"request left by a GAP that died", watchState{}, with(func(o *watchObs) { o.RequestAt = dev - 130 }), mapped, watchTake, false, "Dropped a restart request"},
 		// GAP waits 60 s for a taker: a late take could make both restart it.
 		{"request at 55 s: left to GAP", watchState{}, with(func(o *watchObs) { o.RequestAt = dev - 55 }), mapped, watchWait, false, "restarts by itself"},
@@ -146,6 +147,7 @@ func TestDecide(t *testing.T) {
 		// 2. GAP not running.
 		{"booting", watchState{}, with(func(o *watchObs) { o.Booted, o.Running, o.Uptime = false, false, 100 }), mapped, watchWait, false, "Android is starting"},
 		{"stuck booting, emulator", watchState{}, with(func(o *watchObs) { o.Booted, o.Running = false, false }), mapped, watchEmulator, false, "starting for 10 min"},
+		{"stuck booting mumu, emulator limit: waits, no adb reboot", watchState{EmuRestarts: times(3, time.Hour)}, with(func(o *watchObs) { o.Booted, o.Running = false, false }), mumu, watchWait, false, "3 times in 6 hours"},
 		{"stuck booting, no emulator", watchState{}, with(func(o *watchObs) { o.Booted, o.Running = false, false }), remote, watchReboot, false, "Restarting Android"},
 		{"stuck booting, restarted lately", watchState{StuckAt: ago(20 * time.Minute)}, with(func(o *watchObs) { o.Booted, o.Running = false, false }), remote, watchWait, false, "restarted recently"},
 		{"just booted", watchState{}, with(func(o *watchObs) { o.Running, o.Uptime = false, 10 }), mapped, watchWait, false, "just started"},
@@ -170,6 +172,8 @@ func TestDecide(t *testing.T) {
 		{"dead, usb: no reconnect", dead(100 * time.Second), offline, hostInfo{Why: "A USB device"}, watchWait, false, "still cannot reach"},
 		{"dead, just reconnected", watchState{DeadSince: ago(100 * time.Second), LastConnect: ago(5 * time.Second)}, offline, mapped, watchWait, false, "still cannot reach"},
 		{"dead, reboot", watchState{DeadSince: ago(130 * time.Second), LastConnect: ago(30 * time.Second)}, offline, mapped, watchReboot, false, "Restarting Android"},
+		{"dead mumu: no adb reboot step", watchState{DeadSince: ago(130 * time.Second), LastConnect: ago(30 * time.Second)}, offline, mumu, watchWait, false, "adb still cannot reach it"},
+		{"dead mumu, emulator", watchState{DeadSince: ago(250 * time.Second), LastConnect: ago(10 * time.Second)}, offline, mumu, watchEmulator, false, "Restarting the emulator"},
 		{"dead and unlisted: no reboot", watchState{DeadSince: ago(130 * time.Second), LastConnect: ago(30 * time.Second)}, gone, mapped, watchWait, false, ""},
 		{"dead, emulator", watchState{DeadSince: ago(250 * time.Second), LastConnect: ago(10 * time.Second), RebootTried: true}, offline, mapped, watchEmulator, false, "Restarting the emulator"},
 		{"dead, remote: adb only", watchState{DeadSince: ago(250 * time.Second), LastConnect: ago(10 * time.Second), RebootTried: true}, offline, remote, watchWait, false, "another computer"},
@@ -410,10 +414,16 @@ func TestWatchOldDeviceScript(t *testing.T) {
 // fakeEmu is one running instance on 127.0.0.1:16384 whose Restart fails or not.
 type fakeEmu struct {
 	err    error
-	ctxErr error // ctx.Err() when Restart ran
+	ctxErr error  // ctx.Err() when Restart ran
+	host   string // "" is mumu
 }
 
-func (*fakeEmu) Host() string     { return "mumu" }
+func (f *fakeEmu) Host() string {
+	if f.host == "" {
+		return "mumu"
+	}
+	return f.host
+}
 func (*fakeEmu) Label() string    { return "Fake Player" }
 func (f *fakeEmu) Find() Emulator { return f }
 func (*fakeEmu) Instances(context.Context) ([]EmuInstance, error) {
@@ -426,10 +436,11 @@ func (f *fakeEmu) Restart(ctx context.Context, _ EmuInstance, _ func(string)) er
 
 const requestReply = "proto=1\nnow=1000\nboot_id=b1\nbooted=1\nuptime=900\nrunning=1\nuid=2000\nalive=995\nalive_active=1\nrequest=995 slow\nrc=0\n"
 
-// A failed emulator restart for GAP's (taken) request falls back to adb reboot.
+// A failed emulator restart for GAP's (taken) request falls back to adb reboot,
+// except on MuMu (TestWatchRequestMuMuFailsNoReboot).
 func TestWatchRequestEmulatorFailsThenReboots(t *testing.T) {
 	s, calls := watchStarter(t, requestReply)
-	s.watch.emus = []Emulator{&fakeEmu{err: errors.New("MuMu instance 0 did not shut down")}}
+	s.watch.emus = []Emulator{&fakeEmu{err: errors.New("instance 0 did not shut down"), host: "ldplayer"}}
 	const serial = "127.0.0.1:16384"
 	s.watch.refreshEmus(context.Background(), true) // as tick() does
 	s.watch.check(context.Background(), serial, "device")
@@ -446,6 +457,74 @@ func TestWatchRequestEmulatorFailsThenReboots(t *testing.T) {
 	s.watch.mu.Unlock()
 	if !st.RebootTried || !st.GraceUntil.After(time.Now()) || st.EmuFailures != 1 || !strings.Contains(status, "restarted instead") {
 		t.Fatalf("state %+v, status %q", st, status)
+	}
+}
+
+// On MuMu a failed emulator restart is not followed by adb reboot, which freezes it.
+func TestWatchRequestMuMuFailsNoReboot(t *testing.T) {
+	s, calls := watchStarter(t, requestReply)
+	s.watch.emus = []Emulator{&fakeEmu{err: errors.New("MuMu instance 0 did not shut down")}}
+	const serial = "127.0.0.1:16384"
+	s.watch.refreshEmus(context.Background(), true)
+	s.watch.check(context.Background(), serial, "device")
+	b, _ := os.ReadFile(calls)
+	if log := string(b); !strings.Contains(log, "watch --take") || strings.Contains(log, "-s "+serial+" reboot") {
+		t.Fatalf("taken, and no adb reboot: %s", log)
+	}
+	s.watch.mu.Lock()
+	st := s.watch.devs[serial].state
+	s.watch.mu.Unlock()
+	if st.RebootTried || st.EmuFailures != 1 {
+		t.Fatalf("state %+v", st)
+	}
+}
+
+// The stamp tells GAP whether its request would be served: 1 when the emulator
+// can be restarted from here, 0 when it can't.
+func TestWatchTellsGAPHostRestart(t *testing.T) {
+	for _, c := range []struct {
+		emus []Emulator
+		want string
+	}{{[]Emulator{&fakeEmu{}}, "--host-restart 1"}, {nil, "--host-restart 0"}} {
+		s, calls := watchStarter(t, "proto=1\nnow=1000\nboot_id=b1\nbooted=1\nuptime=900\nrunning=1\nuid=2000\nalive=995\nalive_active=1\nrc=0\n")
+		s.watch.emus = c.emus
+		s.watch.refreshEmus(context.Background(), true)
+		s.watch.check(context.Background(), "127.0.0.1:16384", "device")
+		if b, _ := os.ReadFile(calls); !strings.Contains(string(b), "watch "+c.want) {
+			t.Fatalf("want %s: %s", c.want, b)
+		}
+	}
+}
+
+// MuMu's second port counts only once that device is confirmed in this boot.
+func TestWatchAliasNeedsConfirming(t *testing.T) {
+	s, _ := watchStarter(t, "")
+	w := s.watch
+	const serial = "127.0.0.1:5555"
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.found = []emuFound{{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{{ID: "0", Name: "one", Port: 16384, Running: true}}}}
+	w.foundAt = time.Now()
+	if m := w.mappingLocked(serial); m.Match != nil || !strings.Contains(m.Why, "Checking") {
+		t.Fatalf("unconfirmed: %+v", m)
+	}
+	d := w.dev(serial)
+	d.state.BootID, d.aliasBoot = "b1", "b1"
+	if m := w.mappingLocked(serial); m.Match == nil {
+		t.Fatalf("confirmed: %+v", m)
+	}
+	d.state.BootID = "b2" // rebooted: confirm again
+	if m := w.mappingLocked(serial); m.Match != nil {
+		t.Fatalf("new boot: %+v", m)
+	}
+	// The device list saw both ports as one device: enough, watched or not.
+	s.twins.Store(map[string][]string{serial: {"127.0.0.1:16384"}})
+	if m := w.mappingLocked(serial); m.Match == nil {
+		t.Fatalf("listed as one device: %+v", m)
+	}
+	s.twins.Store(map[string][]string{serial: {"127.0.0.1:16416"}})
+	if m := w.mappingLocked(serial); m.Match != nil {
+		t.Fatalf("twin on another port: %+v", m)
 	}
 }
 

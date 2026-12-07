@@ -12,9 +12,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -64,6 +66,10 @@ type watchDevice struct {
 	checked time.Time
 	busy    bool   // a check is running
 	emuSent string // "host|boot id" last written to gap-watch/emulator
+	// MuMu's second port (emuMatch.Alias): the boot id confirmed through the
+	// instance's own port, or why not, and when that was last tried.
+	aliasBoot, aliasWhy string
+	aliasAt             time.Time
 }
 
 // Watcher is watch mode for one starter.
@@ -286,7 +292,14 @@ func (w *Watcher) check(ctx context.Context, serial, adbState string) {
 	}
 	defer lock.Unlock()
 
-	o, problem := w.look(ctx, serial, adbState)
+	// Tell GAP, in the stamp, whether a restart request would be served (--host-restart).
+	w.mu.Lock()
+	can, _ := emuAllowed(w.dev(serial).state, time.Now(), w.cfg.Limits, w.mappingLocked(serial).info())
+	w.mu.Unlock()
+	o, problem := w.look(ctx, serial, adbState, can)
+	if o.Reachable {
+		w.confirmAlias(ctx, serial, o.BootID)
+	}
 	now := time.Now()
 	w.mu.Lock()
 	d := w.dev(serial)
@@ -348,11 +361,15 @@ func (w *Watcher) take(ctx context.Context, serial string) bool {
 // look runs the watch verb. problem is set when the device answers but the
 // answer cannot be used, which no action can fix; a restart is then never
 // tried. Only adb failing to reach the device leads to the recovery ladder.
-func (w *Watcher) look(ctx context.Context, serial, adbState string) (watchObs, string) {
+func (w *Watcher) look(ctx context.Context, serial, adbState string, canRestart bool) (watchObs, string) {
 	if adbState != "device" {
 		return watchObs{AdbState: adbState}, ""
 	}
-	r := w.watchVerb(ctx, serial)
+	flag := "0"
+	if canRestart {
+		flag = "1"
+	}
+	r := w.watchVerb(ctx, serial, "--host-restart", flag)
 	if r.problem != "" {
 		return watchObs{}, r.problem
 	}
@@ -495,7 +512,7 @@ func (w *Watcher) act(ctx context.Context, serial string, d decision) acted {
 		logf(err.Error())
 		// GAP's request was taken, so GAP will not reboot by itself; a stuck
 		// start has nothing else to fall back on. Try adb reboot.
-		if d.Take || d.Stuck {
+		if (d.Take || d.Stuck) && !d.NoReboot {
 			logf("the emulator restart did not work; trying adb reboot")
 			out, rerr := w.s.run(ctx, 30*time.Second, "-s", serial, "reboot")
 			logLines(logf, out)
@@ -557,7 +574,51 @@ func (w *Watcher) mappingLocked(serial string) hostMapping {
 	if m.Local && m.Match == nil && w.foundAt.IsZero() {
 		m.Why = "Looking for emulators on this computer …"
 	}
+	// An alias counts only once its device is confirmed in this boot.
+	if m.Match != nil && m.Match.Alias {
+		d := w.devs[serial]
+		own := net.JoinHostPort("127.0.0.1", strconv.Itoa(m.Match.Port))
+		listed := w.s.sameDevice(serial, own) // the device list saw one boot id on both
+		if !listed && (d == nil || d.aliasBoot == "" || d.aliasBoot != d.state.BootID) {
+			m.Why = fmt.Sprintf("Checking that this is %s %s (adb port %d) …", m.Match.Label, m.Match.Name, m.Match.Port)
+			if d != nil && d.aliasWhy != "" {
+				m.Why = d.aliasWhy
+			}
+			m.Match = nil
+		}
+	}
 	return m
+}
+
+// aliasRetry is how often an alias that did not confirm is checked again.
+const aliasRetry = 2 * time.Minute
+
+// confirmAlias checks that a serial matched on MuMu's second port is the same
+// device as the instance's own port (one boot id), so a restart never hits the
+// wrong emulator. Once per boot; a mismatch is retried every aliasRetry.
+func (w *Watcher) confirmAlias(ctx context.Context, serial, bootID string) {
+	w.mu.Lock()
+	m := mapSerial(serial, w.found, emuLabels(w.emus))
+	d := w.dev(serial)
+	need := bootID != "" && m.Match != nil && m.Match.Alias && d.aliasBoot != bootID &&
+		(d.aliasWhy == "" || time.Since(d.aliasAt) >= aliasRetry)
+	w.mu.Unlock()
+	if !need {
+		return
+	}
+	own := net.JoinHostPort("127.0.0.1", strconv.Itoa(m.Match.Port))
+	_, _ = w.s.run(ctx, 5*time.Second, "connect", own)
+	id, _ := w.s.run(ctx, 5*time.Second, "-s", own, "shell", "cat /proc/sys/kernel/random/boot_id")
+	id = strings.TrimSpace(id)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	d.aliasAt = time.Now()
+	if id == bootID {
+		d.aliasBoot, d.aliasWhy = bootID, ""
+		return
+	}
+	d.aliasBoot = ""
+	d.aliasWhy = fmt.Sprintf("%s %s's own adb port %d does not show this device, so it is not restarted from here.", m.Match.Label, m.Match.Name, m.Match.Port)
 }
 
 // restartEmulator finds the serial's instance afresh and restarts it.

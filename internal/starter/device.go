@@ -242,7 +242,8 @@ func (s *Starter) Devices(ctx context.Context) []Device {
 	raw := s.listDevices(ctx)
 	sort.SliceStable(raw, func(i, j int) bool { return port5xxx(raw[i].serial) && !port5xxx(raw[j].serial) })
 	remote := remoteHosts()
-	seen := map[string]bool{}
+	seen := map[string]string{} // boot id -> the serial kept for it
+	twins := map[string][]string{}
 	var unique []rawDevice
 	for _, d := range raw {
 		if d.state == "device" {
@@ -250,16 +251,18 @@ func (s *Starter) Devices(ctx context.Context) []Device {
 			if id = strings.TrimSpace(id); id == "" {
 				id = d.serial
 			}
-			if seen[id] {
+			if kept, ok := seen[id]; ok {
+				twins[kept] = append(twins[kept], d.serial)
 				if host, _, err := net.SplitHostPort(d.serial); err == nil && contains(remote, host) {
 					_, _ = s.run(ctx, 5*time.Second, "disconnect", d.serial)
 				}
 				continue
 			}
-			seen[id] = true
+			seen[id] = d.serial
 		}
 		unique = append(unique, d)
 	}
+	s.twins.Store(twins)
 	rows := make([]Device, len(unique))
 	var wg sync.WaitGroup
 	for i, d := range unique {
@@ -271,6 +274,12 @@ func (s *Starter) Devices(ctx context.Context) []Device {
 	}
 	wg.Wait()
 	return rows
+}
+
+// sameDevice reports whether the last device list saw a and b as one device.
+func (s *Starter) sameDevice(a, b string) bool {
+	twins, _ := s.twins.Load().(map[string][]string)
+	return contains(twins[a], b) || contains(twins[b], a)
 }
 
 // DeviceRow re-reads one device; ok is false when adb no longer lists it.

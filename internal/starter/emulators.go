@@ -44,6 +44,9 @@ type emuMatch struct {
 	Host  string `json:"host"`
 	Label string `json:"label"`
 	EmuInstance
+	// Alias: matched on MuMu's second port (5555 + 2i), not the instance's own;
+	// watch mode confirms it is the same device before acting on it.
+	Alias bool `json:"alias,omitempty"`
 }
 
 // hostMapping is what the page and watch mode know of a serial's emulator.
@@ -55,7 +58,11 @@ type hostMapping struct {
 }
 
 func (m hostMapping) info() hostInfo {
-	return hostInfo{TCP: m.TCP, Local: m.Local, Mapped: m.Match != nil, Why: m.Why}
+	h := hostInfo{TCP: m.TCP, Local: m.Local, Mapped: m.Match != nil, Why: m.Why}
+	if m.Match != nil {
+		h.Emu = m.Match.Host
+	}
+	return h
 }
 
 // emuFound is one family's instances as last listed.
@@ -116,9 +123,12 @@ func mapSerial(serial string, found []emuFound, supported []string) hostMapping 
 			errs = append(errs, f.Label+": "+f.Err)
 		}
 		for _, in := range f.Inst {
+			// MuMu's second port (5555 + 2i) only for a running instance reached by
+			// host:port: emulator-5554 also reads as 5555 and is an AVD.
+			alias := f.Host == "mumu" && in.Running && !strings.HasPrefix(serial, "emulator-") && mumuAltPort(in.Port) == port
 			// MuMu's first instance also answers on its old port, 7555.
-			if in.Port == port || f.Host == "mumu" && (port == 7555 && in.Port == 16384 || mumuAltPort(in.Port) == port) {
-				cands = append(cands, emuMatch{Host: f.Host, Label: f.Label, EmuInstance: in})
+			if in.Port == port || f.Host == "mumu" && port == 7555 && in.Port == 16384 || alias {
+				cands = append(cands, emuMatch{Host: f.Host, Label: f.Label, EmuInstance: in, Alias: alias && in.Port != port})
 			}
 		}
 	}

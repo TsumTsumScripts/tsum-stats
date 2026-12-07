@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/TsumTsumScripts/tsum-stats/internal/stats"
@@ -32,6 +33,10 @@ type Starter struct {
 	bundle  string
 	storage string
 	version string
+
+	// twins: the device list's serials that showed one boot id, kept serial ->
+	// the others (map[string][]string); proof that MuMu's two ports are one device.
+	twins atomic.Value
 
 	mu        sync.Mutex
 	adbPath   string

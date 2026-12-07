@@ -130,9 +130,10 @@ func TestMapSerial(t *testing.T) {
 		{"mumu old port", "127.0.0.1:7555", []emuFound{mumu}, "mumu:0", true, true, ""},
 		{"stopped instance", "127.0.0.1:16416", []emuFound{mumu}, "mumu:1", true, true, ""},
 		{"mumu alt port", "127.0.0.1:5555", []emuFound{mumu}, "mumu:0", true, true, ""},
-		{"mumu alt port, second", "127.0.0.1:5557", []emuFound{mumu}, "mumu:1", true, true, ""},
+		{"mumu alt port: stopped instance is no alias", "127.0.0.1:5557", []emuFound{mumu}, "", true, true, "No emulator instance found on port 5557"},
 		{"mumu running, ldplayer stopped on 5555", "127.0.0.1:5555", []emuFound{mumu, ld}, "mumu:0", true, true, ""},
-		{"mumu and ldplayer on 5557, both stopped", "127.0.0.1:5557", []emuFound{mumu, ld1}, "", true, true, "2 emulator instances use port 5557"},
+		{"stopped mumu on 5557 leaves ldplayer", "127.0.0.1:5557", []emuFound{mumu, ld1}, "ldplayer:1", true, true, ""},
+		{"an AVD on 5554 is never mumu's alias", "emulator-5554", []emuFound{mumu}, "", true, false, "No emulator instance found on port 5555"},
 		{"emulator- serial", "emulator-5554", []emuFound{ld}, "ldplayer:0", true, false, ""},
 		{"two on 5555 both stopped", "127.0.0.1:5555", []emuFound{ld, bs}, "", true, true, "2 emulator instances use port 5555"},
 		{"two on 5555, one running", "127.0.0.1:5555", []emuFound{ld, bsOn}, "bluestacks:Pie64", true, true, ""},
@@ -153,6 +154,12 @@ func TestMapSerial(t *testing.T) {
 		if info := m.info(); info.Mapped != (m.Match != nil) {
 			t.Errorf("%s: info %+v", c.name, info)
 		}
+	}
+	if m := mapSerial("127.0.0.1:5555", []emuFound{mumu}, supported); m.Match == nil || !m.Match.Alias {
+		t.Errorf("5555 is MuMu's alias: %+v", m.Match)
+	}
+	if m := mapSerial("127.0.0.1:16384", []emuFound{mumu}, supported); m.Match == nil || m.Match.Alias {
+		t.Errorf("16384 is the instance's own port: %+v", m.Match)
 	}
 	if m := mapSerial("127.0.0.1:5555", nil, nil); !strings.Contains(m.Why, "not supported") {
 		t.Errorf("no back ends on this OS: %q", m.Why)
