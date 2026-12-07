@@ -412,7 +412,8 @@ so never archived; its files already archived are kept as `b` files, and
 never restored. **Its Tsum Lists, links and bounds are kept the same way**
 (§3.4): no one's in D1, their archive files renamed, the bounds still
 applying to its rounds; a banned contributor's rows deleted and its files
-kept as `b` files.
+kept as `b` files. Its `upload_log` hours (§3.1) become contributor 0's, added
+into its own; a banned contributor's are deleted.
 
 ### 2.5 Admin
 
@@ -428,7 +429,7 @@ counted in the day's budget (§2.6).
   days' key ranges, not by a scan of the whole table), its `pending` rows,
   `contrib_cells` (archived days too: rows of the same key add up, and
   `devices` is the exact count of the union of their `device_set`), devices,
-  counters, span and `recent` rows; deletes `from`; marks its days dirty; drops
+  counters, span, `recent` and `upload_log` rows (each hour's added into `into`'s); deletes `from`; marks its days dirty; drops
   `state` `people`; sets `state` `merged:<from>` = `into`, so a restore files
   `c<from>.json`'s rounds under `into` (archive files are not renamed).
   Refuses `from = into` (400). Refused with `503 budget` when it would take
@@ -598,7 +599,7 @@ with each list and no player has to name an account.
 
 ## 3. Storage
 
-### 3.1 D1 schema (`global/migrations/0001_init.sql`, `0002_cell_bins.sql`, `0003_skill_type.sql`, `0005_presets.sql`: the gallery's `presets`, `0006_preset_limits.sql`: its limits, §2.7, `0007_gaps.sql`: the time between rounds, `0008_skill_fix.sql`: the skill level correction, `0009_tsum_lists.sql`: Tsum Lists as evidence, §1.3)
+### 3.1 D1 schema (`global/migrations/0001_init.sql`, `0002_cell_bins.sql`, `0003_skill_type.sql`, `0005_presets.sql`: the gallery's `presets`, `0006_preset_limits.sql`: its limits, §2.7, `0007_gaps.sql`: the time between rounds, `0008_skill_fix.sql`: the skill level correction, `0009_tsum_lists.sql`: Tsum Lists as evidence, §1.3, `0010_upload_log.sql`: the upload log and `pending`'s keys)
 
 ```sql
 CREATE TABLE contributors (
@@ -693,8 +694,29 @@ CREATE TABLE pending (
   cc TEXT NOT NULL,                      -- [day, build, tsum, device, rounds, secs, base, final, medals]
   format INTEGER NOT NULL DEFAULT 0,     -- 0004: 1 when cells and cell_bins have the jackpot key; 0, summed before, is not folded (§3.2).
                                          -- 0008: 2 when `units` is there too; 1 is folded, and its days recomputed for their units
-  units TEXT NOT NULL DEFAULT '[]'       -- 0008: the skill_units rows they add to: [day, build, tsum, device, skill, context, trusted, n, vn, vsum, first, last]
+  units TEXT NOT NULL DEFAULT '[]',      -- 0008: the skill_units rows they add to: [day, build, tsum, device, skill, context, trusted, n, vn, vsum, first, last]
+  keys TEXT NOT NULL DEFAULT '[]',       -- 0010: the keys of those rounds, so a round can be told apart as not yet folded
+  at INTEGER                             -- 0010: when the upload came (epoch s); NULL for rows from before
 );
+
+-- 0010: what came in, per UTC hour of receipt and contributor (src/uploadlog.ts). One upsert a stored upload,
+-- in the upload's own batch: a refused upload (§2.6) writes nothing. Lists stored count in `lists`. No published
+-- figure reads it (the GAP Devkit's Tsum Stats tab does). Kept LOG_DAYS (120) days; merge adds `from`'s rows into
+-- `into`'s, an unlink moves them to contributor 0 (a banned contributor's are deleted with its rounds).
+CREATE TABLE upload_log (
+  hour TEXT NOT NULL,                    -- 'YYYY-MM-DDTHH'
+  contributor INTEGER NOT NULL,
+  uploads INTEGER NOT NULL DEFAULT 0, keyless INTEGER NOT NULL DEFAULT 0,  -- round uploads, and those sent with no key (§2.2.1)
+  records INTEGER NOT NULL DEFAULT 0,    -- records sent
+  fresh INTEGER NOT NULL DEFAULT 0, changed INTEGER NOT NULL DEFAULT 0,    -- `accepted` (§2.2), split: new rounds and this contributor's changed ones
+  unchanged INTEGER NOT NULL DEFAULT 0, duplicates INTEGER NOT NULL DEFAULT 0, retry INTEGER NOT NULL DEFAULT 0,
+  rejected TEXT NOT NULL DEFAULT '{}',   -- {reason: n} (§1.2)
+  versions TEXT NOT NULL DEFAULT '{}',   -- {"<script_version>|global|jp": n}, the records kept
+  hosts TEXT NOT NULL DEFAULT '{}',      -- {host: uploads}
+  lag_n INTEGER NOT NULL DEFAULT 0, lag_sum REAL NOT NULL DEFAULT 0, lag_max REAL,  -- fresh rounds: seconds from start to arrival
+  lists INTEGER NOT NULL DEFAULT 0,      -- Tsum Lists stored (§2.8)
+  PRIMARY KEY (hour, contributor)
+) WITHOUT ROWID;
 
 -- What D1 wrote (rows inserted, changed or deleted) and read per UTC day, for everything (§2.6).
 CREATE TABLE budget (day TEXT PRIMARY KEY, rows INTEGER NOT NULL, reads INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
@@ -1120,7 +1142,15 @@ newest: {tsum: {day: contributors}}, catalog}`),
 rounds]]`), `restore:<day>`, `settings_archived`, `span:<id>`,
 `unlink:<id>`, `merged:<id>`, `gone:<id>`, `nocompact:<month>`,
 `evidence_queue` (`{contributor: 1}`), `evidence_days` (`[day]`),
-`contributor_seq`; and `resend`, written only by its admin route (§2.5).
+`contributor_seq`, `run:<ms>` (below); and `resend`, written only by its admin route (§2.5).
+
+**Each run's record**, `state` `run:<ms>` (its start in epoch ms, 13
+digits): `{}` written with the claimed days at the start, then the run's
+report (as `rollup`'s, its figures as of just before finish's batch) with
+`steps` (`{step: ms}`) and `ended` (epoch ms), written by finish with the
+other state. It costs the run no query. One still `{}` is a run that died, or
+whose finish D1 refused. The first run after 00:00 UTC deletes records older
+than 30 days, and `upload_log` hours older than 120 days.
 
 ### 3.3 R2 layout (bucket `tsum-global`)
 

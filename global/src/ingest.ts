@@ -17,6 +17,7 @@ import { checkRecords, isJackpot, type Round } from "./records";
 import { fixContext, trustedVersion } from "../../ui/src/lib/skillFix.js";
 import { isMedalTsum } from "./catalog";
 import { LISTS, LISTS_SCHEMA, checkLists, storeLists } from "./lists";
+import { LOG_UPLOAD, logParams } from "./uploadlog";
 
 export const SCHEMA = "gap.round-stats/1";
 export const MAX_RECORDS = 250;
@@ -86,7 +87,8 @@ const RACED = "INSERT OR IGNORE INTO dirty_days (day) SELECT value FROM json_eac
 // `bins` is the old per-skill bins column, no longer written (migrations/0002_cell_bins.sql).
 // format 1: the cells and cell_bins rows are keyed by jackpot too (migrations/0004_jackpot.sql);
 // format 2: with the skill_units rows as well (migrations/0008_skill_fix.sql).
-const PENDING = "INSERT INTO pending (contributor, n, days, tsums, cells, bins, cell_bins, cc, units, format) VALUES (?1, ?2, ?3, ?4, ?5, '[]', ?6, ?7, ?8, 2)";
+// keys and at (migrations/0010_upload_log.sql): the fresh rounds' keys and when they came, for the Devkit's round check.
+const PENDING = "INSERT INTO pending (contributor, n, days, tsums, cells, bins, cell_bins, cc, units, format, keys, at) VALUES (?1, ?2, ?3, ?4, ?5, '[]', ?6, ?7, ?8, 2, ?9, ?10)";
 
 const row = (r: Round, gaps: Map<string, number | null>) => [
   r.key, r.playedAt, r.build, r.tsum, r.skill, r.skillType, r.items, r.scan, r.chain, r.bubble, r.version, r.settingsHash,
@@ -224,7 +226,8 @@ export async function postRounds(req: Request, env: Env, nowMs: number): Promise
   if (req.headers.has("authorization")) {
     const c = await authContributor(req, env);
     const body = await readObject(req);
-    return ok(body.schema === LISTS_SCHEMA ? await storeLists(body, env, c, nowMs) : await ingest(readBatch(body), env, c, nowMs));
+    return ok(body.schema === LISTS_SCHEMA ? await storeLists(body, env, c, nowMs)
+      : await ingest(readBatch(body), env, c, nowMs, { host: new URL(req.url).hostname }));
   }
   // The batch is read before joining, so a bad one makes no contributor.
   const body = await readObject(req);
@@ -234,7 +237,8 @@ export async function postRounds(req: Request, env: Env, nowMs: number): Promise
   const c = await makeContributor(req, env, nowMs, body.client);
   const made = { id: c.id, key: c.key };
   try {
-    return ok({ ...(isLists ? await storeLists(body, env, c, nowMs) : await ingest(records, env, c, nowMs)), ...made });
+    return ok({ ...(isLists ? await storeLists(body, env, c, nowMs)
+      : await ingest(records, env, c, nowMs, { host: new URL(req.url).hostname, keyless: true })), ...made });
   } catch (e) {
     // The key is the sender's only way back to this contributor: a refused
     // batch still hands it over.
@@ -243,8 +247,14 @@ export async function postRounds(req: Request, env: Env, nowMs: number): Promise
   }
 }
 
+/** Where an upload came from, for the upload log: the host it was sent to, and whether it came with no key. */
+export interface Sent {
+  host?: string;
+  keyless?: boolean;
+}
+
 /** Stores one batch under contributor c; the reply's fields. */
-export async function ingest(records: Record<string, unknown>[], env: Env, c: Contributor, nowMs: number): Promise<Record<string, unknown>> {
+export async function ingest(records: Record<string, unknown>[], env: Env, c: Contributor, nowMs: number, sent: Sent = {}): Promise<Record<string, unknown>> {
   const lim = limits(env);
   const db = env.DB;
   // A day already in the archive is final, even if ACCEPT_DAYS has grown since.
@@ -337,7 +347,8 @@ export async function ingest(records: Record<string, unknown>[], env: Env, c: Co
     return !had || d.rounds > 0 || d.first < had.first_seen || d.last > had.last_seen;
   });
   const freshRows = write.filter(r => !stored.has(r.key));
-  const est = accepted + 2 * newSettings.size + deviceRows.length + 1 + (freshRows.length ? 2 : 0) + changedDays.size;
+  // The last 1 is the upload log's row.
+  const est = accepted + 2 * newSettings.size + deviceRows.length + 1 + (freshRows.length ? 2 : 0) + changedDays.size + 1;
 
   const stmts: D1PreparedStatement[] = [];
   if (changedDays.size) {
@@ -356,7 +367,8 @@ export async function ingest(records: Record<string, unknown>[], env: Env, c: Co
     if (freshRows.length) {
       const sums = aggregate(freshRows, gaps);
       stmts.push(db.prepare(PENDING).bind(c.id, freshRows.length, freshDays, JSON.stringify(freshTsums),
-        JSON.stringify(sums.cells), JSON.stringify(sums.bins), JSON.stringify(sums.cc), JSON.stringify(sums.units)));
+        JSON.stringify(sums.cells), JSON.stringify(sums.bins), JSON.stringify(sums.cc), JSON.stringify(sums.units),
+        JSON.stringify(freshRows.map(r => r.key)), now));
     }
   }
   if (deviceRows.length) {
@@ -370,6 +382,19 @@ export async function ingest(records: Record<string, unknown>[], env: Env, c: Co
   stmts.push(db.prepare(`UPDATE contributors SET last_seen = ?2, rounds_total = rounds_total + ?3, dup_rounds = dup_rounds + ?4,
       day_rounds = CASE WHEN day = ?5 THEN day_rounds + ?6 ELSE ?6 END, day = ?5 WHERE id = ?1`)
     .bind(c.id, now, freshRows.length, duplicates, today, accepted));
+  // What became of the upload, by the hour it came (uploadlog.ts). In this batch, so a refused upload logs nothing.
+  const versions: Record<string, number> = {};
+  for (const r of rounds) {
+    const v = `${r.version}|${r.build === 1 ? "jp" : "global"}`;
+    versions[v] = (versions[v] ?? 0) + 1;
+  }
+  const lags = freshRows.map(r => Math.max(0, now - r.startMs / 1000));
+  stmts.push(db.prepare(LOG_UPLOAD).bind(...logParams(nowMs, c.id, {
+    uploads: 1, keyless: sent.keyless ? 1 : 0, records: records.length, fresh: freshRows.length, changed: accepted - freshRows.length,
+    unchanged, duplicates, retry: retry.length, rejected: rejected as Record<string, number>, versions,
+    hosts: sent.host ? { [sent.host]: 1 } : {},
+    lagN: lags.length, lagSum: lags.reduce((a, b) => a + b, 0), lagMax: lags.length ? Math.max(...lags) : null,
+  })));
 
   // The quota counts accepted rows; it, the budget and the key's contributor
   // still being linked are checked inside the batch.

@@ -8,6 +8,7 @@ import { archiveKey, bannedName, namedPrefix, unlinkedName } from "./archive";
 import { addDays, DAY_ROUNDS, dayParams, dayRange } from "./days";
 import type { Job } from "./job";
 import { NAMED_LISTS, listsPrefix } from "./lists";
+import { DROP_LOG, MOVE_LOG } from "./uploadlog";
 
 /** unlink:<id>, written by contributors.ts: unlink. */
 interface Unlinking {
@@ -70,7 +71,7 @@ export async function unlinkStep(job: Job): Promise<void> {
     }
 
     if (!u.days.length) {
-      if (!run.room(9, 1)) {
+      if (!run.room(11, 1)) {
         job.more = true;
         return;
       }
@@ -90,6 +91,9 @@ export async function unlinkStep(job: Job): Promise<void> {
           : run.stmt("UPDATE tsum_lists SET contributor = 0, grp = ?2 WHERE contributor = ?1", row.id, group),
         banned ? run.stmt("DELETE FROM device_links WHERE contributor = ?1", row.id)
           : run.stmt("UPDATE device_links SET contributor = 0, grp = ?2 WHERE contributor = ?1", row.id, group),
+        // Its upload log goes to contributor 0, hour by hour, as its rounds did; a banned one's with its rounds.
+        ...(banned ? [] : [run.stmt(MOVE_LOG, row.id, 0)]),
+        run.stmt(DROP_LOG, row.id),
         run.stmt("DELETE FROM contributors WHERE id = ?1", row.id),
         // Deleted at unlink, and an upload landing after it is refused (ingest.ts), but no
         // device row may outlive the contributor: it would tie a device hash to the id.

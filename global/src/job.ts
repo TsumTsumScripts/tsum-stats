@@ -30,6 +30,8 @@
 //   evidence_queue    {contributor: 1}: contributors whose Tsum Lists or links changed since their bounds were made (lists.ts)
 //   evidence_days     [day]: days whose rounds have left D1 that changed bounds can move (lists.ts; admin restore {evidence})
 //   presets_dirty     presets changed since presets.json was published (presets.ts)
+//   run:<ms>          one run of the job, by the time it started: {} when it starts (claimed with the days), its report and
+//                     each step's ms once it finishes (finish writes it with the rest). One left {} is a run that died. Kept RUNS_DAYS
 // and, written by the admin route only, resend (the full re-upload number, CONTRACT §2.2).
 import { archiveStarved, archiveStep, dropRestored, dropStep } from "./archive";
 import { RECORD } from "./budget";
@@ -43,6 +45,7 @@ import { refileStep } from "./refile";
 import { evidenceStep } from "./lists";
 import { Run } from "./run";
 import { unlinkStep } from "./unlink";
+import { LOG_DAYS, RUNS_DAYS, runKey } from "./uploadlog";
 
 /** One file of a published part. */
 export interface PartFile {
@@ -142,7 +145,7 @@ export const FINISH = { q: 7, r2: 3 };
 
 /** The statements the job opens with (open()), and the daily clean-up's. */
 const OPEN_QUERIES = 6;
-const CLEANUP_QUERIES = 2;
+const CLEANUP_QUERIES = 4;
 /** Kept for publishing the days a run changes (renderStep), a query each. */
 const RENDER_QUERIES = 4;
 
@@ -159,16 +162,27 @@ export async function runJob(env: Env, nowMs: number): Promise<Report> {
     ["render", renderStep], ["unlink", unlinkStep], ["restored", dropRestored],
     ...(starved ? [] : archive), ["drop", dropStep], ["compact", compactStep], ["presets", publishPresets],
   ];
+  // Each step's time, for the run's record (state run:<ms>).
+  const took: Record<string, number> = {};
   for (const [name, step] of steps) {
+    const t0 = Date.now();
     try {
       await step(job);
     } catch (e) {
       console.error("rollup", name, e);
       job.report.errors.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
       job.more = true;
+    } finally {
+      took[name] = Date.now() - t0;
     }
   }
   run.release();
+  // The run's record goes with finish's own state writes, so it costs no query: its figures are as of
+  // before finish, which the report below completes. A refused finish leaves the {} open() wrote.
+  job.state.set(runKey(run.nowMs), JSON.stringify({
+    ...job.report, more: job.more, queries: run.queries, r2: run.r2, read: run.read, written: run.written, bytes: run.bytes,
+    errors: job.report.errors.map(e => e.slice(0, 500)), steps: took, ended: Date.now(),
+  }));
   try {
     await finish(job);
   } finally {
@@ -200,9 +214,11 @@ async function open(run: Run, lim: Limits): Promise<Job> {
     run.stmt(`INSERT OR IGNORE INTO dirty_days (day)
       SELECT value FROM json_each(coalesce((SELECT value FROM state WHERE key = 'recompute'), '[]'))`),
     // A day being restored waits until all its files are back.
+    // With the run's own mark (state run:<ms>), finished by finish().
     run.stmt(`INSERT OR REPLACE INTO state (key, value) SELECT 'recompute', json_group_array(day) FROM (
         SELECT day FROM dirty_days WHERE day NOT IN (SELECT substr(key, 9) FROM state WHERE key >= 'restore:' AND key < 'restore;')
-        ORDER BY day LIMIT ?1) RETURNING value`, take),
+        ORDER BY day LIMIT ?1)
+      UNION ALL SELECT ?2, '{}' RETURNING key, value`, take, runKey(run.nowMs)),
     run.stmt("DELETE FROM dirty_days WHERE day IN (SELECT value FROM json_each((SELECT value FROM state WHERE key = 'recompute')))"),
     // The days left for later runs, and the state.
     run.stmt(`SELECT 'dirty' AS key, CAST(count(*) AS TEXT) AS value FROM dirty_days
@@ -215,10 +231,12 @@ async function open(run: Run, lim: Limits): Promise<Job> {
     // Uploads to add in, and whether each one's rounds are public and named now.
     run.stmt(`SELECT p.seq, p.contributor, p.n, p.days, p.format, c.status, (SELECT value FROM state WHERE key = 'gone:' || p.contributor) AS gone
       FROM pending p LEFT JOIN contributors c ON c.id = p.contributor ORDER BY p.seq LIMIT 5000`),
-    // Once a day, the counters that only matter on their own day.
+    // Once a day, the counters that only matter on their own day, and the logs' old entries.
     ...(cleanup ? [
       run.stmt("DELETE FROM budget WHERE day < ?1", addDays(today, -7)),
       run.stmt("DELETE FROM join_limits WHERE day < ?1", today),
+      run.stmt("DELETE FROM upload_log WHERE hour < ?1", addDays(today, -LOG_DAYS)),
+      run.stmt("DELETE FROM state WHERE key >= 'run:' AND key < ?1", runKey(run.nowMs - RUNS_DAYS * 86400_000)),
     ] : []),
   ]);
   const spent = budget.results[0] as { rows: number; reads: number } | undefined;
@@ -227,7 +245,7 @@ async function open(run: Run, lim: Limits): Promise<Job> {
   const job: Job = {
     run, lim,
     pending: pending.results as unknown as Pending[],
-    claimed: JSON.parse((claim.results[0] as { value: string }).value),
+    claimed: JSON.parse((claim.results as { key: string; value: string }[]).find(r => r.key === "recompute")!.value),
     done: [],
     render: new Set(),
     rendered: new Set(),

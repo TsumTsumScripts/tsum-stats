@@ -233,6 +233,7 @@ by-hand deploy when the Devkit is not available.
 | `global/src/records.ts`, `global/src/ingest.ts` | An upload's records → rounds (read as `csv.go` reads them); `POST /api/v1/rounds` in one D1 batch, sums to `pending`; a keyless upload (the Tsum script) joins first and gets its key back (CONTRACT §2.2.1) |
 | `global/src/presets.ts` | The preset gallery (CONTRACT §2.7): submit (codes read with `ui/src/lib/presets/shareCode.js`, refused when not read whole), mine, delete, takedown; publishing `presets.json` |
 | `global/src/contributors.ts`, `global/src/admin.ts` | Join (`makeContributor`, shared with keyless uploads), bearer check, `/me`, unlink; the admin routes |
+| `global/src/uploadlog.ts` | The upload log (`upload_log`: per hour and contributor, what came in and what became of it), carried by merge and unlink; the job's run records (`state` `run:<ms>`); both read by the Devkit's Tsum Stats tab (`../tools/devkit/tsumstats.mjs`) |
 | `global/src/budget.ts`, `global/src/run.ts` | The day's write and read budget (§2.6); one invocation's D1/R2 share |
 | `global/src/job.ts` | The hourly job: claims dirty days, runs each step on its own |
 | `global/src/rollup.ts`, `global/src/parts.ts`, `global/src/unlink.ts`, `global/src/archive.ts` | Steps: `cells`/`cell_bins`/`contrib_cells`/`skill_units`; part files, compaction and the manifest; finishing unlinks; archive, drop and restore |
@@ -244,7 +245,7 @@ Tests (vitest in workerd; `vitest.config.ts` binds `test/tunables.json`, the
 Free numbers, in place of `wrangler.jsonc`'s): `admin.test.ts`,
 `archive.test.ts`, `refile.test.ts` (the skill level correction), `lists.test.ts` (Tsum Lists as evidence: storage, accounts and links, bounds, the order of evidence, final days, an unlink), `data.test.ts`, `host.test.ts` (tsumstats.page and the old address), `deploy.test.ts` (the token reaches wrangler
 only), `ingest.test.ts`, `presets.test.ts` (the gallery), `records.test.ts`, `rollup.test.ts`,
-`unlink.test.ts`, `tunables.test.ts`, `volume.test.ts` (a day of 80,000
+`unlink.test.ts`, `uploadlog.test.ts` (the upload log, `pending`'s keys, the job's run records), `tunables.test.ts`, `volume.test.ts` (a day of 80,000
 rounds), `recompute-cost.test.ts` (the rows a day's full recompute reads), `parity.test.ts` (driven by Go's `TestGlobalParity`; skipped by `npm
 test` alone). Support: `setup.ts` (migrates D1), `helpers.ts` (the Worker at a
 chosen clock, rounds as the script makes them), `reference.ts` (the rollup in

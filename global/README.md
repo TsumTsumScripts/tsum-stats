@@ -41,7 +41,8 @@ cite it by section (`CONTRACT §3.2`).
 | `src/days.ts` | UTC days, a day's key range, `keyDay`, `bin` |
 | `src/catalog.ts` | The Tsum ids and medal Tsums, from `ui/public/data/catalog.json` |
 | `src/records.ts` | A batch's records → rounds: read as `csv.go` reads them, checked in §1.2's order, re-keyed; the `retry` list |
-| `src/ingest.ts` | `POST /api/v1/rounds`: the one D1 batch with its checks, and the new rounds' sums for `pending` |
+| `src/ingest.ts` | `POST /api/v1/rounds`: the one D1 batch with its checks, the new rounds' sums and keys for `pending`, and the upload log's row |
+| `src/uploadlog.ts` | The upload log (`upload_log`, §3.1): one upsert a stored upload or stored lists, how merge and unlink carry it, and the job's run records' key (`run:<ms>`) and how long both are kept |
 | `src/contributors.ts` | Join (and its per-address limit), the Bearer check, `/me`, `/me/unlink` |
 | `src/admin.ts` | The admin routes |
 | `src/presets.ts` | The preset gallery (§2.7): submit, the contributor's own, delete, takedown; the job's `presets.json` |
@@ -60,6 +61,7 @@ cite it by section (`CONTRACT §3.2`).
 | `migrations/0004_jackpot.sql` | `cells3` / `cell_bins3` keyed by coin-bonus jackpots too, copied from `cells2` / `cell_bins2`; `pending.format`, so sums of the old layout are recomputed, not folded |
 | `migrations/0008_skill_fix.sql` | `cells4` / `cell_bins4` keyed by the recorded skill level too (`stated`), copied from `cells3` / `cell_bins3`; `skill_units`, `skill_fix` and `pending.units` for the skill level correction |
 | `migrations/0009_tsum_lists.sql` | `tsum_lists` (a row a list, its Tsums one JSON value), `device_links`, and `skill_bound`, what the lists say of each device's Tsums over time |
+| `migrations/0010_upload_log.sql` | `upload_log`, what came in per hour and contributor, and `pending.keys` / `pending.at`, for the GAP Devkit's Tsum Stats tab |
 | `wrangler.jsonc` | Bindings, the route, the cron, the local dev address, the tunables |
 | `deploy.sh` | The deploy from a terminal, with its account checks, for when the GAP Devkit (its Tsum Tsum global stats card is the deploy) is not available |
 | `test/` | vitest in workerd (below) |

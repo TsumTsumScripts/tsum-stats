@@ -11,6 +11,7 @@ import { limits, type Env } from "./env";
 import { HttpError, isoTime, ok, readObject } from "./http";
 import { runJob } from "./job";
 import { markDirty, takedown } from "./presets";
+import { DROP_LOG, MOVE_LOG } from "./uploadlog";
 
 /** A rebuild marks at most this many days. */
 const MAX_REBUILD_DAYS = 400;
@@ -96,12 +97,13 @@ export async function adminPost(action: string, req: Request, env: Env, nowMs: n
             AND day > coalesce((SELECT value FROM state WHERE key = 'dropped_through'), '')), 0)
           + coalesce((SELECT sum(n) FROM pending WHERE contributor = ?1), 0) AS rounds,
           (SELECT count(*) FROM contrib_cells WHERE ${SPAN} AND contributor = ?1) AS cells,
-          (SELECT count(*) FROM devices WHERE contributor = ?1) AS devices`).bind(from).first<{ rounds: number; cells: number; devices: number }>())!;
+          (SELECT count(*) FROM devices WHERE contributor = ?1) AS devices,
+          (SELECT count(*) FROM upload_log WHERE contributor = ?1) AS logs`).bind(from).first<{ rounds: number; cells: number; devices: number; logs: number }>())!;
       // contrib_cells add up for days already archived; the days still in D1
       // are recomputed, which also counts their devices exactly. Its rounds
       // are found by day, so not by reading the whole rounds table.
       const deviceUnion = "SELECT value FROM json_each(contrib_cells.device_set) UNION SELECT value FROM json_each(excluded.device_set) ORDER BY 1";
-      await spend(db, nowMs, { est: size.rounds + 2 * size.cells + 2 * size.devices + 8, cap }, [
+      await spend(db, nowMs, { est: size.rounds + 2 * size.cells + 2 * size.devices + 2 * size.logs + 8, cap }, [
         db.prepare(DIRTY_DAYS_OF).bind(from),
         db.prepare(`UPDATE rounds SET contributor = ?2 WHERE key IN (SELECT r.key FROM (${DAYS_OF}) d, rounds r
           WHERE r.key >= ${LO} AND r.key < ${HI} AND r.contributor = ?1)`).bind(from, into),
@@ -135,6 +137,9 @@ export async function adminPost(action: string, req: Request, env: Env, nowMs: n
         db.prepare(`INSERT INTO recent (contributor, tsum, day) SELECT ?2, tsum, day FROM recent WHERE contributor = ?1
           ON CONFLICT (contributor, tsum) DO UPDATE SET day = excluded.day WHERE excluded.day > day`).bind(from, into),
         db.prepare("DELETE FROM recent WHERE contributor = ?1").bind(from),
+        // Its upload log, hour by hour, adds into into's (uploadlog.ts).
+        db.prepare(MOVE_LOG).bind(from, into),
+        db.prepare(DROP_LOG).bind(from),
         db.prepare("UPDATE presets SET contributor = ?2 WHERE contributor = ?1").bind(from, into),
         // Its Tsum Lists and links go with it (the other's own win a clash); the bounds are made again for both as one.
         db.prepare("UPDATE OR IGNORE tsum_lists SET contributor = ?2, archived = 0 WHERE contributor = ?1").bind(from, into),

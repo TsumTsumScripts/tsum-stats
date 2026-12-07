@@ -179,10 +179,10 @@ describe("duplicates", () => {
     const k = counted();
     const again = await call("/api/v1/rounds", { body: batch(recs), key: c.key, env: k.env });
     expect(await again.json()).toEqual({ ok: true, accepted: 0, unchanged: 10, duplicates: 0, rejected: {}, retry: [], keeps: 2, resend: 0, lists: 1 });
-    // No round is written: only the contributor's last seen, and the budget's own row.
+    // No round is written: only the contributor's last seen, the upload log's row and the budget's own row.
     expect(k.n.bySql.size).toBeGreaterThan(0);
     expect([...k.n.bySql].filter(([, e]) => e.written > 0).map(([s]) => s.split(" ").slice(0, 3).join(" ")).sort())
-      .toEqual(["INSERT INTO budget", "UPDATE contributors SET"]);
+      .toEqual(["INSERT INTO budget", "INSERT INTO upload_log", "UPDATE contributors SET"]);
     expect((await spent()).rows).toBe(before.rows + k.n.written);
     expect(await one("SELECT rounds_total, day_rounds FROM contributors WHERE id = ?1", c.id)).toEqual({ rounds_total: 10, day_rounds: 10 });
     // A round that began just before midnight and ended after it, then sent
@@ -276,9 +276,9 @@ describe("limits", () => {
     const join = await call("/api/v1/join", { body: {}, env: small, ip: "192.0.2.60" });
     expect(join.status).toBe(503);
     expect(await join.json()).toEqual({ ok: false, error: "budget" });
-    // A re-send that writes no rounds still fits: its contributor's last seen, and the budget's row.
+    // A re-send that writes no rounds still fits: its contributor's last seen, the upload log's row and the budget's row.
     expect((await call("/api/v1/rounds", { body: batch(ten), key: a.key, env: small })).status).toBe(200);
-    expect((await spent()).rows).toBe(before.rows + 2);
+    expect((await spent()).rows).toBe(before.rows + 3);
   });
 
   it("counts in the budget every row D1 writes for an upload, as D1 counts them", async () => {
@@ -385,8 +385,8 @@ describe("limits", () => {
     const recs = Array.from({ length: 250 }, (_, i) => record({ at: NOW - 3600_000 - i * 45_000, tag: i % 2 ? TAG_A : TAG_B, skill: 1 + (i % 6) }));
     const res = await call("/api/v1/rounds", { body: batch(recs), key: c.key, env: k.env });
     expect(await res.json()).toMatchObject({ ok: true, accepted: 250 });
-    // The auth, the archive mark, three reads, and one batch that writes (with its checks: linked, quota, budget).
-    expect(k.n.q).toBeLessThanOrEqual(16);
+    // The auth, the archive mark, three reads, and one batch that writes (with its checks: linked, quota, budget, and the upload log).
+    expect(k.n.q).toBeLessThanOrEqual(17);
     // The forwarder waits for Retry-After only on these: each says which limit it is.
     const quota = await call("/api/v1/rounds", { body: batch(series(3, { end: NOW - 7 * 3600_000 })), key: c.key, env: { ...env, QUOTA_PER_CONTRIBUTOR: "251" } });
     expect([quota.status, await quota.json(), quota.headers.get("retry-after")]).toEqual([429, { ok: false, error: "quota" }, String(6 * 3600)]);

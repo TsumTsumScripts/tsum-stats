@@ -25,6 +25,7 @@ import { limits, type Env } from "./env";
 import { HttpError, ok, readObject } from "./http";
 import type { Job } from "./job";
 import { TSUM_ID } from "./records";
+import { LOG_UPLOAD, logParams } from "./uploadlog";
 
 export const LISTS_SCHEMA = "gap.tsum-lists/1";
 /**
@@ -147,7 +148,9 @@ export async function storeLists(body: Record<string, unknown>, env: Env, c: Con
   }
   if (stmts.length) {
     stmts.push(db.prepare(QUEUE_EVIDENCE).bind(c.id));
-    await spend(db, nowMs, { est: write.length + writeLinks.length + 1, cap: lim.budget - lim.reserve, reads, checks: [db.prepare(LINKED_CHECK).bind(c.id)] }, stmts);
+    // Only when something is stored: a list sent again unchanged still writes nothing.
+    stmts.push(db.prepare(LOG_UPLOAD).bind(...logParams(nowMs, c.id, { lists: write.length })));
+    await spend(db, nowMs, { est: write.length + writeLinks.length + 2, cap: lim.budget - lim.reserve, reads, checks: [db.prepare(LINKED_CHECK).bind(c.id)] }, stmts);
   }
   return { ...reply, lists: LISTS };
 }
