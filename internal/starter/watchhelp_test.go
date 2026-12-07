@@ -365,25 +365,46 @@ func TestHelpRestartOnlyWhileRunning(t *testing.T) {
 	}
 }
 
-// A device kept mid-restart is dropped as soon as watch mode or an off covers it.
+// A device kept mid-restart is dropped as soon as watch mode or an off covers
+// it, on any of its serials, while its port does not answer.
 func TestHelpStickyRespectsEntries(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		s, _, _ := helpStarter(t, "")
+		w := s.watch
+		t.Setenv("FAKE_MORE_DEVICES", "127.0.0.1:5555")
+		t.Setenv("FAKE_BOOT_SERIAL", ownMuMu+" 127.0.0.1:5555")
+		if len(scanNow(w)) != 1 {
+			t.Fatal("not helped")
+		}
+		w.mu.Lock()
+		w.dev(ownMuMu).state.StartAfter = true
+		w.mu.Unlock()
+		t.Setenv("FAKE_BOOT", "") // mid-restart: no port answers
+		if got := scanNow(w); len(got) != 1 {
+			t.Fatalf("kept mid-restart: %+v", got)
+		}
+		w.mu.Lock()
+		w.cfg.Devices = map[string]watchDeviceConfig{"127.0.0.1:5555": {On: on}}
+		w.mu.Unlock()
+		if got := scanNow(w); len(got) != 0 {
+			t.Fatalf("entry on=%v on 5555 mid-restart: %+v", on, got)
+		}
+	}
+}
+
+// While Android starts, pm may not list GAP yet: that is not remembered as not installed.
+func TestHelpBootingIsNotNotInstalled(t *testing.T) {
 	s, _, _ := helpStarter(t, "")
 	w := s.watch
-	if len(scanNow(w)) != 1 {
-		t.Fatal("not helped")
+	t.Setenv("FAKE_PM", "")
+	t.Setenv("FAKE_BOOTING", "1")
+	if got := scanNow(w); len(got) != 0 || !strings.Contains(w.helpNot[ownMuMu], "starting") {
+		t.Fatalf("booting: %+v %v", got, w.helpNot)
 	}
-	w.mu.Lock()
-	w.dev(ownMuMu).state.StartAfter = true
-	w.mu.Unlock()
-	t.Setenv("FAKE_BOOT", "") // mid-restart: its port does not answer
+	t.Setenv("FAKE_PM", "1")
+	t.Setenv("FAKE_BOOTING", "")
 	if got := scanNow(w); len(got) != 1 {
-		t.Fatalf("kept mid-restart: %+v", got)
-	}
-	w.mu.Lock()
-	w.cfg.Devices = map[string]watchDeviceConfig{"mumu:0": {On: true}}
-	w.mu.Unlock()
-	if got := scanNow(w); len(got) != 0 {
-		t.Fatalf("watch mode turned on mid-restart: %+v", got)
+		t.Fatalf("booted, with GAP: %+v %v", got, w.helpNot)
 	}
 }
 
@@ -424,8 +445,8 @@ func TestTakenByAnotherWatcher(t *testing.T) {
 	}
 }
 
-// Two starters taking the lease at once: the file names one winner.
-func TestLeaseOneWinner(t *testing.T) {
+// A lease from the future (the clock was set back) does not block for ever.
+func TestLeaseFromTheFuture(t *testing.T) {
 	s, _, _ := helpStarter(t, "")
 	w := s.watch
 	if !w.lease() {

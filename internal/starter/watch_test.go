@@ -325,7 +325,9 @@ case "$1" in
       *" start"*) printf 'proto=1\nrunning=0\nstep=launch\nrunning=1\nrc=0\n' ;;
       *boot_id*)
         case " $FAKE_BOOT_SERIAL " in *" $SERIAL "*) echo "$FAKE_BOOT" ;; esac
-        case "$2" in *"pm path"*) [ -n "$FAKE_PM" ] && echo "package:/data/app/gap/base.apk" ;; esac ;;
+        case "$2" in *"pm path"*)
+          [ -z "$FAKE_BOOTING" ] && echo "booted=1"
+          [ -n "$FAKE_PM" ] && echo "package:/data/app/gap/base.apk" ;; esac ;;
       *MuMuShared*) [ -n "$FAKE_MUMU" ] && echo mumu ;;
     esac ;;
 esac
@@ -353,6 +355,7 @@ func watchStarter(t *testing.T, reply string) (*Starter, string) {
 	t.Setenv("FAKE_PM", "")
 	t.Setenv("FAKE_MORE_DEVICES", "")
 	t.Setenv("FAKE_TAKE_GONE", "")
+	t.Setenv("FAKE_BOOTING", "")
 	s, err := New(dir, "test")
 	if err != nil {
 		t.Fatal(err)

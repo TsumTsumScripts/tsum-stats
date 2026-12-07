@@ -125,6 +125,7 @@ func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
 	type probe struct {
 		boot      string
 		installed bool
+		booted    bool // sys.boot_completed: pm answers for certain only then
 	}
 	probes := map[string]probe{}
 	var mu sync.Mutex
@@ -138,7 +139,7 @@ func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
 				if state[serial] != "device" {
 					_, _ = w.s.run(ctx, 5*time.Second, "connect", serial)
 				}
-				cmd += "; pm path " + gapPkg
+				cmd += "; echo booted=$(getprop sys.boot_completed); pm path " + gapPkg
 			}
 			out, _ := w.s.run(ctx, 8*time.Second, "-s", serial, "shell", cmd)
 			boot, rest, _ := strings.Cut(strings.TrimSpace(out), "\n")
@@ -146,7 +147,7 @@ func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
 				return
 			}
 			mu.Lock()
-			probes[serial] = probe{boot, strings.Contains(rest, "package:")}
+			probes[serial] = probe{boot, strings.Contains(rest, "package:"), strings.Contains(rest, "booted=1")}
 			mu.Unlock()
 		}()
 	}
@@ -155,6 +156,7 @@ func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	set := map[string]helped{}
+	last := w.helpGroup
 	w.helpNot, w.helpGroup = map[string]string{}, map[string][]string{}
 	for _, in := range insts {
 		o := ownSerial(in)
@@ -165,6 +167,12 @@ func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
 			continue
 		case !ok:
 			w.helpNot[o] = "Its adb port " + strconv.Itoa(in.Port) + " does not answer."
+			if g, had := last[o]; had { // mid-restart: its serials still count for entries
+				w.helpGroup[o] = g
+			}
+			continue
+		case !p.installed && !p.booted: // pm may not answer yet: asked again next minute
+			w.helpNot[o] = "Android is starting."
 			continue
 		case !p.installed:
 			w.notInstalled[o] = time.Now().Add(helpKeep) // asked again in 10 minutes

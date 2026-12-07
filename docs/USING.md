@@ -201,11 +201,14 @@ one starter on a computer runs it (a lease in the user's config folder,
 `gap-starter/restart-help.lease`); another says which one does. Each device's
 state (Stop, restart counts) is kept in `watch-state.json` beside it.
 
-To find them it runs `MuMuManager.exe info` and, for each running instance,
-`adb connect 127.0.0.1:<own port>` and reads its boot id and whether GAP is
-installed, once a minute (an instance without GAP is asked again after 10
-minutes). So `adb devices` lists those own ports while this program runs. On a
-computer without a running MuMu it runs no adb at all.
+To find them it runs `MuMuManager.exe info` once a minute and, while a MuMu
+instance runs, `adb connect 127.0.0.1:<own port>` for each running instance and
+reads the boot id of every device on this computer (so an entry on `5555` counts
+for the instance it is), and whether GAP is installed (an instance without GAP
+is asked again after 10 minutes). So `adb devices` lists those own ports while
+this program runs. On a computer without a running MuMu it runs no adb at all.
+The page's switches take effect at once; a hand edit to `watch.json` within a
+minute.
 
 ## Getting your data in
 
