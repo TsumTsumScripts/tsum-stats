@@ -143,7 +143,7 @@ const (
 	// GAP deletes its own request after 60 s and reboots by itself. One older
 	// than this was left by a GAP that died waiting, so it is only deleted.
 	requestStaleSec = 120
-	updatingSec     = 120 // how long GAP's update marker holds watch mode back
+	updatingSec     = 120       // how long GAP's update marker holds watch mode back
 	stuckEvery      = time.Hour // at most one restart per hour for a stuck start
 )
 
@@ -197,8 +197,15 @@ func decide(st watchState, o watchObs, now time.Time, lim WatchLimits, host host
 		if o.RequestReason != "" {
 			why += " (" + o.RequestReason + ")"
 		}
-		if ok, _ := emuAllowed(st, now, lim, host); ok {
+		ok, whyNot := emuAllowed(st, now, lim, host)
+		if ok {
 			return decision{Act: watchEmulator, Take: true, Why: why + ". Restarting the emulator."}
+		}
+		if host.Local && host.TCP && !host.Mapped {
+			// A PC emulator this computer can't restart: restarting Android from inside
+			// can freeze it (MuMu) with nothing to recover it, so the request is only
+			// taken; GAP reports the restart failed.
+			return decision{Act: watchWait, Take: true, Why: why + ", but this emulator can't be restarted from here: " + orDash(whyNot) + " Not restarting Android, which can freeze a PC emulator."}
 		}
 		return decision{Act: watchReboot, Take: true, Why: why + ". Restarting Android."}
 	}

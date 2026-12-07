@@ -133,7 +133,7 @@ func TestDecide(t *testing.T) {
 
 		// 1. GAP's restart request.
 		{"request, emulator mapped", watchState{}, request, mapped, watchEmulator, true, "GAP asked for a restart (command)"},
-		{"request, no emulator", watchState{}, request, unmapped, watchReboot, true, "Restarting Android"},
+		{"request, no emulator: dropped, never a guest reboot", watchState{}, request, unmapped, watchWait, true, "Not restarting Android"},
 		{"request, remote", watchState{}, request, remote, watchReboot, true, "Restarting Android"},
 		{"request, emulator limit reached", watchState{EmuRestarts: times(3, time.Hour)}, request, mapped, watchReboot, true, ""},
 		{"request left by a GAP that died", watchState{}, with(func(o *watchObs) { o.RequestAt = dev - 130 }), mapped, watchTake, false, "Dropped a restart request"},
@@ -141,7 +141,7 @@ func TestDecide(t *testing.T) {
 		{"request at 55 s: left to GAP", watchState{}, with(func(o *watchObs) { o.RequestAt = dev - 55 }), mapped, watchWait, false, "restarts by itself"},
 		{"request at 90 s: left to GAP", watchState{}, with(func(o *watchObs) { o.RequestAt = dev - 90 }), mapped, watchWait, false, "restarts by itself"},
 		{"request at 50 s", watchState{}, with(func(o *watchObs) { o.RequestAt = dev - 50 }), mapped, watchEmulator, true, ""},
-		{"request beats a stopped GAP", watchState{}, with(func(o *watchObs) { o.RequestAt, o.Running = dev-1, false }), unmapped, watchReboot, true, ""},
+		{"request beats a stopped GAP", watchState{}, with(func(o *watchObs) { o.RequestAt, o.Running = dev-1, false }), unmapped, watchWait, true, ""},
 
 		// 2. GAP not running.
 		{"booting", watchState{}, with(func(o *watchObs) { o.Booted, o.Running, o.Uptime = false, false, 100 }), mapped, watchWait, false, "Android is starting"},
@@ -381,10 +381,10 @@ func TestWatchCheckTakesRequest(t *testing.T) {
 	s.watch.check(context.Background(), "127.0.0.1:16384", "device")
 	b, _ := os.ReadFile(calls)
 	log := string(b)
-	take := strings.Index(log, "watch --take")
-	reboot := strings.Index(log, "-s 127.0.0.1:16384 reboot")
-	if take < 0 || reboot < take {
-		t.Fatalf("the request is taken, then Android restarted (no emulator here): %s", log)
+	// No emulator here to restart, and a reboot from inside can freeze a PC emulator:
+	// the request is taken and Android is left alone.
+	if !strings.Contains(log, "watch --take") || strings.Contains(log, "-s 127.0.0.1:16384 reboot") {
+		t.Fatalf("the request is taken, and Android not restarted: %s", log)
 	}
 }
 
