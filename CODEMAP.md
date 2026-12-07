@@ -148,6 +148,7 @@ starter is the long form.
 | `internal/starter/update.go` | `Updater` and the `/update` routes: the program's and the bundle's updates, the restart code; `autoUpdate`, the hourly install and the restart at a quiet moment |
 | `internal/starter/bundle.go` | Updating the bundle's own scripts from `starter-version.txt`: staged, then swapped in |
 | `internal/starter/watch.go` | `Watcher`: watch mode's loop over `watch.json`, `gap-service.sh watch`, acting on a decision |
+| `internal/starter/watchhelp.go` | Restart help: which MuMu instances get it, the one-per-computer lease, `watch-state.json`, the `watch.log` migration |
 | `internal/starter/watchpolicy.go` | `observe`, `decide`, `record`, `WatchLimits`: watch mode's pure, table-tested policy |
 | `internal/starter/emulators.go` | The `Emulator` interface, serial → instance mapping, the emulators' list parsers |
 | `internal/starter/emu_windows.go` | Windows: PowerShell, processes, finding a tool, the emulator list |

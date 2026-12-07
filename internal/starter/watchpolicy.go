@@ -103,6 +103,10 @@ type watchState struct {
 	EmuPending  bool        // the last emulator restart has not been seen to work yet
 	EmuFailures int         // emulator restarts in a row that did not bring the device back
 	StuckAt     time.Time   // the last restart for Android stuck while starting
+	// StartAfter: an emulator restart this program did, from boot StartFrom. Restart
+	// help starts GAP once in the next boot; cleared once GAP runs or was started.
+	StartAfter bool
+	StartFrom  string
 }
 
 // hostInfo is what this computer can do about the device beyond adb.
@@ -152,8 +156,9 @@ const (
 	// GAP deletes its own request after 60 s and reboots by itself. One older
 	// than this was left by a GAP that died waiting, so it is only deleted.
 	requestStaleSec = 120
-	updatingSec     = 120       // how long GAP's update marker holds watch mode back
-	stuckEvery      = time.Hour // at most one restart per hour for a stuck start
+	updatingSec     = 120              // how long GAP's update marker holds watch mode back
+	stuckEvery      = time.Hour        // at most one restart per hour for a stuck start
+	startAfterFor   = 15 * time.Minute // restart help starts GAP within this of its own restart
 )
 
 // observe folds one check into the state. Pure: now is the computer's clock.
@@ -179,6 +184,9 @@ func observe(st watchState, o watchObs, now time.Time) watchState {
 		st.Rooted = true
 	}
 	st.DeadSince, st.RebootTried = time.Time{}, false
+	if st.StartAfter && (o.BootID != st.StartFrom && o.Running || now.Sub(st.EmuAt) > startAfterFor) {
+		st.StartAfter = false
+	}
 	if st.EmuPending && o.Booted {
 		st.EmuPending, st.EmuFailures = false, 0
 	}
@@ -192,56 +200,19 @@ func decide(st watchState, o watchObs, now time.Time, lim WatchLimits, host host
 		return decideDead(st, o, now, lim, host)
 	}
 	// 1. GAP asked for a restart (gap-watch/request).
-	if o.RequestAt > 0 {
-		age := o.Now - o.RequestAt
-		if age > requestStaleSec || age < -60 {
-			return decision{Act: watchTake, Why: fmt.Sprintf("Dropped a restart request from %s ago.", ago(age))}
-		}
-		if age > int64(lim.RequestMaxAgeSec) {
-			// Too late to take: GAP may stop waiting before it sees the request
-			// gone, and then both would restart it. GAP restarts it by itself.
-			return decision{Why: fmt.Sprintf("GAP asked for a restart %s ago and restarts by itself.", ago(age))}
-		}
-		why := "GAP asked for a restart"
-		if o.RequestReason != "" {
-			why += " (" + o.RequestReason + ")"
-		}
-		ok, whyNot := emuAllowed(st, now, lim, host)
-		if ok {
-			return decision{Act: watchEmulator, Take: true, NoReboot: guestRebootFreezes(host), Why: why + ". Restarting the emulator."}
-		}
-		if host.TCP || guestRebootFreezes(host) {
-			// GAP asks only while the stamp says the emulator can be restarted from
-			// here (--host-restart). That changed since, and adb reboot can freeze a
-			// PC emulator, so the request is only taken: GAP reports the restart failed.
-			return decision{Act: watchWait, Take: true, Why: why + ", but this emulator can't be restarted from here now: " + orDash(whyNot) + " Not restarting Android."}
-		}
-		return decision{Act: watchReboot, Take: true, Why: why + ". Restarting Android."}
+	if d, ok := decideRequest(st, o, now, lim, host); ok {
+		return d
 	}
 	if !o.Booted {
 		return decideBooting(st, o, now, lim, host)
 	}
 	// GAP is restarting itself on a new build: starting it now would race its own restart.
-	if o.UpdatingAt > 0 {
-		if age := o.Now - o.UpdatingAt; age >= -60 && age < updatingSec {
-			return decision{Why: "GAP is updating itself. Checking again shortly."}
-		}
+	if updating(o) {
+		return decision{Why: "GAP is updating itself. Checking again shortly."}
 	}
 	// 2. GAP is not running: after a reboot, or it stopped.
 	if !o.Running {
-		switch {
-		case st.UserStopped:
-			return decision{Why: "GAP was stopped on this page. Start service to keep it running again."}
-		case st.Rooted:
-			return decision{Why: "Rooted device: the app starts GAP itself."}
-		case o.Uptime < int64(lim.StartAfterBootSec):
-			return decision{Why: "Android just started. Starting GAP in a moment."}
-		case len(st.Starts) >= lim.StartsPerHour:
-			return decision{Why: fmt.Sprintf("GAP was started %d times this hour. Waiting before trying again.", len(st.Starts))}
-		case now.Sub(lastStart(st)) < startMinGap:
-			return decision{Why: "GAP was just started. Checking again shortly."}
-		}
-		return decision{Act: watchStart, Why: "GAP is not running. Starting it."}
+		return decideStart(st, o, now, lim)
 	}
 	// 3. GAP runs but its alive stamp is old: it froze. A root service is the app's.
 	if o.Alive > 0 && o.UID != "0" {
@@ -255,6 +226,92 @@ func decide(st watchState, o watchObs, now time.Time, lim WatchLimits, host host
 		}
 	}
 	return decision{Why: "GAP is running."}
+}
+
+// decideHelp is restart help, what a MuMu emulator gets without watch mode: GAP's
+// restart requests are served, and GAP is started once after a restart this
+// program did. Nothing else: no start after an ordinary boot, no frozen-GAP
+// restart, no recovery while adb cannot reach it, never adb reboot.
+func decideHelp(st watchState, o watchObs, now time.Time, lim WatchLimits, host hostInfo) decision {
+	if !o.Reachable {
+		if now.Before(st.GraceUntil) {
+			return decision{Why: "Restarting. Waiting for it to come back."}
+		}
+		return decision{Why: "adb cannot reach it. Restart help waits; watch mode would recover it."}
+	}
+	if d, ok := decideRequest(st, o, now, lim, host); ok {
+		if d.Act == watchReboot { // not MuMu: restart help never runs adb reboot
+			d = decision{Act: watchWait, Take: true, Why: "GAP asked for a restart, but restart help never restarts Android from inside."}
+		}
+		return d
+	}
+	if !o.Booted {
+		return decision{Why: "Android is starting."}
+	}
+	if updating(o) {
+		return decision{Why: "GAP is updating itself."}
+	}
+	if !o.Running {
+		if st.StartAfter && o.BootID != st.StartFrom {
+			return decideStart(st, o, now, lim)
+		}
+		return decision{Why: "GAP is not running. Restart help starts it only after a restart it did; watch mode keeps it running."}
+	}
+	return decision{Why: "Ready: the companion's Restart restarts this emulator from here."}
+}
+
+// decideRequest serves GAP's restart request (gap-watch/request); ok is false without one.
+func decideRequest(st watchState, o watchObs, now time.Time, lim WatchLimits, host hostInfo) (decision, bool) {
+	if o.RequestAt > 0 {
+		age := o.Now - o.RequestAt
+		if age > requestStaleSec || age < -60 {
+			return decision{Act: watchTake, Why: fmt.Sprintf("Dropped a restart request from %s ago.", ago(age))}, true
+		}
+		if age > int64(lim.RequestMaxAgeSec) {
+			// Too late to take: GAP may stop waiting before it sees the request
+			// gone, and then both would restart it. GAP restarts it by itself.
+			return decision{Why: fmt.Sprintf("GAP asked for a restart %s ago and restarts by itself.", ago(age))}, true
+		}
+		why := "GAP asked for a restart"
+		if o.RequestReason != "" {
+			why += " (" + o.RequestReason + ")"
+		}
+		ok, whyNot := emuAllowed(st, now, lim, host)
+		if ok {
+			return decision{Act: watchEmulator, Take: true, NoReboot: guestRebootFreezes(host), Why: why + ". Restarting the emulator."}, true
+		}
+		if host.TCP || guestRebootFreezes(host) {
+			// GAP asks only while the stamp says the emulator can be restarted from
+			// here (--host-restart). That changed since, and adb reboot can freeze a
+			// PC emulator, so the request is only taken: GAP reports the restart failed.
+			return decision{Act: watchWait, Take: true, Why: why + ", but this emulator can't be restarted from here now: " + orDash(whyNot) + " Not restarting Android."}, true
+		}
+		return decision{Act: watchReboot, Take: true, Why: why + ". Restarting Android."}, true
+	}
+	return decision{}, false
+}
+
+// updating: GAP's update marker is fresh, so it restarts itself on a new build.
+func updating(o watchObs) bool {
+	age := o.Now - o.UpdatingAt
+	return o.UpdatingAt > 0 && age >= -60 && age < updatingSec
+}
+
+// decideStart starts a GAP that is not running, within the limits.
+func decideStart(st watchState, o watchObs, now time.Time, lim WatchLimits) decision {
+	switch {
+	case st.UserStopped:
+		return decision{Why: "GAP was stopped on this page. Start service to keep it running again."}
+	case st.Rooted:
+		return decision{Why: "Rooted device: the app starts GAP itself."}
+	case o.Uptime < int64(lim.StartAfterBootSec):
+		return decision{Why: "Android just started. Starting GAP in a moment."}
+	case len(st.Starts) >= lim.StartsPerHour:
+		return decision{Why: fmt.Sprintf("GAP was started %d times this hour. Waiting before trying again.", len(st.Starts))}
+	case now.Sub(lastStart(st)) < startMinGap:
+		return decision{Why: "GAP was just started. Checking again shortly."}
+	}
+	return decision{Act: watchStart, Why: "GAP is not running. Starting it."}
 }
 
 // decideBooting waits while Android starts, and restarts it when it stays on
@@ -355,6 +412,7 @@ func record(st watchState, d decision, ok bool, now time.Time) watchState {
 	switch d.Act {
 	case watchStart:
 		st.Starts = append(st.Starts, now)
+		st.StartAfter = false
 	case watchForceStart:
 		st.ForceStarts = append(st.ForceStarts, now)
 	case watchConnect:
@@ -368,6 +426,7 @@ func record(st watchState, d decision, ok bool, now time.Time) watchState {
 		st.GraceUntil = now.Add(watchGrace)
 		if ok {
 			st.EmuPending = true
+			st.StartAfter, st.StartFrom = true, st.BootID
 		} else {
 			st.EmuFailures++
 		}

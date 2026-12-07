@@ -54,7 +54,9 @@ live log holds a per-device lock, since a probe would otherwise re-push the
 device script mid-run. `go test ./internal/starter` drives it through a fake adb.
 
 Watch mode (`watch.go`): a 15 s loop over the serials turned on in
-`<bundle>/watch.json`, one goroutine per device, each skipping the device
+`<bundle>/watch.json`, plus restart help's devices (`watchhelp.go`: running MuMu
+instances with GAP, worked out once a minute on their own ports, run through
+`decideHelp` instead of `decide`), one goroutine per device, each skipping the device
 while an action holds its lock. It runs `gap-service.sh watch` (pushing the
 script only when the bundle's copy changed or the device's copy is missing or
 another version). Only adb failing (a timeout, or adb's own `error:`) counts as

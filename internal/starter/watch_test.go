@@ -319,7 +319,9 @@ case "$1" in
       *" watch --emulator"*) printf 'proto=1\nrc=0\n' ;;
       *" watch"*) cat "$FAKE_WATCH" ;;
       *" start"*) printf 'proto=1\nrunning=0\nstep=launch\nrunning=1\nrc=0\n' ;;
-      *boot_id*) [ "$SERIAL" = "$FAKE_BOOT_SERIAL" ] && echo "$FAKE_BOOT" ;;
+      *boot_id*)
+        [ "$SERIAL" = "$FAKE_BOOT_SERIAL" ] && echo "$FAKE_BOOT"
+        case "$2" in *"pm path"*) [ -n "$FAKE_PM" ] && echo "package:/data/app/gap/base.apk" ;; esac ;;
       *MuMuShared*) [ -n "$FAKE_MUMU" ] && echo mumu ;;
     esac ;;
 esac
@@ -344,12 +346,14 @@ func watchStarter(t *testing.T, reply string) (*Starter, string) {
 	t.Setenv("FAKE_BOOT_SERIAL", "")
 	t.Setenv("FAKE_BOOT", "")
 	t.Setenv("FAKE_MUMU", "")
+	t.Setenv("FAKE_PM", "")
 	s, err := New(dir, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.adbPath = adb
 	s.watch.emus = nil
+	s.watch.leasePath = filepath.Join(dir, "lease")
 	return s, calls
 }
 
@@ -361,9 +365,9 @@ func TestWatchCheckStartsGAP(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	s.watch.check(ctx, serial, "device")
+	s.watch.check(ctx, serial, "device", nil)
 	_ = os.WriteFile(os.Getenv("FAKE_WATCH"), []byte(strings.Replace(reply, "running=0", "running=1", 1)), 0o644)
-	s.watch.check(ctx, serial, "device")
+	s.watch.check(ctx, serial, "device", nil)
 
 	b, _ := os.ReadFile(calls)
 	log := string(b)
@@ -385,7 +389,7 @@ func TestWatchCheckStartsGAP(t *testing.T) {
 	// Stop on the page: watch mode leaves it stopped.
 	_ = os.WriteFile(os.Getenv("FAKE_WATCH"), []byte(reply), 0o644)
 	s.watch.setUserStopped(serial, true)
-	s.watch.check(ctx, serial, "device")
+	s.watch.check(ctx, serial, "device", nil)
 	if v := s.watch.view(serial); !strings.Contains(v.Device.Status, "stopped on this page") {
 		t.Fatalf("after Stop: %q", v.Device.Status)
 	}
@@ -394,7 +398,7 @@ func TestWatchCheckStartsGAP(t *testing.T) {
 func TestWatchCheckTakesRequest(t *testing.T) {
 	reply := "proto=1\nnow=1000\nboot_id=b1\nbooted=1\nuptime=900\nrunning=1\nuid=2000\nalive=995\nalive_active=1\nrequest=995 slow\nrc=0\n"
 	s, calls := watchStarter(t, reply)
-	s.watch.check(context.Background(), "127.0.0.1:16384", "device")
+	s.watch.check(context.Background(), "127.0.0.1:16384", "device", nil)
 	b, _ := os.ReadFile(calls)
 	log := string(b)
 	// No emulator here to restart, and a reboot from inside can freeze a PC emulator:
@@ -408,7 +412,7 @@ func TestWatchCheckSkipsBusyDevice(t *testing.T) {
 	s, calls := watchStarter(t, "")
 	lock := s.deviceLock("127.0.0.1:16384")
 	lock.Lock()
-	s.watch.check(context.Background(), "127.0.0.1:16384", "device")
+	s.watch.check(context.Background(), "127.0.0.1:16384", "device", nil)
 	lock.Unlock()
 	if b, _ := os.ReadFile(calls); len(b) != 0 {
 		t.Fatalf("a busy device is not touched: %s", b)
@@ -417,7 +421,7 @@ func TestWatchCheckSkipsBusyDevice(t *testing.T) {
 
 func TestWatchOldDeviceScript(t *testing.T) {
 	s, _ := watchStarter(t, "proto=1\nerr=bad-usage\nmsg=unknown option: watch\nrc=2\n")
-	s.watch.check(context.Background(), "127.0.0.1:16384", "device")
+	s.watch.check(context.Background(), "127.0.0.1:16384", "device", nil)
 	if v := s.watch.view("127.0.0.1:16384"); !strings.Contains(v.Device.Status, "no watch mode yet") {
 		t.Fatalf("status: %q", v.Device.Status)
 	}
@@ -425,10 +429,11 @@ func TestWatchOldDeviceScript(t *testing.T) {
 
 // fakeEmu is one running instance on 127.0.0.1:16384 whose Restart fails or not.
 type fakeEmu struct {
-	err    error
-	ctxErr error  // ctx.Err() when Restart ran
-	host   string // "" is mumu
-	ran    bool
+	err     error
+	ctxErr  error  // ctx.Err() when Restart ran
+	host    string // "" is mumu
+	ran     bool
+	stopped bool // its one instance is not running
 }
 
 func (f *fakeEmu) Host() string {
@@ -439,8 +444,8 @@ func (f *fakeEmu) Host() string {
 }
 func (*fakeEmu) Label() string    { return "Fake Player" }
 func (f *fakeEmu) Find() Emulator { return f }
-func (*fakeEmu) Instances(context.Context) ([]EmuInstance, error) {
-	return []EmuInstance{{ID: "0", Name: "one", Port: 16384, Running: true}}, nil
+func (f *fakeEmu) Instances(context.Context) ([]EmuInstance, error) {
+	return []EmuInstance{{ID: "0", Name: "one", Port: 16384, Running: !f.stopped}}, nil
 }
 func (f *fakeEmu) Restart(ctx context.Context, _ EmuInstance, _ func(string)) error {
 	f.ctxErr, f.ran = ctx.Err(), true
@@ -456,7 +461,7 @@ func TestWatchRequestEmulatorFailsThenReboots(t *testing.T) {
 	s.watch.emus = []Emulator{&fakeEmu{err: errors.New("instance 0 did not shut down"), host: "ldplayer"}}
 	const serial = "127.0.0.1:16384"
 	s.watch.refreshEmus(context.Background(), true) // as tick() does
-	s.watch.check(context.Background(), serial, "device")
+	s.watch.check(context.Background(), serial, "device", nil)
 	b, _ := os.ReadFile(calls)
 	log := string(b)
 	take := strings.Index(log, "watch --take")
@@ -479,7 +484,7 @@ func TestWatchRequestMuMuFailsNoReboot(t *testing.T) {
 	s.watch.emus = []Emulator{&fakeEmu{err: errors.New("MuMu instance 0 did not shut down")}}
 	const serial = "127.0.0.1:16384"
 	s.watch.refreshEmus(context.Background(), true)
-	s.watch.check(context.Background(), serial, "device")
+	s.watch.check(context.Background(), serial, "device", nil)
 	b, _ := os.ReadFile(calls)
 	if log := string(b); !strings.Contains(log, "watch --take") || strings.Contains(log, "-s "+serial+" reboot") {
 		t.Fatalf("taken, and no adb reboot: %s", log)
@@ -502,7 +507,7 @@ func TestWatchTellsGAPHostRestart(t *testing.T) {
 		s, calls := watchStarter(t, "proto=1\nnow=1000\nboot_id=b1\nbooted=1\nuptime=900\nrunning=1\nuid=2000\nalive=995\nalive_active=1\nrc=0\n")
 		s.watch.emus = c.emus
 		s.watch.refreshEmus(context.Background(), true)
-		s.watch.check(context.Background(), "127.0.0.1:16384", "device")
+		s.watch.check(context.Background(), "127.0.0.1:16384", "device", nil)
 		if b, _ := os.ReadFile(calls); !strings.Contains(string(b), "watch "+c.want) {
 			t.Fatalf("want %s: %s", c.want, b)
 		}
@@ -631,7 +636,7 @@ func aliasNeedsConfirming(t *testing.T, serial string) {
 func TestWatchRequestNotTaken(t *testing.T) {
 	s, calls := watchStarter(t, requestReply)
 	t.Setenv("FAKE_TAKE_FAIL", "1")
-	s.watch.check(context.Background(), "127.0.0.1:16384", "device")
+	s.watch.check(context.Background(), "127.0.0.1:16384", "device", nil)
 	b, _ := os.ReadFile(calls)
 	if strings.Contains(string(b), " reboot") {
 		t.Fatalf("restarted although GAP will: %s", b)
@@ -646,7 +651,7 @@ func TestWatchPushFails(t *testing.T) {
 	s, calls := watchStarter(t, requestReply)
 	t.Setenv("FAKE_PUSH_FAIL", "1")
 	const serial = "127.0.0.1:16384"
-	s.watch.check(context.Background(), serial, "device")
+	s.watch.check(context.Background(), serial, "device", nil)
 	s.watch.mu.Lock()
 	d := s.watch.devs[serial]
 	dead, status := d.state.DeadSince, d.status
@@ -663,7 +668,7 @@ func TestWatchPushFails(t *testing.T) {
 func TestWatchAdbErrorIsDead(t *testing.T) {
 	s, _ := watchStarter(t, "error: closed\n")
 	const serial = "127.0.0.1:16384"
-	s.watch.check(context.Background(), serial, "device")
+	s.watch.check(context.Background(), serial, "device", nil)
 	s.watch.mu.Lock()
 	dead := s.watch.devs[serial].state.DeadSince
 	s.watch.mu.Unlock()
@@ -677,9 +682,9 @@ func TestWatchRepushesOverwrittenScript(t *testing.T) {
 	s, calls := watchStarter(t, requestReply)
 	const serial = "127.0.0.1:16384"
 	t.Setenv("FAKE_TAKE_FAIL", "1") // keep it from acting
-	s.watch.check(context.Background(), serial, "device")
+	s.watch.check(context.Background(), serial, "device", nil)
 	_ = os.WriteFile(os.Getenv("FAKE_WATCH"), []byte("proto=1\nerr=bad-usage\nmsg=unknown verb\nrc=2\n"), 0o644)
-	s.watch.check(context.Background(), serial, "device")
+	s.watch.check(context.Background(), serial, "device", nil)
 	b, _ := os.ReadFile(calls)
 	if n := strings.Count(string(b), " push "); n != 2 {
 		t.Fatalf("pushes: %d\n%s", n, b)

@@ -30,7 +30,11 @@ const (
 	emuFindFor   = 10 * time.Minute
 )
 
+const watchConfigVersion = 2
+
 const watchHelp = "Watch mode keeps GAP running on the devices turned on under devices, while the starter runs. " +
+	"devices: on true = watch mode, false = off (no restart help either); a device not listed gets restart help when it is a running MuMu instance with GAP. " +
+	"restartHelp: mumu = the companion's Restart restarts running MuMu instances from here, and GAP is started after it; off = not. " +
 	"limits: startAfterBootSec = wait after Android starts before starting GAP; startsPerHour = most starts of a stopped GAP; " +
 	"aliveStaleSec = GAP not answering this long counts as frozen; forceStartsPerHour = most restarts of a frozen GAP (0 = never); " +
 	"adbDeadSec = adb unable to reach the device this long before recovering (adb connect, adb reboot, then the emulator); " +
@@ -40,8 +44,12 @@ const watchHelp = "Watch mode keeps GAP running on the devices turned on under d
 
 type watchConfig struct {
 	Devices map[string]watchDeviceConfig `json:"devices"`
-	Limits  WatchLimits                  `json:"limits"`
-	Help    string                       `json:"help"`
+	// RestartHelp: "mumu" (default) serves the companion's Restart on running MuMu
+	// instances without watch mode (watchhelp.go); "off" does not.
+	RestartHelp string      `json:"restartHelp"`
+	Limits      WatchLimits `json:"limits"`
+	Help        string      `json:"help"`
+	Version     int         `json:"version"` // 2: off is kept as on:false (since restart help)
 }
 
 type watchDeviceConfig struct {
@@ -49,7 +57,7 @@ type watchDeviceConfig struct {
 }
 
 func defaultWatchConfig() watchConfig {
-	return watchConfig{Devices: map[string]watchDeviceConfig{}, Limits: defaultWatchLimits(), Help: watchHelp}
+	return watchConfig{Devices: map[string]watchDeviceConfig{}, RestartHelp: "mumu", Limits: defaultWatchLimits(), Help: watchHelp, Version: watchConfigVersion}
 }
 
 // watchEvent is one thing watch mode did, for the page and watch.log.
@@ -92,6 +100,15 @@ type Watcher struct {
 	found   []emuFound
 	foundAt time.Time
 	finding bool
+	cfgOK   bool // watch.json parsed at least once: restart help stays off until it has
+
+	helpAt     time.Time
+	helped     map[string]helped // own serial -> device restart help runs on
+	helpWhy    string            // why it runs on none, when it doesn't run at all
+	helpNot    map[string]string // own serial -> why not
+	leasePath  string
+	statePath  string
+	stateSaved string
 
 	emuMu       sync.Mutex // one emulator listing at a time
 	installed   []Emulator
@@ -102,9 +119,11 @@ type Watcher struct {
 
 func newWatcher(s *Starter) *Watcher {
 	w := &Watcher{s: s, path: filepath.Join(s.bundle, "watch.json"), logPath: filepath.Join(s.bundle, "watch.log"),
-		emus: hostEmulators(), cfg: defaultWatchConfig(), devs: map[string]*watchDevice{}, pushed: map[string]string{}}
+		emus: hostEmulators(), cfg: defaultWatchConfig(), devs: map[string]*watchDevice{}, pushed: map[string]string{},
+		leasePath: defaultLeasePath(), statePath: filepath.Join(s.bundle, "watch-state.json")}
 	w.mu.Lock()
 	w.load()
+	w.loadState()
 	w.mu.Unlock()
 	return w
 }
@@ -130,7 +149,8 @@ func (w *Watcher) start() {
 func (w *Watcher) load() {
 	st, err := os.Stat(w.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		w.cfgErr = ""
+		w.cfgErr, w.cfgOK = "", true
+		w.seedOffs()
 		_ = w.save() // best effort: a bundle on read-only media just keeps the defaults
 		return
 	}
@@ -144,6 +164,7 @@ func (w *Watcher) load() {
 		return
 	}
 	cfg := defaultWatchConfig() // keys missing from the file keep their defaults
+	cfg.Version = 0             // but a file without one is from before restart help
 	if err := json.Unmarshal(b, &cfg); err != nil {
 		w.cfgErr = "watch.json has a mistake, so the last good settings are in use: " + err.Error()
 		w.logLine("", w.cfgErr)
@@ -154,7 +175,16 @@ func (w *Watcher) load() {
 	}
 	cfg.Limits = cfg.Limits.clamped()
 	cfg.Help = watchHelp
-	w.cfg, w.cfgErr = cfg, ""
+	if cfg.RestartHelp != "off" {
+		cfg.RestartHelp = "mumu"
+	}
+	old := cfg.Version < watchConfigVersion
+	cfg.Version = watchConfigVersion
+	w.cfg, w.cfgErr, w.cfgOK = cfg, "", true
+	if old { // written before restart help, or by an older starter
+		w.seedOffs()
+		_ = w.save()
+	}
 }
 
 // save writes watch.json through a temp file. Caller holds mu.
@@ -199,12 +229,64 @@ func (w *Watcher) saveOn(serial string, on bool) error {
 		d.state.UserStopped, d.state.EmuFailures = false, 0
 		d.status = "Checking …"
 	} else {
-		delete(w.cfg.Devices, serial)
+		// Kept as off, and for the MuMu instance too, so restart help stays off
+		// whichever serial the device shows up as.
+		w.cfg.Devices[serial] = watchDeviceConfig{On: false}
+		if inst := w.instOfLocked(serial); inst != "" {
+			w.cfg.Devices[instKey(inst)] = watchDeviceConfig{On: false}
+		}
 	}
+	w.helpAt = time.Time{} // work restart help out again
 	if err := w.save(); err != nil {
 		return errors.New("Could not save watch.json: " + err.Error())
 	}
 	return nil
+}
+
+// setAuto forgets a device's explicit entries: restart help applies again where it can.
+func (w *Watcher) setAuto(serial string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.load()
+	if w.cfgErr != "" {
+		return errors.New(w.cfgErr + "\nFix or delete watch.json in the starter folder, then try again.")
+	}
+	delete(w.cfg.Devices, serial)
+	if inst := w.instOfLocked(serial); inst != "" {
+		delete(w.cfg.Devices, instKey(inst))
+		if port := w.instPortLocked(inst); port != 0 {
+			delete(w.cfg.Devices, ownSerial(EmuInstance{Port: port}))
+		}
+	}
+	w.helpAt = time.Time{}
+	if err := w.save(); err != nil {
+		return errors.New("Could not save watch.json: " + err.Error())
+	}
+	return nil
+}
+
+// instOfLocked is the MuMu instance a serial maps to, "" when none. Caller holds mu.
+func (w *Watcher) instOfLocked(serial string) string {
+	if m := w.mappingLocked(serial); m.Match != nil && m.Match.Host == "mumu" {
+		return m.Match.ID
+	}
+	for own, h := range w.helped {
+		if own == serial || contains(h.twins, serial) {
+			return h.inst
+		}
+	}
+	return ""
+}
+
+func (w *Watcher) instPortLocked(inst string) int {
+	for _, f := range w.found {
+		for _, in := range f.Inst {
+			if f.Host == "mumu" && in.ID == inst {
+				return in.Port
+			}
+		}
+	}
+	return 0
 }
 
 func (w *Watcher) isOn(serial string) bool {
@@ -241,7 +323,14 @@ func (w *Watcher) tick(ctx context.Context) {
 		}
 	}
 	w.mu.Unlock()
-	if len(serials) == 0 || w.s.adb() == "" {
+	if w.s.adb() == "" {
+		return
+	}
+	help := map[string]helped{}
+	if len(w.emus) > 0 { // restart help: only where an emulator family is supported
+		help = w.helpScan(ctx)
+	}
+	if len(serials) == 0 && len(help) == 0 {
 		return
 	}
 	states := map[string]string{}
@@ -249,7 +338,19 @@ func (w *Watcher) tick(ctx context.Context) {
 		states[d.serial] = d.state
 	}
 	w.refreshEmus(ctx, false)
+	type job struct {
+		serial string
+		help   *helped
+	}
+	var jobs []job
 	for _, serial := range serials {
+		jobs = append(jobs, job{serial: serial})
+	}
+	for own, h := range help {
+		jobs = append(jobs, job{own, &h})
+	}
+	for _, j := range jobs {
+		serial := j.serial
 		w.mu.Lock()
 		d := w.dev(serial)
 		busy := d.busy
@@ -264,7 +365,7 @@ func (w *Watcher) tick(ctx context.Context) {
 				d.busy = false
 				w.mu.Unlock()
 			}()
-			w.check(ctx, serial, states[serial])
+			w.check(ctx, serial, states[serial], j.help)
 		}()
 	}
 }
@@ -284,15 +385,28 @@ func (w *Watcher) working() string {
 
 // check looks at one device and does what decide() says. It holds the device
 // lock, and skips the device while a page action holds it.
-func (w *Watcher) check(ctx context.Context, serial, adbState string) {
-	lock := w.s.deviceLock(serial)
-	if !lock.TryLock() {
-		w.mu.Lock()
-		w.dev(serial).status = "An action is running on this device. Checking again shortly."
-		w.mu.Unlock()
-		return
+// help is set for restart help (decideHelp): its twins' locks are taken too.
+func (w *Watcher) check(ctx context.Context, serial, adbState string, help *helped) {
+	serials := []string{serial}
+	if help != nil {
+		serials = append(serials, help.twins...)
 	}
-	defer lock.Unlock()
+	for i, sr := range serials {
+		if !w.s.deviceLock(sr).TryLock() {
+			for _, held := range serials[:i] {
+				w.s.deviceLock(held).Unlock()
+			}
+			w.mu.Lock()
+			w.dev(serial).status = "An action is running on this device. Checking again shortly."
+			w.mu.Unlock()
+			return
+		}
+	}
+	defer func() {
+		for _, sr := range serials {
+			w.s.deviceLock(sr).Unlock()
+		}
+	}()
 
 	// Tell GAP, in the stamp, whether a restart request would be served (--host-restart).
 	w.mu.Lock()
@@ -303,7 +417,9 @@ func (w *Watcher) check(ctx context.Context, serial, adbState string) {
 		w.mu.Lock()
 		w.dev(serial).emu = o.Emu
 		w.mu.Unlock()
-		w.confirmAlias(ctx, serial, o.BootID)
+		if help == nil {
+			w.confirmAlias(ctx, serial, o.BootID)
+		}
 	}
 	now := time.Now()
 	w.mu.Lock()
@@ -317,6 +433,9 @@ func (w *Watcher) check(ctx context.Context, serial, adbState string) {
 	d.state = observe(d.state, o, now)
 	m := w.mappingLocked(serial)
 	dec := decide(d.state, o, now, w.cfg.Limits, w.hostLocked(serial))
+	if help != nil {
+		dec = decideHelp(d.state, o, now, w.cfg.Limits, w.hostLocked(serial))
+	}
 	sent := d.emuSent
 	w.mu.Unlock()
 
@@ -349,6 +468,7 @@ func (w *Watcher) check(ctx context.Context, serial, adbState string) {
 	case !res.ok:
 		d.status += " That did not work; watch.log has the details."
 	}
+	w.saveStateLocked()
 	w.mu.Unlock()
 }
 
@@ -818,7 +938,8 @@ type watchView struct {
 	Log    string           `json:"log"`
 	Error  string           `json:"error,omitempty"`
 	Every  int              `json:"everySec"`
-	On     []string         `json:"on"` // the watched serials
+	On     []string         `json:"on"`   // the watched serials
+	Help   []string         `json:"help"` // the own serials restart help runs on
 	Limits WatchLimits      `json:"limits"`
 	Device *watchDeviceView `json:"device,omitempty"`
 }
@@ -830,6 +951,11 @@ type watchDeviceView struct {
 	Checked *time.Time   `json:"checked,omitempty"`
 	Mapping hostMapping  `json:"mapping"`
 	Events  []watchEvent `json:"events"` // newest first
+	// Restart help, when watch mode is not on: "on" (HelpStatus is its line),
+	// "off" (turned off for this device: Automatic brings it back), else "".
+	Help       string `json:"help,omitempty"`
+	HelpStatus string `json:"helpStatus,omitempty"`
+	HelpWhy    string `json:"helpWhy,omitempty"` // why it does not apply
 }
 
 // view is GET /api/starter/watch. It never runs adb; a stale emulator listing
@@ -844,9 +970,15 @@ func (w *Watcher) view(serial string) watchView {
 		}
 	}
 	sort.Strings(v.On)
+	v.Help = []string{}
+	for own := range w.helped {
+		v.Help = append(v.Help, own)
+	}
+	sort.Strings(v.Help)
 	stale := !w.finding && (w.foundAt.IsZero() || time.Since(w.foundAt) > emuCacheFor)
 	if serial != "" {
 		dv := &watchDeviceView{Serial: serial, On: w.cfg.Devices[serial].On, Mapping: w.mappingLocked(serial), Events: []watchEvent{}}
+		w.helpViewLocked(dv)
 		if d, ok := w.devs[serial]; ok {
 			dv.Status = d.status
 			if !d.checked.IsZero() {
@@ -874,4 +1006,35 @@ func (w *Watcher) view(serial string) watchView {
 		}()
 	}
 	return v
+}
+
+// helpViewLocked fills in restart help for the page's device. Caller holds mu.
+func (w *Watcher) helpViewLocked(dv *watchDeviceView) {
+	if dv.On {
+		return
+	}
+	inst := w.instOfLocked(dv.Serial)
+	if c, ok := w.cfg.Devices[dv.Serial]; ok && !c.On || inst != "" && w.offLocked("", inst) {
+		dv.Help = "off"
+		return
+	}
+	if own, ok := w.helpOfLocked(dv.Serial); ok {
+		dv.Help = "on"
+		if d := w.devs[own]; d != nil && d.status != "" {
+			dv.HelpStatus = d.status
+		} else {
+			dv.HelpStatus = "Checking …"
+		}
+		return
+	}
+	switch {
+	case w.helpWhy != "":
+		dv.HelpWhy = w.helpWhy
+	case inst != "":
+		if port := w.instPortLocked(inst); port != 0 {
+			dv.HelpWhy = w.helpNot[ownSerial(EmuInstance{Port: port})]
+		}
+	default:
+		dv.HelpWhy = "It is not a running MuMu instance on this computer."
+	}
 }

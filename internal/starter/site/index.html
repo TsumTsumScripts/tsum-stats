@@ -249,7 +249,8 @@
           <summary><h3 id="watch-title">Keep GAP running</h3><span class="exp-tag">Experimental</span><span class="small" id="watch-summary">off</span></summary>
           <p class="small" id="watch-what">Experimental, and off unless you turn it on. Checks this device every 15
             seconds: starts GAP after the device restarts, restarts GAP when it stops answering, and restarts a frozen
-            emulator. GAP can also restart the device and carry on afterwards.</p>
+            emulator. GAP can also restart the device and carry on afterwards. Without it, a running MuMu
+            emulator with GAP still gets restart help: the companion's Restart restarts it from here.</p>
           <label class="switch">
             <input type="checkbox" role="switch" id="watch-on" aria-describedby="watch-what">
             <span class="switch__track" aria-hidden="true"></span>
@@ -257,6 +258,10 @@
             <span class="switch__label" id="watch-on-label" aria-hidden="true">Off</span>
           </label>
           <p class="watch-status" id="watch-status" role="status"></p>
+          <div class="row watch-help" id="watch-help-row" hidden>
+            <p class="small" id="watch-help"></p>
+            <button class="patch patch--surface fbtn fbtn--sm" type="button" id="watch-auto"></button>
+          </div>
           <ul class="watch-events" id="watch-events" aria-label="Last actions" hidden></ul>
           <div class="row">
             <button class="patch patch--paper fbtn fbtn--sm" type="button" id="watch-restart-emu">Restart emulator now…</button>

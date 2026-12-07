@@ -417,13 +417,22 @@ function renderWatch() {
   }
   $('#watch-on').checked = v.on;
   $('#watch-on-label').textContent = v.on ? 'On' : 'Off';
-  $('#watch-summary').textContent = v.on ? 'on for this device' : 'off';
+  $('#watch-summary').textContent = v.on ? 'on for this device' : v.help === 'on' ? 'restart help' : 'off';
+  // Restart help: what a running MuMu emulator gets without watch mode.
+  const help = !v.on && (v.help || v.helpWhy);
+  $('#watch-help-row').hidden = !help;
+  $('#watch-help').textContent = v.help === 'on' ? `Restart help (automatic): ${v.helpStatus || 'Checking …'}`
+    : v.help === 'off' ? 'Restart help is off for this emulator.'
+    : `No restart help: ${v.helpWhy || ''}`;
+  $('#watch-auto').hidden = !v.help;
+  $('#watch-auto').textContent = v.help === 'on' ? 'Turn off restart help' : 'Use restart help again';
+  $('#watch-auto').disabled = state.busy;
   const m = v.mapping.match;
   $('#watch-mapping').textContent = m
     ? `Emulator: ${m.label}, instance ${m.id}${m.name && m.name !== m.id ? ` “${m.name}”` : ''} (adb port ${m.port}).`
     : `Emulator: ${v.mapping.why || 'none'}`;
   $('#watch-status').textContent = !v.on
-    ? 'Off. Turn it on to keep GAP running on this device while this program runs.'
+    ? 'Watch mode is off. Turn it on to keep GAP running on this device while this program runs.'
     : (v.status || 'Checking …') + (v.checked ? ` Checked ${since(v.checked)}.` : '');
   const events = $('#watch-events');
   events.hidden = !v.events.length;
@@ -458,6 +467,30 @@ async function toggleWatch(e) {
   }
   if (!r.ok) return refuse(j.message || r.statusText);
   ++watchSeq; // this reply is newer than any loadWatch in flight
+  if (j.device?.serial !== current()?.serial) return loadWatch();
+  state.watch = j;
+  renderWatch();
+}
+
+// Turns restart help off for this device (an explicit off), or back to automatic.
+async function toggleHelp() {
+  const d = current();
+  const v = state.watch?.device;
+  if (!d || !v || v.serial !== d.serial) return;
+  const body = v.help === 'on' ? {serial: d.serial, on: false} : {serial: d.serial, auto: true};
+  let r, j;
+  try {
+    r = await post('watch', body);
+    j = await r.json().catch(() => ({}));
+  } catch (err) {
+    j = {message: 'Could not save: ' + err.message};
+  }
+  if (!r?.ok) {
+    $('#watch-error').hidden = false;
+    $('#watch-error').textContent = j.message || r?.statusText || '';
+    return;
+  }
+  ++watchSeq;
   if (j.device?.serial !== current()?.serial) return loadWatch();
   state.watch = j;
   renderWatch();
@@ -858,6 +891,7 @@ function wire() {
   }
   for (const b of $$('[data-delete]')) b.addEventListener('click', () => confirmDelete(b.dataset.delete));
   $('#watch-on').addEventListener('change', toggleWatch);
+  $('#watch-auto').addEventListener('click', toggleHelp);
   $('#watch-restart-emu').addEventListener('click', confirmRestartEmulator);
   $('#watch-reboot').addEventListener('click', confirmReboot);
   $('#quit').addEventListener('click', confirmQuit);

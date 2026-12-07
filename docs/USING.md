@@ -151,7 +151,8 @@ device every 15 s through the device script's `watch` verb and, in this order:
    one that cannot be deleted is never acted on, so the device is not
    restarted twice;
 2. starts GAP once Android is up and GAP is not running (not on a rooted
-   device, whose app does it, and not after **Stop** until the next boot);
+   device, whose app does it, and not after **Stop** until the next boot,
+   which this program remembers across its own restarts);
 3. restarts GAP (`start --force`) when its alive stamp is over 3 minutes old;
 4. when adb loses the device for 90 s: `adb connect`, then `adb reboot`, then
    the emulator restarted from this computer. A device that answers but whose
@@ -163,7 +164,10 @@ device every 15 s through the device script's `watch` verb and, in this order:
 Emulators it can restart: MuMu Player 12 (`MuMuManager.exe`), LDPlayer 9
 (`ldconsole.exe`) and BlueStacks 5 on Windows, BlueStacks Air on a Mac. The
 device is matched to an instance by its adb port, and an instance is never
-restarted when two share the port. Emulators on another computer (and USB
+restarted when two share the port. MuMu's second ports (5555, 5557, 7555, also
+listed as `emulator-5554`) follow no fixed order, so they are matched by boot
+id: the instance whose own port (16384 + 32i) shows the same one, checked again
+just before a restart. Emulators on another computer (and USB
 phones) get adb actions only. If a tool is not found, point
 `GAP_MUMU_MANAGER`, `GAP_LDCONSOLE`, `GAP_BLUESTACKS_CONF`,
 `GAP_BLUESTACKS_PLAYER` or `GAP_BLUESTACKS_APP` at it.
@@ -176,6 +180,26 @@ per hour, at most 3 emulator restarts in 6 hours at least 10 minutes apart
 back until **Restart emulator now**. Each key is explained in the file's
 `help`. What it did goes to `watch.log` (rotated to `watch.1.log` at 1 MB). The card also has confirmed **Restart emulator now** and
 **Restart Android** buttons. Watch mode stops when this program does.
+
+#### Restart help (MuMu, on by default)
+
+Without watch mode, a running MuMu Player 12 instance with GAP installed still
+gets restart help while this program runs: the companion's **Restart** works on
+it. Every 15 s it stamps the instance (through its own port, 16384 + 32i) so GAP
+knows a restart can be served, takes GAP's restart request and restarts the
+instance with `MuMuManager.exe`, and starts GAP once the instance is back. That
+is all: it never starts GAP after an ordinary boot, never restarts a frozen GAP,
+never recovers a lost or stuck device, never runs `adb reboot` and never opens
+an instance that is not running. Watch mode does those, per device.
+
+The card shows **Restart help (automatic)** with its status, and **Turn off
+restart help** for that emulator (kept in `watch.json` as `"on": false`, for its
+MuMu instance too, so it stays off whichever serial it shows up as); **Use
+restart help again** removes that. `"restartHelp": "off"` in `watch.json` turns
+it off everywhere, and a `watch.json` that does not parse leaves it off. Only
+one starter on a computer runs it (a lease in the user's config folder,
+`gap-starter/restart-help.lease`); another says which one does. Each device's
+state (Stop, restart counts) is kept in `watch-state.json` beside it.
 
 ## Getting your data in
 

@@ -190,6 +190,8 @@
 .switch input:focus-visible + .switch__track { outline: 3px solid #ffb454; outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .switch__track::after { transition: none; } }
 .watch-status { font-weight: 700; font-size: 15px; line-height: 1.5; }
+.watch-help { align-items: center; flex-wrap: wrap; }
+.watch-help p { margin: 0; flex: 1 1 16em; }
 .watch-events { list-style: none; padding: 0 !important; margin: 0; gap: 6px !important; font-size: 14px; line-height: 1.45; }
 .watch-events li { display: flex; gap: 10px; align-items: baseline; }
 .watch-events time { flex: none; font-variant-numeric: tabular-nums; opacity: .8; }
