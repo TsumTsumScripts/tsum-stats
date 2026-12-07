@@ -127,8 +127,8 @@ func mapSerial(serial string, found []emuFound, supported []string, alias int) h
 		}
 		for _, in := range f.Inst {
 			isAlias := alias != 0 && alias != port && f.Host == "mumu" && in.Running && in.Port == alias
-			// MuMu's first instance also answers on its old port, 7555.
-			if in.Port == port || f.Host == "mumu" && port == 7555 && in.Port == 16384 || isAlias {
+			// 7555 (MuMu's old port) is one of the second ports too: not always instance 0.
+			if in.Port == port || isAlias {
 				cands = append(cands, emuMatch{Host: f.Host, Label: f.Label, EmuInstance: in, Alias: isAlias})
 			}
 		}

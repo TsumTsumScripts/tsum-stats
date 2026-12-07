@@ -129,7 +129,8 @@ func TestMapSerial(t *testing.T) {
 		alias        int    // the MuMu own port shown by boot id
 	}{
 		{"mumu by port", "127.0.0.1:16384", []emuFound{mumu, ld}, "mumu:0", true, true, "", 0},
-		{"mumu old port", "127.0.0.1:7555", []emuFound{mumu}, "mumu:0", true, true, "", 0},
+		{"mumu old port, shown by boot id", "127.0.0.1:7555", []emuFound{mumu}, "mumu:0", true, true, "", 16384},
+		{"mumu old port, not yet shown", "127.0.0.1:7555", []emuFound{mumu}, "", true, true, "No emulator instance found on port 7555", 0},
 		{"stopped instance", "127.0.0.1:16416", []emuFound{mumu}, "mumu:1", true, true, "", 0},
 		{"mumu alt port, shown by boot id", "127.0.0.1:5555", []emuFound{mumu}, "mumu:0", true, true, "", 16384},
 		{"mumu alt port, not yet shown", "127.0.0.1:5555", []emuFound{mumu}, "", true, true, "No emulator instance found on port 5555", 0},
