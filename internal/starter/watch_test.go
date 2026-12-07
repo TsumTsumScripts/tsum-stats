@@ -539,19 +539,23 @@ func TestConfirmAlias(t *testing.T) {
 	w := s.watch
 	const serial = "127.0.0.1:5555"
 	w.mu.Lock()
-	w.found = []emuFound{{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{{ID: "0", Name: "one", Port: 16384, Running: true}}}}
+	w.found = []emuFound{{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{
+		{ID: "0", Name: "one", Port: 16384, Running: true},
+		{ID: "1", Name: "two", Port: 16416, Running: true},
+	}}}
 	w.foundAt = time.Now()
 	w.dev(serial).state.BootID = "b1"
 	w.mu.Unlock()
-	t.Setenv("FAKE_BOOT_SERIAL", "127.0.0.1:16384")
+	t.Setenv("FAKE_BOOT_SERIAL", "127.0.0.1:16416")
 	t.Setenv("FAKE_BOOT", "other")
 	w.confirmAlias(context.Background(), serial, "b1")
 	w.mu.Lock()
 	m := w.mappingLocked(serial)
 	w.mu.Unlock()
-	if m.Match != nil || !strings.Contains(m.Why, "does not show this device") {
-		t.Fatalf("another device behind 16384: %+v", m)
+	if m.Match != nil || !strings.Contains(m.Why, "No running MuMu instance shows this device") {
+		t.Fatalf("no instance shows b1: %+v", m)
 	}
+	// 5555 is the second instance here: its own port shows the boot id.
 	t.Setenv("FAKE_BOOT", "b1")
 	w.mu.Lock()
 	w.dev(serial).aliasAt = time.Time{} // past the retry wait
@@ -560,8 +564,8 @@ func TestConfirmAlias(t *testing.T) {
 	w.mu.Lock()
 	m = w.mappingLocked(serial)
 	w.mu.Unlock()
-	if m.Match == nil {
-		t.Fatalf("same device: %+v", m)
+	if m.Match == nil || m.Match.ID != "1" || !m.Match.Alias {
+		t.Fatalf("instance two: %+v", m)
 	}
 }
 
@@ -589,14 +593,18 @@ func aliasNeedsConfirming(t *testing.T, serial string) {
 	w := s.watch
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.found = []emuFound{{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{{ID: "0", Name: "one", Port: 16384, Running: true}}}}
+	w.found = []emuFound{{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{
+		{ID: "0", Name: "one", Port: 16384, Running: true},
+		{ID: "1", Name: "two", Port: 16416, Running: true},
+		{ID: "2", Name: "three", Port: 16448},
+	}}}
 	w.foundAt = time.Now()
 	if m := w.mappingLocked(serial); m.Match != nil || !strings.Contains(m.Why, "Checking") {
 		t.Fatalf("unconfirmed: %+v", m)
 	}
 	d := w.dev(serial)
-	d.state.BootID, d.aliasBoot = "b1", "b1"
-	if m := w.mappingLocked(serial); m.Match == nil {
+	d.state.BootID, d.aliasBoot, d.aliasPort = "b1", "b1", 16384
+	if m := w.mappingLocked(serial); m.Match == nil || m.Match.ID != "0" {
 		t.Fatalf("confirmed: %+v", m)
 	}
 	d.state.BootID = "b2" // rebooted: confirm again
@@ -604,17 +612,17 @@ func aliasNeedsConfirming(t *testing.T, serial string) {
 		t.Fatalf("new boot: %+v", m)
 	}
 	// The device list saw both ports as one device: enough, watched or not.
-	s.twins.Store(map[string][]twin{serial: {{"127.0.0.1:16384", "b2"}}})
-	if m := w.mappingLocked(serial); m.Match == nil {
+	s.twins.Store(map[string][]twin{serial: {{"127.0.0.1:16416", "b2"}}})
+	if m := w.mappingLocked(serial); m.Match == nil || m.Match.ID != "1" {
 		t.Fatalf("listed as one device: %+v", m)
 	}
-	s.twins.Store(map[string][]twin{serial: {{"127.0.0.1:16384", "b1"}}})
+	s.twins.Store(map[string][]twin{serial: {{"127.0.0.1:16416", "b1"}}})
 	if m := w.mappingLocked(serial); m.Match != nil {
 		t.Fatalf("listed in an older boot: %+v", m)
 	}
-	s.twins.Store(map[string][]twin{serial: {{"127.0.0.1:16416", "b2"}}})
+	s.twins.Store(map[string][]twin{serial: {{"127.0.0.1:16448", "b2"}}})
 	if m := w.mappingLocked(serial); m.Match != nil {
-		t.Fatalf("twin on another port: %+v", m)
+		t.Fatalf("twin of a stopped instance: %+v", m)
 	}
 }
 

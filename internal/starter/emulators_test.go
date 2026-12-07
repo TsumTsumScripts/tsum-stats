@@ -112,6 +112,7 @@ func TestParseBlueStacks(t *testing.T) {
 
 func TestMapSerial(t *testing.T) {
 	mumu := emuFound{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{{ID: "0", Name: "MuMu Player 12", Port: 16384, Running: true}, {ID: "1", Name: "M2", Port: 16416}}}
+	mumuBoth := emuFound{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{{ID: "0", Name: "MuMu Player 12", Port: 16384, Running: true}, {ID: "1", Name: "M2", Port: 16416, Running: true}}}
 	ld := emuFound{Host: "ldplayer", Label: "LDPlayer 9", Inst: []EmuInstance{{ID: "0", Name: "LDPlayer", Port: 5555}}}
 	ld1 := emuFound{Host: "ldplayer", Label: "LDPlayer 9", Inst: []EmuInstance{{ID: "1", Name: "LDPlayer-1", Port: 5557}}}
 	bs := emuFound{Host: "bluestacks", Label: "BlueStacks 5", Inst: []EmuInstance{{ID: "Pie64", Name: "Pie64", Port: 5555}}}
@@ -125,25 +126,28 @@ func TestMapSerial(t *testing.T) {
 		match        string // host:id, "" for none
 		local, tcp   bool
 		why          string // part of the reason, when no match
+		alias        int    // the MuMu own port shown by boot id
 	}{
-		{"mumu by port", "127.0.0.1:16384", []emuFound{mumu, ld}, "mumu:0", true, true, ""},
-		{"mumu old port", "127.0.0.1:7555", []emuFound{mumu}, "mumu:0", true, true, ""},
-		{"stopped instance", "127.0.0.1:16416", []emuFound{mumu}, "mumu:1", true, true, ""},
-		{"mumu alt port", "127.0.0.1:5555", []emuFound{mumu}, "mumu:0", true, true, ""},
-		{"mumu alt port: stopped instance is no alias", "127.0.0.1:5557", []emuFound{mumu}, "", true, true, "No emulator instance found on port 5557"},
-		{"mumu running, ldplayer stopped on 5555", "127.0.0.1:5555", []emuFound{mumu, ld}, "mumu:0", true, true, ""},
-		{"stopped mumu on 5557 leaves ldplayer", "127.0.0.1:5557", []emuFound{mumu, ld1}, "ldplayer:1", true, true, ""},
-		{"mumu alt port as emulator-5554 (boot id confirms it)", "emulator-5554", []emuFound{mumu}, "mumu:0", true, false, ""},
-		{"emulator- serial", "emulator-5554", []emuFound{ld}, "ldplayer:0", true, false, ""},
-		{"two on 5555 both stopped", "127.0.0.1:5555", []emuFound{ld, bs}, "", true, true, "2 emulator instances use port 5555"},
-		{"two on 5555, one running", "127.0.0.1:5555", []emuFound{ld, bsOn}, "bluestacks:Pie64", true, true, ""},
-		{"nothing on the port", "127.0.0.1:21503", []emuFound{mumu}, "", true, true, "No emulator instance found on port 21503"},
-		{"none installed", "127.0.0.1:16384", nil, "", true, true, "None of MuMu Player 12 or LDPlayer 9 is installed"},
-		{"remote", "192.168.1.50:16384", []emuFound{mumu}, "", false, true, "another computer"},
-		{"usb", "R58M12ABCDE", []emuFound{mumu}, "", false, false, "USB"},
+		{"mumu by port", "127.0.0.1:16384", []emuFound{mumu, ld}, "mumu:0", true, true, "", 0},
+		{"mumu old port", "127.0.0.1:7555", []emuFound{mumu}, "mumu:0", true, true, "", 0},
+		{"stopped instance", "127.0.0.1:16416", []emuFound{mumu}, "mumu:1", true, true, "", 0},
+		{"mumu alt port, shown by boot id", "127.0.0.1:5555", []emuFound{mumu}, "mumu:0", true, true, "", 16384},
+		{"mumu alt port, not yet shown", "127.0.0.1:5555", []emuFound{mumu}, "", true, true, "No emulator instance found on port 5555", 0},
+		{"5555 can be any instance", "127.0.0.1:5555", []emuFound{mumuBoth}, "mumu:1", true, true, "", 16416},
+		{"mumu alt port: stopped instance is no alias", "127.0.0.1:5557", []emuFound{mumu}, "", true, true, "No emulator instance found on port 5557", 16416},
+		{"mumu running, ldplayer stopped on 5555", "127.0.0.1:5555", []emuFound{mumu, ld}, "mumu:0", true, true, "", 16384},
+		{"stopped mumu on 5557 leaves ldplayer", "127.0.0.1:5557", []emuFound{mumu, ld1}, "ldplayer:1", true, true, "", 0},
+		{"mumu alt port as emulator-5554", "emulator-5554", []emuFound{mumu}, "mumu:0", true, false, "", 16384},
+		{"emulator- serial", "emulator-5554", []emuFound{ld}, "ldplayer:0", true, false, "", 0},
+		{"two on 5555 both stopped", "127.0.0.1:5555", []emuFound{ld, bs}, "", true, true, "2 emulator instances use port 5555", 0},
+		{"two on 5555, one running", "127.0.0.1:5555", []emuFound{ld, bsOn}, "bluestacks:Pie64", true, true, "", 0},
+		{"nothing on the port", "127.0.0.1:21503", []emuFound{mumu}, "", true, true, "No emulator instance found on port 21503", 0},
+		{"none installed", "127.0.0.1:16384", nil, "", true, true, "None of MuMu Player 12 or LDPlayer 9 is installed", 0},
+		{"remote", "192.168.1.50:16384", []emuFound{mumu}, "", false, true, "another computer", 0},
+		{"usb", "R58M12ABCDE", []emuFound{mumu}, "", false, false, "USB", 0},
 	}
 	for _, c := range cases {
-		m := mapSerial(c.serial, c.found, supported)
+		m := mapSerial(c.serial, c.found, supported, c.alias)
 		got := ""
 		if m.Match != nil {
 			got = m.Match.Host + ":" + m.Match.ID
@@ -155,13 +159,13 @@ func TestMapSerial(t *testing.T) {
 			t.Errorf("%s: info %+v", c.name, info)
 		}
 	}
-	if m := mapSerial("127.0.0.1:5555", []emuFound{mumu}, supported); m.Match == nil || !m.Match.Alias {
+	if m := mapSerial("127.0.0.1:5555", []emuFound{mumu}, supported, 16384); m.Match == nil || !m.Match.Alias {
 		t.Errorf("5555 is MuMu's alias: %+v", m.Match)
 	}
-	if m := mapSerial("127.0.0.1:16384", []emuFound{mumu}, supported); m.Match == nil || m.Match.Alias {
+	if m := mapSerial("127.0.0.1:16384", []emuFound{mumu}, supported, 0); m.Match == nil || m.Match.Alias {
 		t.Errorf("16384 is the instance's own port: %+v", m.Match)
 	}
-	if m := mapSerial("127.0.0.1:5555", nil, nil); !strings.Contains(m.Why, "not supported") {
+	if m := mapSerial("127.0.0.1:5555", nil, nil, 0); !strings.Contains(m.Why, "not supported") {
 		t.Errorf("no back ends on this OS: %q", m.Why)
 	}
 }

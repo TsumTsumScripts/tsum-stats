@@ -66,8 +66,9 @@ type watchDevice struct {
 	checked time.Time
 	busy    bool   // a check is running
 	emuSent string // "host|boot id" last written to gap-watch/emulator
-	// MuMu's second port (emuMatch.Alias): the boot id confirmed through the
-	// instance's own port, or why not, and when that was last tried.
+	// MuMu's second port (emuMatch.Alias): the running instance whose own port
+	// showed this boot id, or why none did, and when that was last tried.
+	aliasPort           int
 	aliasBoot, aliasWhy string
 	aliasAt             time.Time
 	emu                 string // the emulator the device last said it is (emu=)
@@ -570,28 +571,57 @@ func (w *Watcher) refreshEmus(ctx context.Context, force bool) {
 
 // mappingLocked is the serial's emulator from the last listing. Caller holds mu.
 func (w *Watcher) mappingLocked(serial string) hostMapping {
-	m := mapSerial(serial, w.found, emuLabels(w.emus))
+	d := w.devs[serial]
+	boot := ""
+	if d != nil {
+		boot = d.state.BootID
+	}
+	m := mapSerial(serial, w.found, emuLabels(w.emus), w.aliasLocked(serial, boot))
 	if m.Local && m.Match == nil && w.foundAt.IsZero() {
 		m.Why = "Looking for emulators on this computer …"
 	}
-	// An alias counts only once its device is confirmed in this boot.
-	if m.Match != nil && m.Match.Alias {
-		d := w.devs[serial]
-		own := net.JoinHostPort("127.0.0.1", strconv.Itoa(m.Match.Port))
-		boot := ""
-		if d != nil {
-			boot = d.state.BootID
-		}
-		listed := w.s.sameDevice(serial, own, boot) // the device list saw this boot id on both
-		if !listed && (d == nil || d.aliasBoot == "" || d.aliasBoot != d.state.BootID) {
-			m.Why = fmt.Sprintf("Checking that this is %s %s (adb port %d) …", m.Match.Label, m.Match.Name, m.Match.Port)
-			if d != nil && d.aliasWhy != "" {
-				m.Why = d.aliasWhy
-			}
-			m.Match = nil
+	if m.Match == nil && len(w.aliasCands(serial)) > 0 {
+		m.Why = "Checking which MuMu instance this is …"
+		if d != nil && d.aliasWhy != "" {
+			m.Why = d.aliasWhy
 		}
 	}
 	return m
+}
+
+// aliasLocked is the own port of the running MuMu instance shown to be this
+// serial in this boot: by the device list (both ports, one boot id) or by
+// confirmAlias. 0 when neither has.
+func (w *Watcher) aliasLocked(serial, boot string) int {
+	if boot == "" {
+		return 0
+	}
+	for _, in := range w.aliasCands(serial) {
+		if w.s.sameDevice(serial, net.JoinHostPort("127.0.0.1", strconv.Itoa(in.Port)), boot) {
+			return in.Port
+		}
+	}
+	if d := w.devs[serial]; d != nil && d.aliasBoot == boot {
+		return d.aliasPort
+	}
+	return 0
+}
+
+// aliasCands are the running MuMu instances a local serial that matches no
+// instance by its port may be reached through (MuMu's second ports).
+func (w *Watcher) aliasCands(serial string) []EmuInstance {
+	if m := mapSerial(serial, w.found, nil, 0); !m.Local || m.Match != nil {
+		return nil
+	}
+	var out []EmuInstance
+	for _, f := range w.found {
+		for _, in := range f.Inst {
+			if f.Host == "mumu" && in.Running {
+				out = append(out, in)
+			}
+		}
+	}
+	return out
 }
 
 // hostLocked is what decide() knows of the serial's host: the mapping, with the
@@ -607,32 +637,38 @@ func (w *Watcher) hostLocked(serial string) hostInfo {
 // aliasRetry is how often an alias that did not confirm is checked again.
 const aliasRetry = 2 * time.Minute
 
-// confirmAlias checks that a serial matched on MuMu's second port is the same
-// device as the instance's own port (one boot id), so a restart never hits the
-// wrong emulator. Once per boot; a mismatch is retried every aliasRetry.
+// confirmAlias finds which running MuMu instance a serial on one of MuMu's
+// second ports is: the one whose own port shows the same boot id. So a restart
+// never hits the wrong emulator. Once per boot; no match is retried every aliasRetry.
 func (w *Watcher) confirmAlias(ctx context.Context, serial, bootID string) {
 	w.mu.Lock()
-	m := mapSerial(serial, w.found, emuLabels(w.emus))
+	cands := w.aliasCands(serial)
 	d := w.dev(serial)
-	need := bootID != "" && m.Match != nil && m.Match.Alias && d.aliasBoot != bootID &&
+	need := bootID != "" && len(cands) > 0 && w.aliasLocked(serial, bootID) == 0 &&
 		(d.aliasWhy == "" || time.Since(d.aliasAt) >= aliasRetry)
 	w.mu.Unlock()
 	if !need {
 		return
 	}
-	own := net.JoinHostPort("127.0.0.1", strconv.Itoa(m.Match.Port))
-	_, _ = w.s.run(ctx, 5*time.Second, "connect", own)
-	id, _ := w.s.run(ctx, 5*time.Second, "-s", own, "shell", "cat /proc/sys/kernel/random/boot_id")
-	id = strings.TrimSpace(id)
+	port := 0
+	for _, in := range cands {
+		own := net.JoinHostPort("127.0.0.1", strconv.Itoa(in.Port))
+		_, _ = w.s.run(ctx, 5*time.Second, "connect", own)
+		id, _ := w.s.run(ctx, 5*time.Second, "-s", own, "shell", "cat /proc/sys/kernel/random/boot_id")
+		if strings.TrimSpace(id) == bootID {
+			port = in.Port
+			break
+		}
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	d.aliasAt = time.Now()
-	if id == bootID {
-		d.aliasBoot, d.aliasWhy = bootID, ""
+	if port != 0 {
+		d.aliasPort, d.aliasBoot, d.aliasWhy = port, bootID, ""
 		return
 	}
-	d.aliasBoot = ""
-	d.aliasWhy = fmt.Sprintf("%s %s's own adb port %d does not show this device, so it is not restarted from here.", m.Match.Label, m.Match.Name, m.Match.Port)
+	d.aliasPort, d.aliasBoot = 0, ""
+	d.aliasWhy = "No running MuMu instance shows this device on its own adb port, so it is not restarted from here."
 }
 
 // restartEmulator finds the serial's instance afresh and restarts it.

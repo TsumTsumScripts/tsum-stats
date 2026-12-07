@@ -44,8 +44,8 @@ type emuMatch struct {
 	Host  string `json:"host"`
 	Label string `json:"label"`
 	EmuInstance
-	// Alias: matched on MuMu's second port (5555 + 2i), not the instance's own;
-	// watch mode confirms it is the same device before acting on it.
+	// Alias: matched on one of MuMu's second ports (5555, 5557 ...), not the
+	// instance's own; watch mode found it by the boot id on the instance's own port.
 	Alias bool `json:"alias,omitempty"`
 }
 
@@ -95,7 +95,10 @@ func isLoopback(host string) bool {
 
 // mapSerial finds the one instance behind a serial. It never guesses: two
 // candidates on one port (LDPlayer and BlueStacks both use 5555) is no match.
-func mapSerial(serial string, found []emuFound, supported []string) hostMapping {
+// [alias] is the own port of the running MuMu instance this serial was shown to
+// be by its boot id (MuMu's second ports, 5555, 5557 ..., follow no fixed
+// order), 0 when not known.
+func mapSerial(serial string, found []emuFound, supported []string, alias int) hostMapping {
 	host, port, ok := serialPort(serial)
 	if !ok {
 		return hostMapping{Why: "A USB device: only adb can restart it."}
@@ -123,13 +126,10 @@ func mapSerial(serial string, found []emuFound, supported []string) hostMapping 
 			errs = append(errs, f.Label+": "+f.Err)
 		}
 		for _, in := range f.Inst {
-			// MuMu's second port (5555 + 2i), only for a running instance. adb lists it as
-			// 127.0.0.1:5555 or emulator-5554; an AVD on 5554 is told apart by the boot id
-			// check (Watcher.confirmAlias) before the alias is used.
-			alias := f.Host == "mumu" && in.Running && mumuAltPort(in.Port) == port
+			isAlias := alias != 0 && alias != port && f.Host == "mumu" && in.Running && in.Port == alias
 			// MuMu's first instance also answers on its old port, 7555.
-			if in.Port == port || f.Host == "mumu" && port == 7555 && in.Port == 16384 || alias {
-				cands = append(cands, emuMatch{Host: f.Host, Label: f.Label, EmuInstance: in, Alias: alias && in.Port != port})
+			if in.Port == port || f.Host == "mumu" && port == 7555 && in.Port == 16384 || isAlias {
+				cands = append(cands, emuMatch{Host: f.Host, Label: f.Label, EmuInstance: in, Alias: isAlias})
 			}
 		}
 	}
@@ -206,15 +206,6 @@ func mumuInstance(in mumuInfo) EmuInstance {
 		port = 16384 + 32*n
 	}
 	return EmuInstance{ID: id, Name: in.Name, Port: port, Running: in.IsProcessStarted || in.IsAndroidStarted}
-}
-
-// mumuAltPort is the second adb port MuMu opens for the instance on [port]
-// (16384 + 32i): 5555 + 2i, the one LAN setups often connect to. 0 off the grid.
-func mumuAltPort(port int) int {
-	if port < 16384 || (port-16384)%32 != 0 {
-		return 0
-	}
-	return 5555 + 2*((port-16384)/32)
 }
 
 // parseLDList2 reads `ldconsole list2`: one line per instance, "index,title,
