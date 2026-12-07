@@ -302,7 +302,7 @@ func TestGlobalParity(t *testing.T) {
 		// Not a Tsum id at all (a well-formed one the catalog lacks is kept: below).
 		bad("", 51*time.Hour, func(r *Round) { r.Tsum = "no pe" }),
 		bad("", 52*time.Hour, func(r *Round) { d := 0.0; r.Duration = &d }),
-		bad("", 53*time.Hour, func(r *Round) { b := int64(99999); r.BaseCoins = &b }),
+		bad("", 53*time.Hour, func(r *Round) { b := int64(120_001); r.BaseCoins = &b }),
 		// It ends 11 minutes before it began: more than clock skew.
 		bad("", 54*time.Hour, func(r *Round) { r.ID = uuid7(now.Add(-54*time.Hour+11*time.Minute), 54, "0bad0bad0bad") }),
 	)
