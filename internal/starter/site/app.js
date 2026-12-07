@@ -477,7 +477,7 @@ async function toggleHelp() {
   const d = current();
   const v = state.watch?.device;
   if (!d || !v || v.serial !== d.serial) return;
-  const body = v.help === 'on' ? {serial: d.serial, on: false} : {serial: d.serial, auto: true};
+  const body = {serial: d.serial, help: v.help !== 'on'};
   let r, j;
   try {
     r = await post('watch', body);

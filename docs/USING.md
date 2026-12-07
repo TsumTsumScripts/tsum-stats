@@ -195,7 +195,8 @@ an instance that is not running. Watch mode does those, per device.
 The card shows **Restart help (automatic)** with its status, and **Turn off
 restart help** for that emulator (kept in `watch.json` as `"on": false`, for its
 MuMu instance too, so it stays off whichever serial it shows up as); **Use
-restart help again** removes that. `"restartHelp": "off"` in `watch.json` turns
+restart help again** removes that. The watch mode switch only turns watch mode
+on and off: off brings restart help back. `"restartHelp": "off"` in `watch.json` turns
 it off everywhere, and a `watch.json` that does not parse leaves it off. Only
 one starter on a computer runs it (a lease in the user's config folder,
 `gap-starter/restart-help.lease`); another says which one does. Each device's

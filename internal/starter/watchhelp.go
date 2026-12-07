@@ -7,7 +7,6 @@ package starter
 // watch.json "restartHelp": "off" turns it off; an explicit device entry wins.
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -370,40 +369,5 @@ func (w *Watcher) saveStateLocked() {
 	tmp := w.statePath + ".tmp"
 	if os.WriteFile(tmp, b, 0o644) == nil && os.Rename(tmp, w.statePath) == nil {
 		w.stateSaved = string(b)
-	}
-}
-
-// ------------------------------------------------------------------ migration
-
-// seedOffs is run once when watch.json is older than restart help: a device whose
-// last on/off in watch.log was "turned off" gets an explicit off, so restart
-// help does not take over a device the user turned off. Caller holds mu.
-func (w *Watcher) seedOffs() {
-	last := map[string]bool{}
-	for _, p := range []string{strings.TrimSuffix(w.logPath, ".log") + ".1.log", w.logPath} {
-		f, err := os.Open(p)
-		if err != nil {
-			continue
-		}
-		sc := bufio.NewScanner(f)
-		for sc.Scan() {
-			// "2026-12-07 05:00:00 <serial> = Watch mode turned off."
-			fields := strings.SplitN(sc.Text(), " ", 4)
-			if len(fields) < 4 {
-				continue
-			}
-			switch fields[3] {
-			case "= Watch mode turned off.":
-				last[fields[2]] = false
-			case "= Watch mode turned on.":
-				last[fields[2]] = true
-			}
-		}
-		f.Close()
-	}
-	for serial, on := range last {
-		if _, set := w.cfg.Devices[serial]; !set && !on {
-			w.cfg.Devices[serial] = watchDeviceConfig{On: false}
-		}
 	}
 }

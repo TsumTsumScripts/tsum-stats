@@ -237,7 +237,7 @@ func TestOffIsKeptAndFollowsTheInstance(t *testing.T) {
 	s, _, _ := helpStarter(t, "")
 	w := s.watch
 	scanNow(w) // finds the instances
-	if err := w.setOn(ownMuMu, false); err != nil {
+	if err := w.setHelpOff(ownMuMu); err != nil {
 		t.Fatal(err)
 	}
 	w.mu.Lock()
@@ -257,26 +257,48 @@ func TestOffIsKeptAndFollowsTheInstance(t *testing.T) {
 	}
 }
 
-// watch.json from before restart help: a device last turned off in watch.log stays off.
-func TestMigrationSeedsOffs(t *testing.T) {
-	s, _ := watchStarter(t, "")
-	log := "2026-12-01 10:00:00 127.0.0.1:5555 = Watch mode turned on.\n" +
-		"2026-12-01 11:00:00 127.0.0.1:5555 = Watch mode turned off.\n" +
-		"2026-12-01 12:00:00 127.0.0.1:5557 = Watch mode turned off.\n" +
-		"2026-12-01 13:00:00 127.0.0.1:5557 = Watch mode turned on.\n"
-	_ = os.WriteFile(filepath.Join(s.bundle, "watch.log"), []byte(log), 0o644)
-	_ = os.WriteFile(filepath.Join(s.bundle, "watch.json"), []byte(`{"devices":{"127.0.0.1:5557":{"on":true}}}`), 0o644)
-	w := newWatcher(s)
-	if c, ok := w.cfg.Devices["127.0.0.1:5555"]; !ok || c.On {
-		t.Fatalf("5555 was turned off: %+v", w.cfg.Devices)
+// Turning watch mode off brings restart help back: only its own button turns it off.
+func TestWatchOffKeepsRestartHelp(t *testing.T) {
+	s, _, _ := helpStarter(t, "")
+	w := s.watch
+	if err := w.setOn(ownMuMu, true); err != nil {
+		t.Fatal(err)
 	}
-	if !w.cfg.Devices["127.0.0.1:5557"].On || w.cfg.Version != watchConfigVersion || w.cfg.RestartHelp != "mumu" {
+	if got := scanNow(w); len(got) != 0 {
+		t.Fatalf("watch mode on covers it: %+v", got)
+	}
+	if err := w.setOn(ownMuMu, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := scanNow(w); len(got) != 1 || len(w.cfg.Devices) != 0 {
+		t.Fatalf("watch mode off: restart help again: %+v %+v", got, w.cfg.Devices)
+	}
+	// Watch mode off on a device whose restart help is off leaves that off.
+	_ = w.setHelpOff(ownMuMu)
+	_ = w.setOn(ownMuMu, false)
+	if got := scanNow(w); len(got) != 0 {
+		t.Fatalf("restart help off stays off: %+v", got)
+	}
+}
+
+// watch.json from 0.60 (version 2): its offs came from the watch mode switch or
+// watch.log, so they are dropped; watch mode stays on where it was.
+func TestMigrationDropsOldOffs(t *testing.T) {
+	s, _ := watchStarter(t, "")
+	_ = os.WriteFile(filepath.Join(s.bundle, "watch.json"), []byte(`{"version":2,"restartHelp":"mumu","devices":{"127.0.0.1:5555":{"on":false},"mumu:0":{"on":false},"127.0.0.1:5557":{"on":true}}}`), 0o644)
+	w := newWatcher(s)
+	if len(w.cfg.Devices) != 1 || !w.cfg.Devices["127.0.0.1:5557"].On || w.cfg.Version != watchConfigVersion {
 		t.Fatalf("migrated: %+v", w.cfg)
 	}
 	var onDisk watchConfig
 	b, _ := os.ReadFile(filepath.Join(s.bundle, "watch.json"))
-	if json.Unmarshal(b, &onDisk) != nil || onDisk.Version != watchConfigVersion {
+	if json.Unmarshal(b, &onDisk) != nil || onDisk.Version != watchConfigVersion || len(onDisk.Devices) != 1 {
 		t.Fatalf("written back: %s", b)
+	}
+	// A version 3 file keeps its offs.
+	_ = os.WriteFile(filepath.Join(s.bundle, "watch.json"), []byte(`{"version":3,"devices":{"mumu:0":{"on":false}}}`), 0o644)
+	if w := newWatcher(s); len(w.cfg.Devices) != 1 {
+		t.Fatalf("v3 offs kept: %+v", w.cfg.Devices)
 	}
 }
 

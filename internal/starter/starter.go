@@ -252,15 +252,18 @@ func (s *Starter) Mount(se *core.ServeEvent, puller *stats.Puller, quiet *stats.
 		var body struct {
 			Serial string `json:"serial"`
 			On     *bool  `json:"on"`
-			Auto   bool   `json:"auto"` // forget the device's entry: restart help where it applies
+			Help   *bool  `json:"help"` // restart help: false turns it off for the device, true back to automatic
 		}
-		if err := e.BindBody(&body); err != nil || body.Serial == "" || body.On == nil && !body.Auto {
-			return e.BadRequestError("Expected a serial and on, or auto.", err)
+		if err := e.BindBody(&body); err != nil || body.Serial == "" || (body.On == nil) == (body.Help == nil) {
+			return e.BadRequestError("Expected a serial and on, or help.", err)
 		}
 		var err error
-		if body.Auto {
+		switch {
+		case body.Help != nil && *body.Help:
 			err = s.watch.setAuto(body.Serial)
-		} else {
+		case body.Help != nil:
+			err = s.watch.setHelpOff(body.Serial)
+		default:
 			err = s.watch.setOn(body.Serial, *body.On)
 		}
 		if err != nil {

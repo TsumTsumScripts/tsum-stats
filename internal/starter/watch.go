@@ -30,10 +30,10 @@ const (
 	emuFindFor   = 10 * time.Minute
 )
 
-const watchConfigVersion = 2
+const watchConfigVersion = 3
 
 const watchHelp = "Watch mode keeps GAP running on the devices turned on under devices, while the starter runs. " +
-	"devices: on true = watch mode, false = off (no restart help either); a device not listed gets restart help when it is a running MuMu instance with GAP. " +
+	"devices: on true = watch mode; false = restart help turned off for it; a device not listed gets restart help when it is a running MuMu instance with GAP. " +
 	"restartHelp: mumu = the companion's Restart restarts running MuMu instances from here, and GAP is started after it; off = not. " +
 	"limits: startAfterBootSec = wait after Android starts before starting GAP; startsPerHour = most starts of a stopped GAP; " +
 	"aliveStaleSec = GAP not answering this long counts as frozen; forceStartsPerHour = most restarts of a frozen GAP (0 = never); " +
@@ -49,7 +49,7 @@ type watchConfig struct {
 	RestartHelp string      `json:"restartHelp"`
 	Limits      WatchLimits `json:"limits"`
 	Help        string      `json:"help"`
-	Version     int         `json:"version"` // 2: off is kept as on:false (since restart help)
+	Version     int         `json:"version"` // 3: on:false means restart help off (set only by its button)
 }
 
 type watchDeviceConfig struct {
@@ -153,7 +153,6 @@ func (w *Watcher) load() {
 	st, err := os.Stat(w.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		w.cfgErr, w.cfgOK = "", true
-		w.seedOffs()
 		_ = w.save() // best effort: a bundle on read-only media just keeps the defaults
 		return
 	}
@@ -184,8 +183,12 @@ func (w *Watcher) load() {
 	old := cfg.Version < watchConfigVersion
 	cfg.Version = watchConfigVersion
 	w.cfg, w.cfgErr, w.cfgOK = cfg, "", true
-	if old { // written before restart help, or by an older starter
-		w.seedOffs()
+	if old { // before version 3, on:false came from the watch mode switch (0.60), not from turning restart help off
+		for key, c := range w.cfg.Devices {
+			if !c.On {
+				delete(w.cfg.Devices, key)
+			}
+		}
 		_ = w.save()
 	}
 }
@@ -231,13 +234,8 @@ func (w *Watcher) saveOn(serial string, on bool) error {
 		d := w.dev(serial)
 		d.state.UserStopped, d.state.EmuFailures = false, 0
 		d.status = "Checking …"
-	} else {
-		// Kept as off, and for the MuMu instance too, so restart help stays off
-		// whichever serial the device shows up as.
-		w.cfg.Devices[serial] = watchDeviceConfig{On: false}
-		if inst := w.instOfLocked(serial); inst != "" {
-			w.cfg.Devices[instKey(inst)] = watchDeviceConfig{On: false}
-		}
+	} else if w.cfg.Devices[serial].On {
+		delete(w.cfg.Devices, serial) // watch mode off: restart help applies again where it can
 	}
 	w.helpAt = time.Time{} // work restart help out again
 	if err := w.save(); err != nil {
@@ -246,7 +244,30 @@ func (w *Watcher) saveOn(serial string, on bool) error {
 	return nil
 }
 
-// setAuto forgets a device's explicit entries: restart help applies again where it can.
+// setHelpOff turns restart help off for a device: kept as on:false, for its MuMu
+// instance too, so it stays off whichever serial the device shows up as.
+func (w *Watcher) setHelpOff(serial string) error {
+	w.mu.Lock()
+	w.load()
+	if w.cfgErr != "" {
+		w.mu.Unlock()
+		return errors.New(w.cfgErr + "\nFix or delete watch.json in the starter folder, then try again.")
+	}
+	w.cfg.Devices[serial] = watchDeviceConfig{On: false}
+	if inst := w.instOfLocked(serial); inst != "" {
+		w.cfg.Devices[instKey(inst)] = watchDeviceConfig{On: false}
+	}
+	w.helpAt = time.Time{}
+	err := w.save()
+	w.mu.Unlock()
+	if err != nil {
+		return errors.New("Could not save watch.json: " + err.Error())
+	}
+	w.event(serial, "Restart help turned off.", true)
+	return nil
+}
+
+// setAuto forgets a device's restart help offs: restart help applies again where it can.
 func (w *Watcher) setAuto(serial string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
