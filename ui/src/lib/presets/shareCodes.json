@@ -1,5 +1,5 @@
 {
- "script": "6.0b43",
+ "script": "6.0b44",
  "table": {
   "prefix": "TSUM4-",
   "otherPrefix": "TSUM[0-9]+-",
@@ -108,7 +108,6 @@
      "buzzl": "l",
      "buzzl_120": "L",
      "donald": "d",
-     "fb_cpt_hook": "H",
      "donaldx": "D",
      "lukej": "j",
      "mcqueenplus": "q",
@@ -138,7 +137,6 @@
      "buzzl": "Cpt. Lightyear",
      "buzzl_120": "Cpt. Lightyear 120",
      "donald": "Donald",
-     "fb_cpt_hook": "FB Cpt Hook",
      "donaldx": "Holiday Donald",
      "lukej": "Jedi Luke",
      "mcqueenplus": "Lightning McQueen+",
