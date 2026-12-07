@@ -80,7 +80,7 @@ checked in this order:
 | `build` | `build` is not `global`/`jp`, and the settings have no boolean `jpVersion` (true → `jp`, false → `global`) |
 | `incomplete` | `score`, `base_coins`, `final_coins` or `duration_seconds` is null, or `medals` is null for a catalog `medal: true` Tsum |
 | `duration` | `duration_seconds` is 0 or less (no rate can be made of it). There is **no upper limit**: rounds of some Tsums last hours |
-| `range` | `score` outside 0–200,000,000, `base_coins` 0–50,000, `final_coins` 0–1,500,000, `medals` 0–2,000 |
+| `range` | `score` outside 0–200,000,000, `base_coins` 0–120,000, `final_coins` 0–1,500,000, `medals` 0–2,000 |
 | `repeat` | the same key twice in one batch (the first, in batch order, is kept) |
 | `pace` | within the batch, a round from the same device starting less than 40 s after the device's previous kept round (sorted by key) |
 

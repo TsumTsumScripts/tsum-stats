@@ -47,7 +47,7 @@ describe("rejections", () => {
     ["duration", record({ duration: -5 })],
     ["range", record({ score: -1 })],
     ["range", record({ score: 200_000_001 })],
-    ["range", record({ base: 50_001 })],
+    ["range", record({ base: 120_001 })],
     ["range", record({ final: 1_500_001 })],
     ["range", record({ medals: 2001 })],
     ["range", record({ medals: -1 })],
