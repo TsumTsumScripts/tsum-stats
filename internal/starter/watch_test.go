@@ -428,6 +428,7 @@ type fakeEmu struct {
 	err    error
 	ctxErr error  // ctx.Err() when Restart ran
 	host   string // "" is mumu
+	ran    bool
 }
 
 func (f *fakeEmu) Host() string {
@@ -442,7 +443,7 @@ func (*fakeEmu) Instances(context.Context) ([]EmuInstance, error) {
 	return []EmuInstance{{ID: "0", Name: "one", Port: 16384, Running: true}}, nil
 }
 func (f *fakeEmu) Restart(ctx context.Context, _ EmuInstance, _ func(string)) error {
-	f.ctxErr = ctx.Err()
+	f.ctxErr, f.ran = ctx.Err(), true
 	return f.err
 }
 
@@ -694,5 +695,87 @@ func TestRestartNowIgnoresClosedPage(t *testing.T) {
 	cancel()
 	if r := s.watch.restartNow(ctx, "127.0.0.1:16384", func(string) {}); !r.OK || fe.ctxErr != nil {
 		t.Fatalf("result %+v, ctx %v", r, fe.ctxErr)
+	}
+}
+
+// A restart through MuMu's second port reads the boot ids again first: the
+// instances may have been reopened since the alias was found.
+func TestRestartRechecksAlias(t *testing.T) {
+	s, _ := watchStarter(t, "")
+	w := s.watch
+	const serial = "127.0.0.1:5555"
+	setAlias := func() {
+		w.mu.Lock()
+		d := w.dev(serial)
+		d.state.BootID, d.aliasPort, d.aliasBoot = "b1", 16384, "b1"
+		w.mu.Unlock()
+	}
+	for _, c := range []struct {
+		name, ownBoot string
+		ran           bool
+	}{
+		{"own port shows another boot", "b2", false},
+		{"own port shows this boot", "b1", true},
+		{"own port hung, no answer", "", true},
+	} {
+		fe := &fakeEmu{}
+		w.emus, w.installedAt = []Emulator{fe}, time.Time{}
+		setAlias()
+		t.Setenv("FAKE_BOOT_SERIAL", "127.0.0.1:16384")
+		t.Setenv("FAKE_BOOT", c.ownBoot)
+		err := w.restartEmulator(context.Background(), serial, func(string) {})
+		if fe.ran != c.ran || (err == nil) != c.ran {
+			t.Errorf("%s: ran=%v err=%v", c.name, fe.ran, err)
+		}
+	}
+}
+
+// A stopped LDPlayer on 5555 does not hide the running MuMu instance 5555 really is.
+func TestStoppedInstanceDoesNotShadowAlias(t *testing.T) {
+	s, _ := watchStarter(t, "")
+	w := s.watch
+	const serial = "127.0.0.1:5555"
+	ld := emuFound{Host: "ldplayer", Label: "LDPlayer 9", Inst: []EmuInstance{{ID: "0", Name: "LDPlayer", Port: 5555}}}
+	mumu := emuFound{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{{ID: "0", Name: "one", Port: 16384, Running: true}}}
+	w.mu.Lock()
+	w.found, w.foundAt = []emuFound{ld, mumu}, time.Now()
+	w.dev(serial).state.BootID = "b1"
+	m := w.mappingLocked(serial)
+	w.mu.Unlock()
+	if m.Match != nil || !strings.Contains(m.Why, "Checking") {
+		t.Fatalf("before the boot id check: %+v", m)
+	}
+	t.Setenv("FAKE_BOOT_SERIAL", "127.0.0.1:16384")
+	t.Setenv("FAKE_BOOT", "b1")
+	w.confirmAlias(context.Background(), serial, "b1")
+	w.mu.Lock()
+	m = w.mappingLocked(serial)
+	w.found = []emuFound{ld} // no MuMu running: the stopped LDPlayer is the match again
+	m2 := w.mappingLocked(serial)
+	w.mu.Unlock()
+	if m.Match == nil || m.Match.Host != "mumu" {
+		t.Fatalf("after: %+v", m)
+	}
+	if m2.Match == nil || m2.Match.Host != "ldplayer" {
+		t.Fatalf("ldplayer alone: %+v", m2)
+	}
+}
+
+// The page's Restart emulator now on a serial not watched (no boot id yet):
+// the device list seeing both ports as one device is enough to map it.
+func TestUnwatchedAliasByDeviceList(t *testing.T) {
+	s, _ := watchStarter(t, "")
+	w := s.watch
+	const serial = "127.0.0.1:5555"
+	s.twins.Store(map[string][]twin{serial: {{"127.0.0.1:16416", "b9"}}})
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.found = []emuFound{{Host: "mumu", Label: "MuMu Player 12", Inst: []EmuInstance{
+		{ID: "0", Name: "one", Port: 16384, Running: true},
+		{ID: "1", Name: "two", Port: 16416, Running: true},
+	}}}
+	w.foundAt = time.Now()
+	if m := w.mappingLocked(serial); m.Match == nil || m.Match.ID != "1" {
+		t.Fatalf("unwatched: %+v", m)
 	}
 }
