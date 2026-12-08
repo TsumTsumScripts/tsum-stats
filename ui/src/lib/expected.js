@@ -9,7 +9,7 @@
 // expSeconds, expRounds and expSq (its sum of squares).
 
 import {EXPECTED_BONUS} from './snapshot/engine.js';
-import {pct} from './util.js';
+import {pct} from './format.js';
 
 export {EXPECTED_BONUS};
 

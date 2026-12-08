@@ -193,7 +193,9 @@ allows it).
 | `components/PublicFoot.svelte` | A public page's foot (tsumstats.page): fan-made, Privacy, and the report form sent to the page Worker's `/page-report` |
 | `components/` top bar | `LivePills.svelte` (live devices), `SnapshotNote.svelte`, `GlobalNote.svelte`, `ThemePicker.svelte`, `Dropdown.svelte` |
 | `components/` building blocks | `CopyButton.svelte` (copy as an image; a preview with Share, Copy and Save on touch screens), `Panel.svelte`, `Chart.svelte`, `Legend.svelte`, `Tip.svelte`, `DataTable.svelte` (TanStack core; client or server paging), `Seg.svelte`, `DaysBox.svelte` ("Last [N] days", any rolling time range; the Stats rail and the Tsum page), `Toasts.svelte`, `Avatar.svelte`, `TsumCell.svelte`, `TsumChip.svelte`, `TsumCombo.svelte` (text box with its own suggestion list, in place of `<datalist>`), `Refiled.svelte` (the note where rounds count at another skill level than recorded: how many, which, why, and the switch to the figures as recorded), `NewTsums.svelte` (the global site's Tsums out in the last 30 days, from the catalog's `released`; on the Tsum page's list of Tsums and the Catalog), `QrCode.svelte` (a QR code as one SVG path, dark on white; loads `uqr` only when shown) |
-| `ui/src/lib/util.js` | Formats, `api()`, the catalog, `tsumName`, Tsum colours, `IMAGE_URL`; time ranges (`cleanDays`, `daysLabel`) and the global site's players over one (`playersIn`) |
+| `ui/src/lib/util.js` | `api()`, the catalog, `tsumName`, Tsum colours; re-exports `format.js` |
+| `ui/src/lib/format.js` | Pure formats (`fmt`, `fmtRate`, `pct`, ...), `IMAGE_URL`, `englishName`, `initials`, `MIN_ROUNDS`; time ranges (`cleanDays`, `daysLabel`) and the global site's players over one (`playersIn`). No imports, so the Discord app shares it |
+| `ui/src/lib/headToHead.js` | The head-to-head card's figures (`headToHeadRows`, `headToHead`): rows, best cell, bars, leaders. Shared by `HeadToHead.svelte` and the Discord app |
 | `ui/src/lib/names.svelte.js` | The page-wide Tsum name language (`names.lang`: `en`, English else JP; `jp`), set from the top bar's EN/JP toggle, a per-browser preference |
 | `ui/src/lib/levels.svelte.js` | Skill levels as recorded or corrected, page-wide (`levels.recorded`, a per-browser preference; `levelsParam`, the `levels` parameter of every stats route), and a summary's re-filed rounds added up (`refiledTotals`, `refiledInLevel`) |
 | `ui/src/lib/expected.js` | Expected net coins (`EXPECTED_BONUS`, `expRate`, `expHour`, `sumExp`): the page's side of `summary.go`'s `Expected` sums |
@@ -305,7 +307,7 @@ Tests (vitest in workerd; `GLOBAL` stubbed): `discord/test/autocomplete.test.ts`
 | `ExportSnapshot`, `SnapshotFormat`; `Publisher`, `GitHub`; `Contributor`, `GlobalRecord`, `RoundBatch`, `DefaultGlobalURL` | `internal/stats/snapshot.go`; `publish.go`, `github.go`; `global.go` |
 | `SiteFS`, `Overlay`, `Manifest`, `ExportSite`, `Themes`, `themeOrder` | `internal/stats/site.go` |
 | `Starter`, `Mount`; `Watcher`; `observe` / `decide` / `record`, `WatchLimits`; `Emulator`, `EmuInstance`, `mapSerial`; `Updater` | `internal/starter/starter.go`; `watch.go`; `watchpolicy.go`; `emulators.go`; `starter/update.go` |
-| `api()`, `IMAGE_URL`; `isSnapshot`; `isGlobal` | `ui/src/lib/util.js`; `snapshot/client.js`; `global/client.js` |
+| `api()`, `IMAGE_URL`; `isSnapshot`; `isGlobal` | `ui/src/lib/util.js` (`IMAGE_URL` in `format.js`); `snapshot/client.js`; `global/client.js` |
 | `parseFilter`, `parseTime`, `sqlTime`, `itemCost`, `histBounds`, `bucketOf` (the global engine reuses them; the Worker imports `parseTime` and `sqlTime`) | `ui/src/lib/snapshot/engine.js` |
 | `decodePart`, `cutCell` (an outlier range on a cell's bins), `THEMES` (the global site's theme list) | `ui/src/lib/global/engine.js` |
 | `refile`, `runsOf`, `FIX`, `trustedVersion`; `Refile`, `SkillFixes`, `SkillFixVersion`, `Filter.AsRecorded` | `ui/src/lib/skillFix.js`; `internal/stats/skillfix.go`; `queries.go` |

@@ -2,66 +2,14 @@
      row marked and a bar under each figure scaled to the row's largest. -->
 <script>
   import Avatar from '../../components/Avatar.svelte';
-  import {cap, fmt, fmtDuration, fmtRate, pct} from '../../lib/util.js';
-  import {differs, expErr, expHour} from '../../lib/expected.js';
+  import {headToHead} from '../../lib/headToHead.js';
 
   // rows: the Tsum table's rows (each with .m, its medal figures). approx marks
-  // the median and 90th percentile as estimates (the global site's).
+  // the median and 90th percentile as estimates (the global site's). The figures
+  // and the winners are lib/headToHead.js's, shared with the Discord app's card.
   let {rows, picked, coins, nameOf, colorOf, focusOn, dropTsum, approx = false} = $props();
 
-  const perHour = r => (r?.coinsPerSec == null ? null : r.coinsPerSec * 3600);
-
-  /** Half the middle half's width over the median: how far half the rounds land from it (Insights' consistency). */
-  const steadiness = r => (r?.q1Coins != null && r.q3Coins != null && r.medianCoins ? (r.q3Coins - r.q1Coins) / 2 / Math.abs(r.medianCoins) : null);
-
-  const card = $derived.by(() => {
-    const byId = new Map(rows.map(r => [r.tsum, r]));
-    const u = coins === 'medals' ? 'medals' : 'coins', U = cap(u);
-    // The primary stat's own rows: medals take their colour, coins stay plain.
-    const own = coins === 'medals' ? 'medal' : '';
-    // One row per idea. [label, value(row), format, which end wins: 'high', 'low' or none, class, sure(winner, runner-up)].
-    // Only the rows with a winner count towards "best in"; expected coins only when the gap is more than luck explains.
-    const figures = [
-      ['Rounds', r => r.rounds, fmt],
-      ['Expected coins per hour', expHour, v => fmt(v), 'high', 'coin', differs],
-      ['± (luck of the rounds played)', r => expErr(r), v => (v === null ? '' : `± ${pct(v)}`)],
-      // In Medals mode medals an hour, below, stands for the per-second rate, as on the charts (Stats.svelte: mv).
-      ...(coins !== 'medals' ? [[`${U} per second`, r => r.coinsPerSec, fmtRate, '', own]] : []),
-      [`Average ${u}`, r => r.avgCoins, fmt, '', own],
-      [`${approx ? '≈ ' : ''}Median ${u}`, r => r.medianCoins, fmt, '', own],
-      ['Consistency (lower is steadier)', steadiness, v => `± ${pct(v)}`, 'low'],
-      ['Average round', r => r.avgSeconds, fmtDuration],
-      ['Average score', r => r.avgScore, fmt],
-      ['Medals per hour', r => perHour(r.m), fmt, 'high', 'medal'],
-      ['Rounds that earn medals', r => (r.m?.rounds ? r.m.earnedRounds / r.m.rounds : null), pct, '', 'medal'],
-    ];
-    const wins = new Map(picked.map(id => [id, 0]));
-    let contests = 0;
-    const body = [];
-    for (const [label, get, format, better, cls, sure] of figures) {
-      const vals = picked.map(id => (byId.has(id) ? get(byId.get(id)) ?? null : null));
-      const nums = vals.filter(v => v !== null);
-      if (!nums.length) continue;
-      const max = Math.max(0, ...nums);
-      let best = null;
-      if (better && nums.length > 1) {
-        const order = picked.map((id, i) => ({row: byId.get(id), v: vals[i]})).filter(x => x.v !== null)
-          .sort((a, b) => (better === 'high' ? b.v - a.v : a.v - b.v));
-        if (!sure || sure(order[0].row, order[1].row)) best = order[0].v;
-        contests++;
-      }
-      body.push({label, cells: vals.map((v, i) => {
-        const top = best !== null && v === best;
-        if (top) wins.set(picked[i], wins.get(picked[i]) + 1);
-        return {text: format(v), cls: ['num', cls || '', top ? 'best' : ''].join(' ').trim(),
-          bar: v !== null && max > 0 && better ? (v / max) * 100 : null};
-      })});
-    }
-    const most = Math.max(...wins.values());
-    const heads = picked.map(id => ({id, leader: wins.get(id) === most && most > 0,
-      note: byId.has(id) ? `best in ${wins.get(id)} of ${contests}` : 'no rounds in the filter'}));
-    return {heads, body};
-  });
+  const card = $derived(headToHead({rows, picked, coins, approx}));
 </script>
 
 <div class="table-wrap">
