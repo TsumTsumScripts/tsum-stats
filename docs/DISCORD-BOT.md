@@ -5,7 +5,8 @@ image cards of the global stats. The alternative considered was an always-on bot
 screenshotting the global page in headless Chromium (simpler, but needs a host).
 
 Status: **plan, v3** (2026-12-08); **phase 1 done, go**; **phase 2 built** (`discord/`),
-reviewed, deployed (2026-12-08), commands registered in a test server; autocomplete built. v2 was revised after an adversarial review,
+reviewed, deployed (2026-12-08), commands registered in a test server; autocomplete built;
+**phase 3 built** (`/tsumstats compare` answers with a text embed). v2 was revised after an adversarial review,
 whose findings are cited as [R1]–[R14] and summarised at the end; v3 draws the
 card as hand-written SVG with resvg only (no satori), in the bot's own design.
 Phase 1 results are recorded under § Phase 1 results.

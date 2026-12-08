@@ -266,14 +266,18 @@ Phase 2, the skeleton (signature, PING, commands answered "not ready yet"), and 
 
 | File | Owns |
 |:--|:--|
-| `discord/src/index.ts` | Routing (`/discord/interactions`, POST only, the body read up to `MAX_BODY` bytes), the signature check first, refusals logged with their reason, then each interaction type's answer (`subcommandOf`: `/tsumstats`' subcommand) (`privately`: ephemeral, no mentions) |
+| `discord/src/index.ts` | Routing (`/discord/interactions`, POST only, the body read up to `MAX_BODY` bytes), the signature check first, refusals logged with their reason, then each interaction type's answer (`subcommandOf`: `/tsumstats`' subcommand) (`privately`: ephemeral, no mentions); a command checked at once, deferred (`DEFERRED`) and answered in `waitUntil` (`compareReply`, `failureOf`) |
 | `discord/src/verify.ts` | Discord's Ed25519 signature over the timestamp and the body's bytes (`verify`: null or why not), the key's import (`importKey`) |
 | `discord/src/commands.ts` | The slash commands as Discord's API takes them: `/tsumstats` with a subcommand each (`compare`); `tools/register.mjs` sends them |
 | `discord/src/autocomplete.ts` | Tsum suggestions: the catalog's names (`TSUMS`, `fold`), matching and order (`suggest`), the manifest's round counts through `GLOBAL` (`roundCounts`), the focused option (`focusOf`) |
+| `discord/src/filter.ts` | `/tsumstats compare`'s options checked (`parseCompare`, `resolveTsum`: ids or names typed in full, "did you mean"), the engine's filter (`filterOf`, the Stats page's UTC rolling range, `firstDay`) and the same view's link (`linkOf`), the filter line (`describe`) |
+| `discord/src/load.ts` | The engine's loader for one command through `GLOBAL` (`slimLoader`): parts slimmed to the command's Tsums as they are parsed (`slim`), the manifest read once; `MAX_PARTS` per command (`partsFrom`) |
+| `discord/src/compare.ts` | A comparison (`compare`): a fresh engine's `summary`, then `ui/src/lib/headToHead.js` with the card's rules (`MIN_ROUNDS`, the manifest's `minContributors`, winners only where luck is ruled out); columns with rounds, players (`playersIn`), colour and why a Tsum can't win |
+| `discord/src/discord.ts` | Editing the deferred reply through the interaction's webhook (`editOriginal`, JSON or multipart), the deadline race (`answer`, `DEADLINE_MS`: one edit, the result or a failure), the link button, the text embed (`embedOf`); `net.fetch` swapped by the tests |
 | `discord/tools/register.mjs` | Registers the commands with Discord, by hand, with the bot token from the environment: `--guild ID` (one test server) or `--global`, `--clear` to empty either |
 | `discord/wrangler.jsonc` | Zone route `tsumstats.page/discord/*`, the `GLOBAL` service binding to `tsum-global`, the app id and public key (public), the local port |
 
-Tests (vitest in workerd; `GLOBAL` stubbed): `discord/test/autocomplete.test.ts` (matching, order, Discord's limits over the whole catalog), `discord/test/index.test.ts` (the real key in `wrangler.jsonc`; requests signed with a key pair the test makes: bad and missing signatures, bodies changed after signing, the byte limit, routing, each interaction type; the commands against Discord's limits).
+Tests (vitest in workerd; `GLOBAL` stubbed): `discord/test/autocomplete.test.ts` (matching, order, Discord's limits over the whole catalog), `discord/test/index.test.ts` (the real key in `wrangler.jsonc`; requests signed with a key pair the test makes: bad and missing signatures, bodies changed after signing, the byte limit, routing, each interaction type, a command deferred then edited once through the webhook; the commands against Discord's limits), `discord/test/compare.test.ts` (options, the filter against the link as the Stats page reads it, slimming gives the unslimmed figures, comparisons and their rules over `discord/test/fixtures/global/`: seven real days cut down to three Tsums, the part budget, the deadline).
 
 ## Commands
 

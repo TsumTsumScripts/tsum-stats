@@ -5,7 +5,8 @@
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import worker, { AUTOCOMPLETE, CHOICES, COMMAND, EPHEMERAL, MAX_BODY, MESSAGE, PATH, PING, PONG, type Env } from "../src/index";
+import worker, { AUTOCOMPLETE, CHOICES, COMMAND, DEFERRED, EPHEMERAL, MAX_BODY, MESSAGE, PATH, PING, PONG, type Env } from "../src/index";
+import { API, net } from "../src/discord";
 import { importKey, verify } from "../src/verify";
 import { COMMANDS, CONTEXTS, INTEGER, INTEGRATION_TYPES, STRING, SUB_COMMAND } from "../src/commands";
 import { resetCounts } from "../src/autocomplete";
@@ -27,7 +28,7 @@ let manifestReads = 0;
 const stubGlobal = {
   async fetch(input: RequestInfo | URL) {
     const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-    expect(url.pathname).toBe("/data/global/manifest.json");
+    if (url.pathname !== "/data/global/manifest.json") return new Response("no parts in the stub", { status: 404 });
     manifestReads++;
     return manifest === null ? new Response("down", { status: 503 }) : Response.json(manifest);
   },
@@ -133,6 +134,39 @@ describe("interactions", () => {
     expect(out.type).toBe(MESSAGE);
     expect(out.data.flags).toBe(EPHEMERAL);
     expect(out.data.allowed_mentions).toEqual({ parse: [] });
+  });
+
+  const compareCmd = (options: Record<string, unknown>) => ({
+    type: COMMAND, application_id: appId(), token: "tok/en", data: { name: "tsumstats", options: [{
+      name: "compare", type: SUB_COMMAND, options: Object.entries(options).map(([name, value]) => ({ name, value })) }] },
+  });
+
+  it("explains a mistake in the options privately, without deferring", async () => {
+    const out = await (await call(compareCmd({ tsum1: "arielplus", tsum2: "Not A Tsum" }))).json<{ type: number; data: { content: string; flags: number } }>();
+    expect(out.type).toBe(MESSAGE);
+    expect(out.data.flags).toBe(EPHEMERAL);
+    expect(out.data.content).toContain('"Not A Tsum"');
+  });
+
+  it("defers a good command, then edits the reply once through the webhook", async () => {
+    const edits: { url: string; method?: string; body: Record<string, unknown> }[] = [];
+    const real = net.fetch;
+    net.fetch = async (input, init) => {
+      edits.push({ url: String(input), method: init?.method, body: JSON.parse(String(init?.body)) });
+      return new Response(null, { status: 200 });
+    };
+    try {
+      const res = await call(compareCmd({ tsum1: "arielplus", tsum2: "minnietrans", days: 30 }));
+      expect(await res.json()).toEqual({ type: DEFERRED });
+    } finally {
+      net.fetch = real;
+    }
+    expect(edits).toHaveLength(1);
+    expect(edits[0].url).toBe(`${API}/webhooks/${appId()}/tok%2Fen/messages/@original`);
+    expect(edits[0].method).toBe("PATCH");
+    expect(edits[0].body.allowed_mentions).toEqual({ parse: [] });
+    // The stub global site has no part files: the reply still comes, as a comparison or an error.
+    expect(JSON.stringify(edits[0].body.components)).toContain("https://tsumstats.page/#/stats?tsum=arielplus,minnietrans&days=30");
   });
 
   type Choices = { type: number; data: { choices: { name: string; value: string }[] } };

@@ -1,10 +1,14 @@
 // The Discord app's Worker (docs/DISCORD-BOT.md): Discord POSTs every interaction to
 // /discord/interactions. Each is checked against the app's public key (verify.ts) before
 // anything else, then answered by its type: PING (Discord checking the URL), a slash command,
-// or autocomplete. Commands still answer "not ready yet"; autocomplete suggests Tsums
-// (autocomplete.ts).
+// or autocomplete (autocomplete.ts suggests Tsums). A command's options are checked at once (a
+// mistake is answered privately); then the reply is deferred and the work runs in waitUntil,
+// editing the reply when done (discord.ts, compare.ts).
 import { focusOf, roundCounts, suggest } from "./autocomplete";
 import { COMMAND_NAME, SUB_COMMAND } from "./commands";
+import { type Comparison, TooMuch, compare } from "./compare";
+import { type Payload, answer, editOriginal, embedOf, linkButton } from "./discord";
+import { type CompareRequest, describe, linkOf, parseCompare } from "./filter";
 import { verify } from "./verify";
 
 export interface Env {
@@ -19,7 +23,7 @@ export const PATH = "/discord/interactions";
 /** Interaction types (Discord's API). */
 export const PING = 1, COMMAND = 2, AUTOCOMPLETE = 4;
 /** Response types. */
-export const PONG = 1, MESSAGE = 4, CHOICES = 8;
+export const PONG = 1, MESSAGE = 4, DEFERRED = 5, CHOICES = 8;
 /** Message flag: only the player who asked sees it. */
 export const EPHEMERAL = 64;
 /** The most bytes of body read: real interactions are a few KB. */
@@ -67,6 +71,23 @@ export function subcommandOf(data: { name?: unknown; options?: unknown } | undef
   return sub && typeof sub.name === "string" ? { name: sub.name, options: Array.isArray(sub.options) ? sub.options : [] } : null;
 }
 
+/** What a failed comparison's reply says instead. */
+export function failureOf(request: CompareRequest) {
+  return (why: unknown): Payload => ({
+    content: why === "timeout" ? "That took too long to work out. Try a shorter range, or open it on the site."
+      : why instanceof TooMuch ? "That range is too long for me. Try a shorter one, or open it on the site."
+      : "The global stats didn't answer. Try again in a minute, or open it on the site.",
+    embeds: [],
+    components: linkButton(linkOf(request)),
+  });
+}
+
+/** The comparison's reply. */
+export async function compareReply(env: Env, request: CompareRequest): Promise<{ payload: Payload }> {
+  const c: Comparison = await compare(env.GLOBAL, request);
+  return { payload: embedOf(c, `Head to head · ${describe(request)}`) };
+}
+
 /** Refused before or at the signature: logged, as a wrong key and a probe look alike to Discord. */
 const refuse = (status: number, why: string) => {
   console.warn(`interaction refused: ${why}`);
@@ -92,7 +113,9 @@ export default {
       return refuse(400, "not JSON");
     }
     if (!interaction || typeof interaction !== "object" || Array.isArray(interaction)) return refuse(400, "not an object");
-    const { type, application_id, data } = interaction as { type?: unknown; application_id?: unknown; data?: { name?: unknown; options?: unknown } };
+    const { type, application_id, data, token } = interaction as {
+      type?: unknown; application_id?: unknown; token?: unknown; data?: { name?: unknown; options?: unknown };
+    };
     // A cheap second check that the interaction is this app's (wrong vars would show up here).
     if (application_id !== undefined && application_id !== env.DISCORD_APP_ID) return refuse(400, "another app's interaction");
 
@@ -106,8 +129,20 @@ export default {
         const rounds = await roundCounts(env.GLOBAL, ctx);
         return json({ type: CHOICES, data: { choices: suggest(focus.typed, focus.picked, rounds) } });
       }
-      case COMMAND:
-        return privately("Tsum Tsum Stats isn't answering commands yet: it's still being built.");
+      case COMMAND: {
+        const sub = subcommandOf(data);
+        if (sub?.name !== "compare") return privately("I don't know that command yet.");
+        const parsed = parseCompare(sub.options);
+        if ("error" in parsed) return privately(parsed.error);
+        if (typeof token !== "string" || !token) return refuse(400, "command without a token");
+        const { request } = parsed;
+        ctx.waitUntil(answer(
+          (payload, files) => editOriginal(env.DISCORD_APP_ID, token, payload, files),
+          () => compareReply(env, request),
+          failureOf(request),
+        ));
+        return json({ type: DEFERRED });
+      }
       default:
         return refuse(400, `unknown interaction type ${String(type)}`);
     }
