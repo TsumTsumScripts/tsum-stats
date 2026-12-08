@@ -17,5 +17,8 @@
   },
   "engines": {
     "node": ">=22.6"
+  },
+  "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2"
   }
 }

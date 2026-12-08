@@ -13,6 +13,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": true },
+  // The card's fonts (fonts/) bundled as bytes; resvg's .wasm is compiled by wrangler's own rule.
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
 
   // The host is the global site's (../global, the Worker tsum-global); this route runs in front of
   // it for the bot's own path, as ../page's do for the public pages.

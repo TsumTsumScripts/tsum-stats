@@ -148,25 +148,65 @@ describe("interactions", () => {
     expect(out.data.content).toContain('"Not A Tsum"');
   });
 
-  it("defers a good command, then edits the reply once through the webhook", async () => {
-    const edits: { url: string; method?: string; body: Record<string, unknown> }[] = [];
-    const real = net.fetch;
+  it("defers a good command, then edits the reply once with the card", async () => {
+    const fixtures = import.meta.glob("./fixtures/global/*.json", { eager: true, import: "default" }) as Record<string, unknown>;
+    const filesGlobal = {
+      async fetch(input: RequestInfo | URL) {
+        const body = fixtures[`./fixtures/global/${String(input).split("/").pop()}`];
+        return body ? Response.json(structuredClone(body)) : new Response("missing", { status: 404 });
+      },
+    } as unknown as Fetcher;
+    const edits: { url: string; method?: string; body: BodyInit | null | undefined }[] = [];
+    let portraits = 0;
+    const real = net.fetch, realGlobal = testEnv.GLOBAL;
     net.fetch = async (input, init) => {
-      edits.push({ url: String(input), method: init?.method, body: JSON.parse(String(init?.body)) });
+      const url = String(input);
+      if (!url.startsWith(API)) {
+        portraits++;
+        return new Response("none", { status: 404 });
+      }
+      edits.push({ url, method: init?.method, body: init?.body });
       return new Response(null, { status: 200 });
     };
+    testEnv.GLOBAL = filesGlobal;
     try {
-      const res = await call(compareCmd({ tsum1: "arielplus", tsum2: "minnietrans", days: 30 }));
+      const res = await call(compareCmd({ tsum1: "arielplus", tsum2: "Magic Wand Minnie (Change)", days: 30 }));
       expect(await res.json()).toEqual({ type: DEFERRED });
     } finally {
       net.fetch = real;
+      testEnv.GLOBAL = realGlobal;
     }
+    expect(portraits).toBe(2);
     expect(edits).toHaveLength(1);
     expect(edits[0].url).toBe(`${API}/webhooks/${appId()}/tok%2Fen/messages/@original`);
     expect(edits[0].method).toBe("PATCH");
-    expect(edits[0].body.allowed_mentions).toEqual({ parse: [] });
-    // The stub global site has no part files: the reply still comes, as a comparison or an error.
-    expect(JSON.stringify(edits[0].body.components)).toContain("https://tsumstats.page/#/stats?tsum=arielplus,minnietrans&days=30");
+    const form = edits[0].body as FormData;
+    const payload = JSON.parse(form.get("payload_json") as string);
+    expect(payload.allowed_mentions).toEqual({ parse: [] });
+    expect(payload.content).toBe("**Head to head** · Coins · last 30 days");
+    expect(payload.attachments).toEqual([{ id: 0, filename: "tsumstats.png", description: expect.stringMatching(/^Head to head, Coins/) }]);
+    expect(JSON.stringify(payload.components)).toContain("https://tsumstats.page/#/stats?tsum=arielplus,minnietrans&days=30");
+    const png = new Uint8Array(await (form.get("files[0]") as unknown as Blob).arrayBuffer());
+    expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  });
+
+  it("edits the reply with an error when the global site is down", async () => {
+    const edits: string[] = [];
+    const real = net.fetch;
+    net.fetch = async (input, init) => {
+      if (String(input).startsWith(API)) edits.push(String(init?.body));
+      return new Response("none", { status: 404 });
+    };
+    const kept = manifest;
+    manifest = null;
+    try {
+      expect(await (await call(compareCmd({ tsum1: "arielplus", tsum2: "minnietrans" }))).json()).toEqual({ type: DEFERRED });
+    } finally {
+      net.fetch = real;
+      manifest = kept;
+    }
+    expect(edits).toHaveLength(1);
+    expect(JSON.parse(edits[0]).content).toMatch(/didn't answer/);
   });
 
   type Choices = { type: number; data: { choices: { name: string; value: string }[] } };

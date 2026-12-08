@@ -20,7 +20,7 @@ export interface Payload {
   components?: unknown[];
   attachments?: { id: number; filename: string; description?: string }[];
 }
-export interface File { name: string; type: string; data: Uint8Array }
+export interface File { name: string; type: string; data: Uint8Array; /** Alt text. */ description?: string }
 
 /** Edits the deferred reply: JSON, or multipart with `files` (payload_json + files[n]). */
 export async function editOriginal(appId: string, token: string, payload: Payload, files: File[] = []): Promise<boolean> {
@@ -29,7 +29,7 @@ export async function editOriginal(appId: string, token: string, payload: Payloa
   let init: RequestInit;
   if (files.length) {
     const form = new FormData();
-    form.set("payload_json", JSON.stringify({ ...body, attachments: files.map((f, id) => ({ id, filename: f.name })) }));
+    form.set("payload_json", JSON.stringify({ ...body, attachments: files.map((f, id) => ({ id, filename: f.name, ...(f.description ? { description: f.description.slice(0, 1024) } : {}) })) }));
     files.forEach((f, i) => form.set(`files[${i}]`, new Blob([f.data], { type: f.type }), f.name));
     init = { method: "PATCH", body: form };
   } else {

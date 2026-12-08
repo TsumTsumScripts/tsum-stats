@@ -3,11 +3,12 @@
 // anything else, then answered by its type: PING (Discord checking the URL), a slash command,
 // or autocomplete (autocomplete.ts suggests Tsums). A command's options are checked at once (a
 // mistake is answered privately); then the reply is deferred and the work runs in waitUntil,
-// editing the reply when done (discord.ts, compare.ts).
+// editing the reply with the card when done (compare.ts, card.ts, discord.ts).
 import { focusOf, roundCounts, suggest } from "./autocomplete";
 import { COMMAND_NAME, SUB_COMMAND } from "./commands";
-import { type Comparison, TooMuch, compare } from "./compare";
-import { type Payload, answer, editOriginal, embedOf, linkButton } from "./discord";
+import { TooMuch, compare } from "./compare";
+import { altText, cardSvg, portrait, toPng } from "./card";
+import { type File, type Payload, answer, editOriginal, embedOf, linkButton } from "./discord";
 import { type CompareRequest, describe, linkOf, parseCompare } from "./filter";
 import { verify } from "./verify";
 
@@ -82,10 +83,23 @@ export function failureOf(request: CompareRequest) {
   });
 }
 
-/** The comparison's reply. */
-export async function compareReply(env: Env, request: CompareRequest): Promise<{ payload: Payload }> {
-  const c: Comparison = await compare(env.GLOBAL, request);
-  return { payload: embedOf(c, `Head to head · ${describe(request)}`) };
+/**
+ * The comparison's reply: the card as a PNG, with a link to the same view; the same figures as a
+ * text embed if the card can't be drawn.
+ */
+export async function compareReply(env: Env, request: CompareRequest): Promise<{ payload: Payload; files?: File[] }> {
+  const [c, pictures] = await Promise.all([compare(env.GLOBAL, request), Promise.all(request.picked.map(portrait))]);
+  const title = "Head to head", line = describe(request);
+  try {
+    const png = await toPng(cardSvg(c, title, line, pictures));
+    return {
+      payload: { content: `**${title}** · ${line}`, embeds: [], components: linkButton(c.link) },
+      files: [{ name: "tsumstats.png", type: "image/png", data: png, description: altText(c, `${title}, ${line}`) }],
+    };
+  } catch (e) {
+    console.error(`card not drawn: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+    return { payload: embedOf(c, `${title} · ${line}`) };
+  }
 }
 
 /** Refused before or at the signature: logged, as a wrong key and a probe look alike to Discord. */
