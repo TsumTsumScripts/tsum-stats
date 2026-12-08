@@ -35,7 +35,8 @@ tsum-stats/
 │                      (vite build --mode public into page/site/), data from
 │                      GAP Companion's public route, cached; src/rules.ts
 │                      (public rules: coarsen every page at once); README.md
-├── docs/              USING.md (the manual), INTERNALS.md (how it is built)
+├── docs/              USING.md (the manual), INTERNALS.md (how it is built),
+│                      DISCORD-BOT.md (the planned Discord stats bot)
 ├── tools/             build.sh (binaries, pin, release), codemap-check.js,
 │                      self-host-fonts.js (themes' Google Fonts copied into ui/public/fonts),
 │                      sheet-sync.gs (the group sheet's weekly import),
@@ -76,6 +77,7 @@ Cloudflare account only, never the GAP one (`global/README.md`,
 | Building the binaries, the pin, publishing a release | `docs/INTERNALS.md` § Building and shipping; the header of `tools/build.sh` |
 | Releasing either part (binaries, Worker) the way it is actually done | `../tools/DEPLOYMENTS.md` § Tsum Tsum Stats, § Tsum Tsum global stats -- the GAP Devkit's cards |
 | Working on the page; running it by hand; what `go test` covers | `docs/INTERNALS.md` § Working on the page, § Running it by hand |
+| The planned Discord stats bot: design, review findings, phases, phase 1 results | `docs/DISCORD-BOT.md` |
 | What one `ui/` or `global/` file owns, in depth | That file's header comment; the tables below index them. Most Go files have none, so their rows below say it |
 
 ## Source map -- Go
