@@ -4,7 +4,7 @@ A serverless Discord app on Cloudflare Workers that answers slash commands with
 image cards of the global stats. The alternative considered was an always-on bot
 screenshotting the global page in headless Chromium (simpler, but needs a host).
 
-Status: **plan, v3** (2026-12-08). v2 was revised after an adversarial review,
+Status: **plan, v3** (2026-12-08); **phase 1 done, go**. v2 was revised after an adversarial review,
 whose findings are cited as [R1]–[R14] and summarised at the end; v3 draws the
 card as hand-written SVG with resvg only (no satori), in the bot's own design.
 Phase 1 results are recorded under § Phase 1 results.
@@ -244,7 +244,59 @@ phases 1–2.
 
 ## Phase 1 results
 
-Not run yet.
+Run 2026-12-08 against the live global data (manifest `generatedAt`
+2026-12-08T21:05Z: 650,131 rounds, 93 one-file day parts, format 7). **Go.**
+
+**(b) Real part sizes.** About 230 KB a day (largest 293 KB), far under the
+1.66 MB a day the review's synthetic test assumed; about 87 KB gzip on the wire.
+
+| Range | Files | JSON |
+|:--|--:|--:|
+| 7 days | 7 | 1.5 MB |
+| 30 days | 30 | 6.9 MB |
+| 90 days | 90 | 16.5 MB |
+
+**(c) A cold two-Tsum `summary`** (Ariel+ and Magic Wand Minnie), the repo's
+engine unchanged. Node, from local files, `--expose-gc`:
+
+| Range | Loader | CPU | Peak heap | Retained |
+|:--|:--|--:|--:|--:|
+| 7 days | full | 48 ms | 24 MB | 8 MB |
+| 7 days | slim | 29 ms | 6 MB | 2 MB |
+| 30 days | full | 203 ms | 73 MB | 36 MB |
+| 30 days | slim | 113 ms | 22 MB | 11 MB |
+| 90 days | full | 487 ms | 146 MB | 83 MB |
+| 90 days | slim | 210 ms | 52 MB | 20 MB |
+
+The slimmed summary is **identical** to the full one, field by field (coins,
+final coins at skill 6, medals). The memory blocker [R2] does not hold at real
+sizes: full parts would fit 7 and 30 days; slimming is still kept, because it
+makes 90 days safe and the data grows. **`days` may offer 90**; `all` stays out.
+
+**(a) and (c) in workerd** (wrangler 4 local dev, a throwaway Worker fetching the
+live parts and the real portraits from the network, resvg-wasm 2.6.2, Figtree
+400/700 TTF): every request answered.
+
+| Request | Data (fetch, parse, engine) | Render |
+|:--|--:|--:|
+| 7 days, first (cold wasm) | 477 ms | 102 ms |
+| 7 days, warm | 207 ms | 31 ms |
+| 30 days | 492 ms | 30 ms |
+| 90 days | 741 ms | 30 ms |
+| 30 days, four Tsums | 345 ms | 36 ms |
+
+So a command finishes in about 1 s, far inside the 20 s timeout [R4]; a Queue is
+not needed. Local dev can't show workerd's memory; the Node figures above stand
+for it. Clipped round portraits, Tsum-coloured bars and accents, the winner's
+highlight and right-aligned numbers all render correctly.
+
+**Changes to the plan from phase 1:**
+- **Figtree lacks `★` and `≈`.** The star is drawn as an SVG polygon (gold), and
+  "approximately" is written `~`. The glyph test stays.
+- **Text fitting is needed, as planned**: at four Tsums, long names (Magic Wand
+  Minnie, Rapunzel (Chamomile), Disney Villains Set) run into the next column.
+- Measured: the bundle with resvg's wasm, two TTFs, the catalog and the engine
+  built and ran; its deployed size is checked in phase 2.
 
 ## Review summary (v1 → v2)
 
