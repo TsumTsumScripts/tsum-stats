@@ -17,7 +17,7 @@ export const PING = 1, COMMAND = 2, AUTOCOMPLETE = 4;
 export const PONG = 1, MESSAGE = 4, CHOICES = 8;
 /** Message flag: only the player who asked sees it. */
 export const EPHEMERAL = 64;
-/** The largest body read: real interactions are a few KB. */
+/** The most bytes of body read: real interactions are a few KB. */
 export const MAX_BODY = 64 * 1024;
 
 const json = (body: unknown, status = 200) =>
@@ -27,30 +27,62 @@ const json = (body: unknown, status = 200) =>
 export const privately = (content: string) =>
   json({ type: MESSAGE, data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
 
+/** The body's bytes, or null past max: stops reading there, whatever content-length says. */
+async function readUpTo(request: Request, max: number): Promise<Uint8Array | null> {
+  if (Number(request.headers.get("content-length") ?? 0) > max) return null;
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
+/** Refused before or at the signature: logged, as a wrong key and a probe look alike to Discord. */
+const refuse = (status: number, why: string) => {
+  console.warn(`interaction refused: ${why}`);
+  return new Response(status === 401 ? "Bad signature" : "Refused", { status });
+};
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname !== PATH) return new Response("Not found", { status: 404 });
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { allow: "POST" } });
 
-    const length = Number(request.headers.get("content-length") ?? 0);
-    if (length > MAX_BODY) return new Response("Too large", { status: 413 });
-    const body = await request.text();
-    if (body.length > MAX_BODY) return new Response("Too large", { status: 413 });
+    const body = await readUpTo(request, MAX_BODY);
+    if (!body) return refuse(413, "body too large");
 
-    const ok = await verify(env.DISCORD_PUBLIC_KEY, request.headers.get("x-signature-ed25519"), request.headers.get("x-signature-timestamp"), body);
-    if (!ok) return new Response("Bad signature", { status: 401 });
+    const why = await verify(env.DISCORD_PUBLIC_KEY, request.headers.get("x-signature-ed25519"), request.headers.get("x-signature-timestamp"), body);
+    if (why) return refuse(401, why);
 
-    let interaction: { type?: number; application_id?: string; data?: { name?: string } };
+    let interaction: unknown;
     try {
-      interaction = JSON.parse(body);
+      interaction = JSON.parse(new TextDecoder().decode(body));
     } catch {
-      return new Response("Bad JSON", { status: 400 });
+      return refuse(400, "not JSON");
     }
+    if (!interaction || typeof interaction !== "object" || Array.isArray(interaction)) return refuse(400, "not an object");
+    const { type, application_id } = interaction as { type?: unknown; application_id?: unknown };
     // A cheap second check that the interaction is this app's (wrong vars would show up here).
-    if (interaction.application_id && interaction.application_id !== env.DISCORD_APP_ID) return new Response("Wrong app", { status: 400 });
+    if (application_id !== undefined && application_id !== env.DISCORD_APP_ID) return refuse(400, "another app's interaction");
 
-    switch (interaction.type) {
+    switch (type) {
       case PING:
         return json({ type: PONG });
       case AUTOCOMPLETE:
@@ -58,7 +90,7 @@ export default {
       case COMMAND:
         return privately("Tsum Tsum Stats isn't answering commands yet: it's still being built.");
       default:
-        return new Response("Unknown interaction", { status: 400 });
+        return refuse(400, `unknown interaction type ${String(type)}`);
     }
   },
 } satisfies ExportedHandler<Env>;

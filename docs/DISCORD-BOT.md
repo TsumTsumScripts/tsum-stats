@@ -4,7 +4,8 @@ A serverless Discord app on Cloudflare Workers that answers slash commands with
 image cards of the global stats. The alternative considered was an always-on bot
 screenshotting the global page in headless Chromium (simpler, but needs a host).
 
-Status: **plan, v3** (2026-12-08); **phase 1 done, go**. v2 was revised after an adversarial review,
+Status: **plan, v3** (2026-12-08); **phase 1 done, go**; **phase 2 built** (`discord/`),
+reviewed, waiting for the deploy and the endpoint URL. v2 was revised after an adversarial review,
 whose findings are cited as [R1]–[R14] and summarised at the end; v3 draws the
 card as hand-written SVG with resvg only (no satori), in the bot's own design.
 Phase 1 results are recorded under § Phase 1 results.
@@ -13,7 +14,8 @@ Phase 1 results are recorded under § Phase 1 results.
 
 A Discord app whose slash commands answer with a PNG card of global Tsum stats:
 
-- `/compare tsum1 tsum2 [tsum3] [tsum4] [skill] [items] [days] [build] [unit]`
+- `/compare tsum1 tsum2 [tsum3] [tsum4] [unit] [days] [skill] [build]` (`items` comes with
+  phase 3, when the filter mapping is built: item sets need choices of their own)
   — the Stats page's **Head to head** figures (`ui/src/sections/stats/HeadToHead.svelte`) as an image.
 - `/tsum tsum [...]` — one Tsum's headline figures (later phase).
 - `/ask question` — free-text questions ("is A better than B at farming medals?")
@@ -214,8 +216,9 @@ No change to `global/CONTRACT.md` unless the per-Tsum slice fallback is needed.
    sizes from the live manifest for 7/30/90 days; (c) one cold `summary` for two
    Tsums with the slimming loader inside workerd, memory and CPU logged. Go / no-go
    here; fall back to the per-Tsum slice or the screenshot bot if (c) fails.
-2. **App + skeleton**: Discord application, signature, PING, endpoint saved in the
-   portal, `register.mjs`; zone route.
+2. **App + skeleton** (built: `discord/`, see its README): Discord application,
+   signature, PING, `register.mjs`, zone route. Left: deploy, endpoint saved in the
+   portal, commands registered in a test server.
 3. **Compute**: `format.js` / `headToHead.js` extraction (site unchanged:
    `npm run check`, `npm run test:global`); `/compare` with synchronous validation,
    deferral, **timeout and error edit**, replying with a text embed first.
@@ -235,12 +238,13 @@ images/month. `/ask` adds the Claude API cost above.
 
 ## Still unverified (docs were unreachable during review)
 
-Discord: multipart edit of `@original` (`payload_json`, `files[n]`,
-`attachments`), `integration_types`/`contexts` values, autocomplete name/value
-lengths, the endpoint's verification probe. Cloudflare: Paid bundle size limit,
-subrequest limits, startup-time limit, whether `tsum-global`'s edge cache answers
-service-binding calls (if not, each part is one cheap R2 read). All are checked in
-phases 1–2.
+Verified since (phase 2 review, against Discord's and Cloudflare's docs):
+`integration_types` `[0, 1]` and `contexts` `[0, 1, 2]`; guild-scoped registration
+takes both; a zone route on `tsumstats.page` runs before the global Worker's custom
+domain. Still open: the endpoint's save probe (seen at the first save), multipart
+edit of `@original` (`payload_json`, `files[n]`, `attachments`; phase 3), autocomplete
+name/value lengths (phase 4), Paid bundle and subrequest limits and whether
+`tsum-global`'s edge cache answers service-binding calls (phase 3).
 
 ## Phase 1 results
 
@@ -316,3 +320,17 @@ highlight and right-aligned numbers all render correctly.
 | R12 | minor | codemap check skips new folders | extend it |
 | R13 | minor | `/tsum` jackpot handling differs by route | decide when `/tsum` is built |
 | R14 | minor | kill-risks too late in phasing | moved to phase 1 |
+
+## Review summary (phase 2 skeleton)
+
+A second adversarial review of `discord/` (commit 727e015) found no blocker. Fixed:
+`register.mjs` needs `--guild ID` or `--global` and refuses unknown arguments (a typo
+had replaced the global set), prints its target, has `--clear`, reads exactly one app id;
+refusals are logged with a reason; the real key is checked by a test; the body cap
+counts bytes as it reads; a signed non-object body is a 400, not a 500; the signature is
+checked over the bytes as received; the command test covers types, choice values,
+unique names and the 8000-character total; the README orders portal setup before
+registration and keeps the token out of shell history. The timestamp-age check was
+dropped: Discord doesn't ask for it, and a misjudged check would refuse real traffic
+silently, while a replay can only re-read public stats. `items` is deferred to phase 3.
+The deploy is by hand until a Devkit card exists.

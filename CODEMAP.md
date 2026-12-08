@@ -263,13 +263,13 @@ Phase 2: the skeleton (signature, PING, commands answered "not ready yet").
 
 | File | Owns |
 |:--|:--|
-| `discord/src/index.ts` | Routing (`/discord/interactions`, POST only, body size), the signature check first, then each interaction type's answer (`privately`: ephemeral, no mentions) |
-| `discord/src/verify.ts` | Discord's Ed25519 signature over timestamp + body, and the timestamp's age (`MAX_SKEW_S`) |
+| `discord/src/index.ts` | Routing (`/discord/interactions`, POST only, the body read up to `MAX_BODY` bytes), the signature check first, refusals logged with their reason, then each interaction type's answer (`privately`: ephemeral, no mentions) |
+| `discord/src/verify.ts` | Discord's Ed25519 signature over the timestamp and the body's bytes (`verify`: null or why not), the key's import (`importKey`) |
 | `discord/src/commands.ts` | The slash commands as Discord's API takes them (`/compare`); `tools/register.mjs` sends them |
-| `discord/tools/register.mjs` | Registers the commands with Discord, by hand, with the bot token from the environment (`--guild` for one test server) |
+| `discord/tools/register.mjs` | Registers the commands with Discord, by hand, with the bot token from the environment: `--guild ID` (one test server) or `--global`, `--clear` to empty either |
 | `discord/wrangler.jsonc` | Zone route `tsumstats.page/discord/*`, the app id and public key (public), the local port |
 
-Tests (vitest in workerd): `discord/test/index.test.ts` (requests signed with a key pair the test makes: bad signatures, old timestamps, routing, each interaction type; the commands against Discord's limits).
+Tests (vitest in workerd): `discord/test/index.test.ts` (the real key in `wrangler.jsonc`; requests signed with a key pair the test makes: bad and missing signatures, bodies changed after signing, the byte limit, routing, each interaction type; the commands against Discord's limits).
 
 ## Commands
 
@@ -285,7 +285,7 @@ Tests (vitest in workerd): `discord/test/index.test.ts` (requests signed with a 
 | `cd global && npm ci && npm test` / `npm run typecheck` | The Worker's tests in workerd / tsc |
 | `cd global && npm run dev` | The Worker locally on 127.0.0.1:8788 (`global/README.md` § Running it locally) |
 | `cd discord && npm ci && npm test` / `npm run typecheck` / `npm run dev` | The Discord app's tests in workerd / tsc / locally on 127.0.0.1:8790 |
-| `cd discord && DISCORD_BOT_TOKEN=... npm run register [-- --guild ID]` | Send the slash commands to Discord (`discord/README.md`) |
+| `cd discord && npm run register -- --guild ID` / `--global` [`--clear`] | Send the slash commands to Discord, bot token in `DISCORD_BOT_TOKEN` (`discord/README.md`) |
 | `tools/build.sh [--publish]` | Builds the page, vets and tests, five binaries, archives and the pin into `build/<version>/`, copies the pin to `tsum-stats.txt`; `--publish` makes the GitHub release |
 | `node tools/codemap-check.js` | Checks this file against the tree |
 | `tools/sheet-sync.gs` | Not run here: a Google Apps Script pasted into the group's "Tsum Stats Recording" sheet. Weekly, it adds up the global site's part files (CONTRACT.md §4) per Tsum and skill level and fills or raises the sheet's Rounds recorded; setup steps in its header. A change to the part format must keep `cells.tsum`, `skill`, `rounds`, `day` or update this script |

@@ -1,13 +1,9 @@
-// The Worker's tests run inside workerd (Miniflare) with wrangler.jsonc's bindings, but with a
-// public key whose private half the tests hold (test/index.test.ts signs every request with it).
+// The Worker's tests run inside workerd (Miniflare) with wrangler.jsonc's bindings, so the real
+// public key is checked there too; the signing tests swap in a key pair they make
+// (test/index.test.ts).
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [
-    cloudflareTest({
-      wrangler: { configPath: "./wrangler.jsonc" },
-      miniflare: { bindings: { DISCORD_PUBLIC_KEY: "set-by-the-tests" } },
-    }),
-  ],
+  plugins: [cloudflareTest({ wrangler: { configPath: "./wrangler.jsonc" } })],
 });

@@ -1,6 +1,6 @@
 # tsumstats.page's Discord app
 
-Slash commands that answer with cards of the global stats. The design, its review and the
+Slash commands that answer with cards of the global stats. The design, its reviews and the
 phases are [`../docs/DISCORD-BOT.md`](../docs/DISCORD-BOT.md); this is phase 2, the skeleton:
 the Worker checks Discord's signature, answers Discord's PING, and answers commands with a
 private "not ready yet".
@@ -8,31 +8,43 @@ private "not ready yet".
 - **The Worker** (`src/index.ts`, Worker `tsum-discord`) answers Discord's interactions at
   `https://tsumstats.page/discord/interactions`, on a zone route in front of the global site
   (`../global`), as `../page`'s routes are. Every request is checked first (`src/verify.ts`):
-  Ed25519 over the timestamp and body with the app's public key, and a timestamp within five
-  minutes; anything else is a 401.
+  Ed25519 over the timestamp and the body's bytes with the app's public key; anything else is a
+  401, logged with the reason (`interaction refused: missing|format|signature`).
 - **The commands** (`src/commands.ts`) are sent to Discord by `tools/register.mjs`, by hand.
 - **No secrets in the Worker.** `DISCORD_APP_ID` and `DISCORD_PUBLIC_KEY` are public and live in
-  `wrangler.jsonc`. Replies will use each interaction's own token. The **bot token** is needed
-  only to register commands, and is never stored here.
+  `wrangler.jsonc` (a test checks the key is a valid Ed25519 key). Replies will use each
+  interaction's own token. The **bot token** is needed only to register commands, and is never
+  stored here.
 - **Account:** the personal Cloudflare account only (`account_id` pinned in `wrangler.jsonc`),
   like the global site.
 
 ## Setting it up
 
-1. `npm ci`, `npm test`, `npm run typecheck`.
-2. Deploy the Worker (`npx wrangler deploy`, until it has a Devkit card).
-3. In the developer portal, **General Information → Interactions Endpoint URL**:
+1. `npm ci`, `npm test`, `npm run typecheck` (Node 22.6 or later).
+2. In the developer portal, **Installation**: tick **User Install** and **Guild Install**, scope
+   `applications.commands` only for both (no `bot` scope, no permissions). Do this before
+   registering: the commands ask for both install types. **Bot**: all privileged intents off.
+3. Deploy the Worker. It has no Devkit card yet (`../tools/DEPLOYMENTS.md`); until it has one,
+   `npx wrangler deploy` here, with a token for the personal account that can edit Workers and
+   the `tsumstats.page` zone's Workers Routes (as `../page` needs).
+4. **General Information → Interactions Endpoint URL**:
    `https://tsumstats.page/discord/interactions`. Discord sends a PING and a badly signed request
-   when it is saved, and keeps the URL only if the Worker answers both correctly.
-4. Register the commands, first in a test server (shows at once), then everywhere:
+   when it is saved, and keeps the URL only if the Worker answers both correctly. If it refuses,
+   look at the Worker's logs (`interaction refused: …`), then at the zone's Security Events (a
+   WAF or bot rule could challenge Discord's requests before they reach the Worker).
+5. Register the commands. Type the token without echo, so it stays out of the shell history:
 
    ```sh
-   DISCORD_BOT_TOKEN=... npm run register -- --guild <server id>
-   DISCORD_BOT_TOKEN=... npm run register
+   read -s DISCORD_BOT_TOKEN && export DISCORD_BOT_TOKEN
+   npm run register -- --guild <server id>          # one test server, shows at once
+   npm run register -- --guild <server id> --clear  # take those copies away again
+   npm run register -- --global                     # everywhere (can take a while to show)
    ```
 
-5. Install the app: **Installation** in the portal gives the install link, for a server or for
-   your own account (user install: the commands then work in any server and DM).
+   Clear the test server's copies before or after registering globally, or that server lists
+   each command twice.
+6. Install the app with the link on **Installation**: to a server, or to your own account (user
+   install: the commands then work in any server and DM).
 
 ## Running it locally
 
