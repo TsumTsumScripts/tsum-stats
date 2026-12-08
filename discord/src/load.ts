@@ -5,6 +5,8 @@
 // 90 days, and the same figures as unslimmed). A loader lives for one command: the engine keeps
 // what it decodes, and a long-lived isolate would grow and go stale.
 
+import { net } from "./discord";
+
 export const BASE = "https://tsumstats.page/data/global/";
 /** The most part files a command may load (90 days is about 90). */
 export const MAX_PARTS = 120;
@@ -49,24 +51,34 @@ export function slim(part: Record<string, unknown>, keep: Set<string>): Record<s
 export const partsFrom = (m: Manifest, from: string) => (m.parts ?? []).filter(p => p.to > from).length;
 
 /**
- * The engine's loader ({json(name, {fresh})}) for the Tsums in `keep`, and the manifest it read
- * (the first read is kept, so the bot and the engine see the same one).
+ * The global site's files over the public URL (same zone: it reaches tsum-global's custom domain
+ * without the binding). Part names carry their hash, so they are cached at the edge.
  */
-export function slimLoader(global: Fetcher, keep: Set<string>) {
+export const publicFiles = {
+  fetch: (url: string) => net.fetch(url, { cf: { cacheEverything: true, cacheTtl: 86400 } } as RequestInit),
+} as unknown as Fetcher;
+
+/**
+ * The engine's loader ({json(name, {fresh})}) for the Tsums in `keep`, and the manifest it read
+ * (the first read is kept, so the bot and the engine see the same one). The manifest comes
+ * through the GLOBAL binding; parts through `parts` (the public URL): a request may make at most
+ * 32 service binding calls, and 90 days is about 90 parts.
+ */
+export function slimLoader(global: Fetcher, keep: Set<string>, parts: Fetcher = publicFiles) {
   let manifest: Promise<Manifest> | null = null;
   // `fresh` (the engine's re-read after a 404) is a plain second read: the binding has no cache of its own.
-  const read = async (name: string) => {
-    const res = await global.fetch(BASE + name);
+  const read = async (from: Fetcher, name: string) => {
+    const res = await from.fetch(BASE + name);
     if (res.status === 404) throw new Missing(`${name}: 404`);
     if (!res.ok) throw new Error(`${name}: ${res.status}`);
     return res.json<Record<string, unknown>>();
   };
-  const first = () => (manifest ??= read("manifest.json") as Promise<Manifest>);
+  const first = () => (manifest ??= read(global, "manifest.json") as Promise<Manifest>);
   return {
     manifest: first,
     async json(name: string, { fresh = false } = {}): Promise<unknown> {
-      if (name === "manifest.json") return fresh ? (manifest = read(name) as Promise<Manifest>) : first();
-      return slim(await read(name), keep);
+      if (name === "manifest.json") return fresh ? (manifest = read(global, name) as Promise<Manifest>) : first();
+      return slim(await read(parts, name), keep);
     },
   };
 }

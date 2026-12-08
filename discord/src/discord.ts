@@ -8,6 +8,8 @@ import type { Comparison } from "./compare";
 export const API = "https://discord.com/api/v10";
 /** How long the work may take before the reply says it gave up. */
 export const DEADLINE_MS = 20_000;
+/** How long one edit may take. */
+export const EDIT_MS = 5_000;
 /** Mentions nobody, whatever the text says. */
 export const NO_MENTIONS = { parse: [] as string[] };
 
@@ -35,9 +37,25 @@ export async function editOriginal(appId: string, token: string, payload: Payloa
   } else {
     init = { method: "PATCH", body: JSON.stringify(body), headers: { "content-type": "application/json" } };
   }
-  const res = await net.fetch(url, init);
-  if (!res.ok) console.error(`edit reply: Discord answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  return res.ok;
+  // One retry after a 429 that asks for a short wait; each try has its own timeout.
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
+    try {
+      res = await net.fetch(url, { ...init, signal: AbortSignal.timeout(EDIT_MS) });
+    } catch (e) {
+      console.error(`edit reply: ${(e as Error).message}`);
+      return false;
+    }
+    if (res.ok) return true;
+    const text = (await res.text()).slice(0, 300);
+    const wait = Number(res.headers.get("retry-after") ?? NaN);
+    if (res.status === 429 && attempt === 0 && wait >= 0 && wait <= 5) {
+      await new Promise(r => setTimeout(r, wait * 1000));
+      continue;
+    }
+    console.error(`edit reply: Discord answered ${res.status}: ${text}`);
+    return false;
+  }
 }
 
 /** A link button to the same view on tsumstats.page. */
@@ -45,12 +63,13 @@ export const linkButton = (url: string, label = "Open on tsumstats.page") =>
   [{ type: 1, components: [{ type: 2, style: 5, label, url }] }];
 
 /**
- * Runs `work` and edits the reply with what it gives; if it throws, or runs past `ms`, edits the
- * reply with `failure(error or "timeout")` instead. Exactly one edit is sent.
+ * Runs `work` and edits the reply with what it gives; if the edit fails, edits it again with the
+ * work's `fallback` (the same answer as text, no file). If the work throws, or runs past `ms`,
+ * edits the reply with `failure(error or "timeout")` instead.
  */
 export async function answer(
-  edit: (p: Payload, files?: File[]) => Promise<unknown>,
-  work: () => Promise<{ payload: Payload; files?: File[] }>,
+  edit: (p: Payload, files?: File[]) => Promise<boolean>,
+  work: () => Promise<{ payload: Payload; files?: File[]; fallback?: Payload }>,
   failure: (why: unknown) => Payload,
   ms = DEADLINE_MS,
 ): Promise<void> {
@@ -60,7 +79,8 @@ export async function answer(
   const result = await Promise.race([done, late]);
   clearTimeout(timer);
   if ("ok" in result) {
-    await edit(result.ok.payload, result.ok.files);
+    if (await edit(result.ok.payload, result.ok.files)) return;
+    if (!(await edit(result.ok.fallback ?? failure("edit")))) console.error("command answered, but the reply could not be edited");
     return;
   }
   const why = "late" in result ? "timeout" : result.error;
@@ -77,14 +97,15 @@ export const whenOf = (iso: string) => (iso ? `${iso.slice(0, 10)} ${iso.slice(1
 /** The comparison as a text embed (the card's words without its picture). */
 export function embedOf(c: Comparison, title: string): Payload {
   const cols = c.columns;
+  const filtered = c.request.skill !== null || c.request.build !== null;
   const lines = c.rows.map(r => {
     const cells = r.cells.map((cell, i) => `${cols[i].name} ${cell.best ? `**${cell.text}** ${STAR}` : cell.text}`);
     return `**${r.label}**\n${cells.join(" · ")}`;
   });
   const fields = cols.map(col => ({
     name: `${col.leader ? `${STAR} ` : ""}${col.name}`.slice(0, 256),
-    value: [`${nf.format(col.rounds)} rounds${col.players !== null ? ` · ${nf.format(col.players)} players` : ""}`,
-      col.note || (c.contests ? `best in ${col.wins} of ${c.contests}` : "")].filter(Boolean).join("\n"),
+    value: [`${nf.format(col.rounds)} rounds${col.players !== null && col.rounds && !filtered ? ` · ${nf.format(col.players)} players` : ""}`,
+      col.note].filter(Boolean).join("\n"),
     inline: true,
   }));
   return {

@@ -2,9 +2,12 @@
 // workers.dev), so the same comparison asked again before the global site's next hourly files is
 // answered without loading parts or drawing. The key holds everything the card depends on: the
 // request (the link's params), the range's first day (the range moves at 00:00 UTC) and the
-// manifest's generatedAt (new files, new figures).
+// manifest's generatedAt (new files, new figures), and the card's version.
 import type { CompareRequest } from "./filter";
 import { firstDay, linkParams } from "./filter";
+
+/** Bumped when the card's drawing or rules change, so cards drawn before aren't served after a deploy. */
+export const CARD_VERSION = 2;
 
 /** How long a card is kept: the global site's files are made hourly. */
 export const KEEP_S = 3600;
@@ -14,6 +17,7 @@ export function cardKey(r: CompareRequest, generatedAt: string, now = new Date()
   const p = linkParams(r);
   p.set("first", firstDay(r.days, now));
   p.set("at", generatedAt);
+  p.set("v", String(CARD_VERSION));
   return `https://tsumstats.page/discord/cache/card?${p}`;
 }
 

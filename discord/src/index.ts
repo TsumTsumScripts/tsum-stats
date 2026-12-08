@@ -92,11 +92,12 @@ export function failureOf(request: CompareRequest) {
  * text embed if the card can't be drawn. A card drawn since the global site's last files is
  * taken from the cache.
  */
-export async function compareReply(env: Env, request: CompareRequest): Promise<{ payload: Payload; files?: File[] }> {
-  const now = new Date();
+export async function compareReply(env: Env, request: CompareRequest): Promise<{ payload: Payload; files?: File[]; fallback?: Payload }> {
+  const now = clock.now();
   const title = "Head to head", line = describe(request);
   const payload = { content: `**${title}** · ${line}`, embeds: [], components: linkButton(linkOf(request)) };
-  const reply = (card: Kept) => ({ payload, files: [{ name: "tsumstats.png", type: "image/png", data: card.png, description: card.alt }] });
+  const reply = (card: Kept, fallback?: Payload) =>
+    ({ payload, files: [{ name: "tsumstats.png", type: "image/png", data: card.png, description: card.alt }], fallback });
 
   const loader = slimLoader(env.GLOBAL, new Set(request.picked));
   const key = cardKey(request, (await loader.manifest()).generatedAt ?? "", now);
@@ -104,16 +105,21 @@ export async function compareReply(env: Env, request: CompareRequest): Promise<{
   if (kept) return reply(kept);
 
   const [c, pictures] = await Promise.all([compare(env.GLOBAL, request, now, loader), Promise.all(request.picked.map(portrait))]);
+  const fallback = embedOf(c, `${title} · ${line}`);
   let card: Kept;
   try {
     card = { png: await toPng(cardSvg(c, title, line, pictures)), alt: altText(c, `${title}, ${line}`) };
   } catch (e) {
     console.error(`card not drawn: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
-    return { payload: embedOf(c, `${title} · ${line}`) };
+    return { payload: fallback };
   }
-  await putCard(key, card);
-  return reply(card);
+  // A card missing a portrait (slow or down for a moment) isn't kept: the next one may have it.
+  if (pictures.every(Boolean)) await putCard(key, card);
+  return reply(card, fallback);
 }
+
+/** The time a command is answered at; the tests set it. */
+export const clock = { now: () => new Date() };
 
 /** Commands a player may send a minute (the binding's own limit, wrangler.jsonc, is the real one). */
 export const PER_MINUTE = 5;

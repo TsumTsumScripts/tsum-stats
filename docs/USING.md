@@ -1079,7 +1079,8 @@ it:
   its figures but can't win a row; its column says why. In Medals mode a Tsum
   that earns no medals says so.
 - Players are counted over the range, across every skill level and build, as
-  on the Stats page.
+  on the Stats page; with a `skill` or `build` filter the card leaves the
+  count out, as it would not match the rounds shown.
 
 A card is made once an hour at most for the same question (the global
 figures change hourly); a player can ask five a minute. With the app's

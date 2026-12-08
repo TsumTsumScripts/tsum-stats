@@ -4,8 +4,8 @@
 // wrangler.jsonc, and the command list against Discord's rules.
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
-import worker, { AUTOCOMPLETE, CHOICES, COMMAND, DEFERRED, EPHEMERAL, MAX_BODY, MESSAGE, PATH, PING, PONG, type Env } from "../src/index";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import worker, { AUTOCOMPLETE, CHOICES, COMMAND, DEFERRED, clock, EPHEMERAL, MAX_BODY, MESSAGE, PATH, PING, PONG, type Env } from "../src/index";
 import { API, net } from "../src/discord";
 import { importKey, verify } from "../src/verify";
 import { COMMANDS, CONTEXTS, INTEGER, INTEGRATION_TYPES, STRING, SUB_COMMAND } from "../src/commands";
@@ -128,6 +128,11 @@ describe("routing", () => {
 });
 
 describe("interactions", () => {
+  // The fixtures' days (to 2026-12-08), whatever today is.
+  const realNow = clock.now;
+  beforeAll(() => { clock.now = () => new Date("2026-12-08T22:00:00Z"); });
+  afterAll(() => { clock.now = realNow; });
+
   it("answers a command privately, mentioning nobody", async () => {
     const res = await call({ type: COMMAND, application_id: appId(), data: { name: "tsumstats", options: [{ name: "compare", type: SUB_COMMAND, options: [] }] } });
     const out = await res.json<{ type: number; data: { flags: number; allowed_mentions: unknown } }>();
@@ -161,6 +166,7 @@ describe("interactions", () => {
     const real = net.fetch, realGlobal = testEnv.GLOBAL;
     net.fetch = async (input, init) => {
       const url = String(input);
+      if (url.startsWith("https://tsumstats.page/data/global/")) return filesGlobal.fetch(url);
       if (!url.startsWith(API)) {
         portraits++;
         return new Response("none", { status: 404 });
@@ -204,8 +210,11 @@ describe("interactions", () => {
     const pngs: Uint8Array[] = [];
     const real = net.fetch, realGlobal = testEnv.GLOBAL;
     net.fetch = async (input, init) => {
-      if (String(input).startsWith(API)) pngs.push(new Uint8Array(await ((init?.body as FormData).get("files[0]") as unknown as Blob).arrayBuffer()));
-      return new Response("none", { status: 404 });
+      if (String(input).startsWith("https://tsumstats.page/data/global/")) return filesGlobal.fetch(input);
+      // Portraits that load: a card missing one isn't kept.
+      if (!String(input).startsWith(API)) return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), { headers: { "content-type": "image/png" } });
+      pngs.push(new Uint8Array(await ((init?.body as FormData).get("files[0]") as unknown as Blob).arrayBuffer()));
+      return new Response(null, { status: 200 });
     };
     testEnv.GLOBAL = filesGlobal;
     try {

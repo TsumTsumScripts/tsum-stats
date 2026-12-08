@@ -2,33 +2,39 @@
 // the site's link (the two must stay the same view), the slimming loader, and comparisons over
 // real published files (test/fixtures/global: seven days to 2026-12-08, cut down to Ariel+,
 // Minnie (Transformed) and Gadget, which has too few rounds to win), plus the deadline.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createGlobalEngine } from "../../ui/src/lib/global/engine.js";
 import { cleanDays } from "../../ui/src/lib/format.js";
 import { compare, TooMuch } from "../src/compare";
-import { answer, embedOf, type Payload } from "../src/discord";
+import { answer, embedOf, net, type Payload } from "../src/discord";
 import { type CompareRequest, filterOf, firstDay, linkOf, linkParams, parseCompare, resolveTsum } from "../src/filter";
 import { BASE, slim, slimLoader } from "../src/load";
 import { cardKey } from "../src/cache";
 
 const files = import.meta.glob("./fixtures/global/*.json", { eager: true, import: "default" }) as Record<string, unknown>;
 const fixture = (name: string) => files[`./fixtures/global/${name}`];
-/** A GLOBAL binding over the fixtures, counting reads; `manifest` swaps the manifest. */
+/**
+ * The global site over the fixtures: the GLOBAL binding and the public URL (net.fetch, which
+ * the loader reads parts through), counting reads; `manifest` swaps the manifest. Every read is
+ * in `reads`, the binding's alone in `bound`.
+ */
 function fixtureGlobal(manifest?: unknown) {
-  const reads: string[] = [];
-  const global = {
-    async fetch(input: RequestInfo | URL) {
-      const url = String(input instanceof Request ? input.url : input);
-      expect(url.startsWith(BASE)).toBe(true);
-      const name = url.slice(BASE.length);
-      reads.push(name);
-      const body = name === "manifest.json" && manifest ? manifest : fixture(name);
-      // A fresh copy each read: the loader slims what it gets in place.
-      return body ? Response.json(structuredClone(body)) : new Response("missing", { status: 404 });
-    },
-  } as unknown as Fetcher;
-  return { global, reads };
+  const reads: string[] = [], bound: string[] = [];
+  const serve = (input: RequestInfo | URL) => {
+    const url = String(input instanceof Request ? input.url : input);
+    expect(url.startsWith(BASE)).toBe(true);
+    const name = url.slice(BASE.length);
+    reads.push(name);
+    const body = name === "manifest.json" && manifest ? manifest : fixture(name);
+    // A fresh copy each read: the loader slims what it gets in place.
+    return body ? Response.json(structuredClone(body)) : new Response("missing", { status: 404 });
+  };
+  net.fetch = async input => serve(input);
+  const global = { async fetch(input: RequestInfo | URL) { bound.push(String(input)); return serve(input); } } as unknown as Fetcher;
+  return { global, reads, bound };
 }
+const realFetch = net.fetch;
+afterEach(() => { net.fetch = realFetch; });
 
 const NOW = new Date("2026-12-08T22:00:00Z");
 const req = (o: Partial<CompareRequest> = {}): CompareRequest =>
@@ -99,7 +105,7 @@ describe("loading", () => {
     const { global } = fixtureGlobal();
     const filter = filterOf(req(), NOW);
     const slimmed = await createGlobalEngine(slimLoader(global, new Set(req().picked))).call("summary", filter);
-    const whole = await createGlobalEngine({ json: async (n: string) => (await global.fetch(BASE + n)).json() }).call("summary", filter);
+    const whole = await createGlobalEngine({ json: async (n: string) => (await net.fetch(BASE + n)).json() }).call("summary", filter);
     expect(slimmed.tsums).toEqual(whole.tsums);
     expect(slimmed.medals).toEqual(whole.medals);
   });
@@ -107,10 +113,12 @@ describe("loading", () => {
 
 describe("compare", () => {
   it("compares over the range, reading the manifest once", async () => {
-    const { global, reads } = fixtureGlobal();
+    const { global, reads, bound } = fixtureGlobal();
     const c = await compare(global, req({ picked: ["arielplus", "minnietrans", "gadget"] }), NOW);
     expect(reads.filter(r => r === "manifest.json")).toHaveLength(1);
     expect(reads).toHaveLength(8);
+    // Only the manifest through the binding: a request may make at most 32 binding calls.
+    expect(bound).toEqual([BASE + "manifest.json"]);
     expect(c.columns.map(x => x.name)).toEqual(["Ariel+", "Magic Wand Minnie (Change)", "Gadget Hackwrench"]);
     const [ariel, minnie, gadget] = c.columns;
     expect(ariel.rounds).toBeGreaterThan(1000);
@@ -127,6 +135,13 @@ describe("compare", () => {
     expect(c.rows.filter(r => r.cells.some(x => x.best)).map(r => r.label)).toEqual(c.contests ? ["Expected coins per hour"] : []);
     expect(c.generatedAt).toMatch(/^2026-12-08T/);
     expect(c.link).toBe("https://tsumstats.page/#/stats?tsum=arielplus,minnietrans,gadget&days=7");
+  });
+
+  it("makes one binding call for 90 days of parts", async () => {
+    const { global, reads, bound } = fixtureGlobal();
+    await compare(global, req({ days: 90 }), NOW);
+    expect(reads.length).toBeGreaterThan(1);
+    expect(bound).toHaveLength(1);
   });
 
   it("says when a Tsum earns no medals", async () => {
@@ -168,7 +183,7 @@ describe("compare", () => {
 describe("the deadline", () => {
   it("edits once with the result", async () => {
     const edits: Payload[] = [];
-    await answer(async p => { edits.push(p); }, async () => ({ payload: { content: "ok" } }), () => ({ content: "failed" }), 1000);
+    await answer(async p => { edits.push(p); return true; }, async () => ({ payload: { content: "ok" } }), () => ({ content: "failed" }), 1000);
     expect(edits).toEqual([{ content: "ok" }]);
   });
 
@@ -176,18 +191,28 @@ describe("the deadline", () => {
     const edits: Payload[] = [];
     const why: unknown[] = [];
     const failure = (w: unknown) => { why.push(w); return { content: "failed" }; };
-    await answer(async p => { edits.push(p); }, async () => { throw new Error("boom"); }, failure, 1000);
-    await answer(async p => { edits.push(p); }, () => new Promise(() => {}), failure, 20);
+    await answer(async p => { edits.push(p); return true; }, async () => { throw new Error("boom"); }, failure, 1000);
+    await answer(async p => { edits.push(p); return true; }, () => new Promise(() => {}), failure, 20);
     expect(edits).toEqual([{ content: "failed" }, { content: "failed" }]);
     expect(why[0]).toBeInstanceOf(Error);
     expect(why[1]).toBe("timeout");
   });
 });
 
+describe("a failed edit", () => {
+  it("is followed by the text fallback, so the reply never stays on thinking", async () => {
+    const edits: Payload[] = [];
+    await answer(async (p, files) => { edits.push(p); return !files; }, async () => ({
+      payload: { content: "card" }, files: [{ name: "a.png", type: "image/png", data: new Uint8Array() }], fallback: { content: "text" },
+    }), () => ({ content: "failed" }), 1000);
+    expect(edits).toEqual([{ content: "card" }, { content: "text" }]);
+  });
+});
+
 describe("the card cache's key", () => {
   it("changes with the request, the range's first day and the global site's files", () => {
     const key = cardKey(req(), "2026-12-08T21:05:54Z", NOW);
-    expect(key).toBe("https://tsumstats.page/discord/cache/card?tsum=arielplus%2Cminnietrans&days=7&first=2026-12-02&at=2026-12-08T21%3A05%3A54Z");
+    expect(key).toBe("https://tsumstats.page/discord/cache/card?tsum=arielplus%2Cminnietrans&days=7&first=2026-12-02&at=2026-12-08T21%3A05%3A54Z&v=2");
     expect(cardKey(req(), "2026-12-08T21:05:54Z", new Date("2026-12-08T23:59:00Z"))).toBe(key);
     expect(cardKey(req(), "2026-12-08T21:05:54Z", new Date("2026-12-09T00:01:00Z"))).not.toBe(key);
     expect(cardKey(req(), "2026-12-08T22:05:54Z", NOW)).not.toBe(key);

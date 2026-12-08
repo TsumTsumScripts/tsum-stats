@@ -1,7 +1,7 @@
 // The card: text measured and fitted, colours readable on the background, every catalog name
 // escaped, drawable and fitted in the narrowest column, and the PNG drawn by resvg inside workerd
 // with the bundled fonts, over a comparison of real files (test/fixtures/global).
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TSUMS } from "../src/autocomplete";
 import { W, altText, cardSvg, portrait, toPng } from "../src/card";
 import { type Comparison, compare } from "../src/compare";
@@ -10,12 +10,14 @@ import { BASE } from "../src/load";
 import { PALETTE, clip, contrast, drawable, esc, fit, hasGlyphs, measure, visible } from "../src/svg";
 
 const files = import.meta.glob("./fixtures/global/*.json", { eager: true, import: "default" }) as Record<string, unknown>;
-const global = {
-  async fetch(input: RequestInfo | URL) {
-    const body = files[`./fixtures/global/${String(input).slice(BASE.length)}`];
-    return body ? Response.json(structuredClone(body)) : new Response("missing", { status: 404 });
-  },
-} as unknown as Fetcher;
+const serve = async (input: RequestInfo | URL) => {
+  const body = files[`./fixtures/global/${String(input).slice(BASE.length)}`];
+  return body ? Response.json(structuredClone(body)) : new Response("missing", { status: 404 });
+};
+const global = { fetch: serve } as unknown as Fetcher;
+const realFetch = net.fetch;
+beforeEach(() => { net.fetch = serve; });
+afterEach(() => { net.fetch = realFetch; });
 const NOW = new Date("2026-12-08T22:00:00Z");
 const request = { picked: ["arielplus", "minnietrans", "gadget"], unit: "coins" as const, days: 7, skill: null, build: null };
 
@@ -74,7 +76,10 @@ describe("card", () => {
     expect(svg).toContain("~ Median coins");
     expect(svg).not.toContain("≈");
     expect(svg.match(/<image /g)).toHaveLength(1);
-    if (c.contests) expect(svg).toContain("<polygon");
+    // The winner's cell is highlighted (the footer's star is drawn either way).
+    const winners = c.rows.filter(r => r.cells.some(x => x.best)).length;
+    expect(svg.split(`fill="${PALETTE.best}"`).length - 1).toBe(winners);
+    expect(svg).toContain("players");
   });
 
   it("escapes what it draws", () => {
@@ -95,6 +100,25 @@ describe("card", () => {
     // The IHDR width: W units drawn at 2×.
     expect(new DataView(png.buffer, png.byteOffset).getUint32(16)).toBe(W * 2);
     expect(altText(c, "Head to head")).toMatch(/^Head to head\. Rounds: Ariel\+ [\d,]+/);
+  });
+
+  it("draws a portrait inside its ring", async () => {
+    const c = await compare(global, request, NOW);
+    // A real PNG to stand for a portrait: a red square drawn by resvg itself.
+    const red = await toPng('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#ff0000"/></svg>');
+    let s = "";
+    for (const b of red) s += String.fromCharCode(b);
+    const uri = `data:image/png;base64,${btoa(s)}`;
+    const without = await toPng(cardSvg(c, "Head to head", "Coins", [null, null, null]));
+    const withOne = await toPng(cardSvg(c, "Head to head", "Coins", [uri, null, null]));
+    expect(withOne.length).not.toBe(without.length);
+  });
+
+  it("shows no player count when a skill level or build narrows the rounds", async () => {
+    const c = await compare(global, { ...request, skill: 6 }, NOW);
+    const svg = cardSvg(c, "Head to head", "Coins · skill 6", [null, null, null]);
+    expect(svg).not.toMatch(/\d players</);
+    expect(svg).toContain("player counts span all levels and builds");
   });
 
   it("takes a portrait only as a small PNG, else none", async () => {

@@ -7,7 +7,7 @@ screenshotting the global page in headless Chromium (simpler, but needs a host).
 Status: **plan, v3** (2026-12-08); **phase 1 done, go**; **phase 2 built** (`discord/`),
 reviewed, deployed (2026-12-08), commands registered in a test server; autocomplete built;
 **phase 3 built** (`/tsumstats compare`); **phase 5 built** (the card as a PNG, the text embed
-kept as its fallback); **phase 6 built** (rate limit, card cache, docs). Not yet deployed past phase 4. v2 was revised after an adversarial review,
+kept as its fallback); **phase 6 built** (rate limit, card cache, docs), reviewed (§ Review summary, phases 3–6). v2 was revised after an adversarial review,
 whose findings are cited as [R1]–[R14] and summarised at the end; v3 draws the
 card as hand-written SVG with resvg only (no satori), in the bot's own design.
 Phase 1 results are recorded under § Phase 1 results.
@@ -343,3 +343,25 @@ registration and keeps the token out of shell history. The timestamp-age check w
 dropped: Discord doesn't ask for it, and a misjudged check would refuse real traffic
 silently, while a replay can only re-read public stats. `items` is deferred to phase 3.
 The deploy is the Devkit's card `tsum-discord` (added after the review).
+
+## Review summary (phases 3–6)
+
+An adversarial review of the compare path before its first deploy. Fixed:
+
+- **Service binding call cap.** A request may make at most 32 service binding calls
+  (Cloudflare's service bindings docs, Limits), and 90 days is about 90 part files. Parts are now
+  fetched over the public URL (`load.ts`: `publicFiles`; a same-zone fetch reaches tsum-global's
+  custom domain), the manifest alone through `GLOBAL`. A test checks 90 days make one binding call.
+- **A failed edit left "thinking…".** Each edit has a 5 s timeout and one retry after a short
+  429; a failed card edit is followed by the text embed.
+- **Players under a skill or build filter.** The manifest counts players over every level and
+  build, so with either filter the card shows no count and its footer says so.
+- **Cache.** A card missing a portrait isn't kept; the key carries `CARD_VERSION`.
+- **"best in 1 of 1"** (with luck-tested winners only one row can have one) is gone from the card.
+- **Tests:** a fixed clock (the fixtures end 2026-12-08), the winner's highlight asserted (not the
+  footer's star), a portrait drawn through resvg.
+
+Left as they are: failure messages are public (the deferral is, and an edit can't change that);
+the link can't carry a viewer's "levels as recorded" preference; the link parity test restates
+the Stats page's range rule rather than importing it (it lives in a Svelte component).
+

@@ -11,7 +11,7 @@ import bold from "../fonts/Figtree_700Bold.ttf";
 import { IMAGE_URL, MIN_ROUNDS, initials } from "../../ui/src/lib/format.js";
 import type { Comparison } from "./compare";
 import { net, whenOf } from "./discord";
-import { PALETTE as C, clip, drawable, esc, fit, measure, star, visible } from "./svg";
+import { PALETTE as C, clip, drawable, esc, fit, star, visible } from "./svg";
 
 /** The card's width in SVG units, and in pixels as drawn (2×, sharp on phones). */
 export const W = 640, SCALE = 2;
@@ -25,6 +25,7 @@ const text = (s: string, a: Attrs) => `<text${attrs(a)}>${esc(drawable(s))}</tex
 /** The card as SVG; `portraits` are data URIs (or null: initials instead), in the columns' order. */
 export function cardSvg(c: Comparison, title: string, filterLine: string, portraits: (string | null)[]): string {
   const n = c.columns.length;
+  const filtered = c.request.skill !== null || c.request.build !== null;
   const x0 = P + LABEL, colW = (W - P - x0) / n;
   const rowsTop = HEAD_TOP + HEAD_H;
   const rows = c.rows.length ? c.rows : null;
@@ -51,15 +52,10 @@ export function cardSvg(c: Comparison, title: string, filterLine: string, portra
     name.lines.forEach((line, j) => out.push(text(line, { x: cx, y: HEAD_TOP + 84 + j * (name.size + 2), "font-size": name.size, "font-weight": 700, "text-anchor": "middle", fill: C.text })));
     const small = { "font-size": 11, "text-anchor": "middle" };
     out.push(text(clip(`${nf.format(col.rounds)} rounds`, colW - 8, 11), { ...small, x: cx, y: HEAD_TOP + 122, fill: C.dim }));
-    // Players come from the manifest, over every skill level and build: beside no rounds they mislead.
-    if (col.players !== null && col.rounds) out.push(text(clip(`${nf.format(col.players)} players`, colW - 8, 11), { ...small, x: cx, y: HEAD_TOP + 136, fill: C.dim }));
-    if (col.note) {
-      out.push(text(clip(col.note, colW - 8, 11), { ...small, x: cx, y: HEAD_TOP + 152, fill: C.faint }));
-    } else if (c.contests) {
-      const line = clip(`best in ${col.wins} of ${c.contests}`, colW - 26, 11, col.leader ? "bold" : "regular");
-      out.push(text(line, { ...small, x: cx + (col.leader ? 7 : 0), y: HEAD_TOP + 152, fill: col.leader ? C.gold : C.dim, "font-weight": col.leader ? 700 : undefined }));
-      if (col.leader) out.push(star(cx + 7 - measure(line, 11, "bold") / 2 - 9, HEAD_TOP + 148, 5.5, C.gold));
-    }
+    // Players come from the manifest, over every skill level and build: beside no rounds, or rounds
+    // of one level or build, they mislead.
+    if (col.players !== null && col.rounds && !filtered) out.push(text(clip(`${nf.format(col.players)} players`, colW - 8, 11), { ...small, x: cx, y: HEAD_TOP + 136, fill: C.dim }));
+    if (col.note) out.push(text(clip(col.note, colW - 8, 11), { ...small, x: cx, y: HEAD_TOP + 152, fill: C.faint }));
   });
 
   // Rows: label, then each cell's figure right-aligned, a bar under it where a row has a better end.
@@ -97,7 +93,10 @@ export function cardSvg(c: Comparison, title: string, filterLine: string, portra
   const when = whenOf(c.generatedAt);
   out.push(text(clip(["tsumstats.page", when && `data ${when}`, "~ estimate"].filter(Boolean).join(" · "), W - 2 * P, 11), { x: P, y: rowsEnd + 24, "font-size": 11, fill: C.faint }));
   out.push(star(P + 5, rowsEnd + 40, 5, C.gold));
-  out.push(text(clip(`only where the gap is more than luck, and a Tsum needs ${MIN_ROUNDS} rounds and enough players to win`, W - 2 * P - 14, 11), { x: P + 14, y: rowsEnd + 44, "font-size": 11, fill: C.faint }));
+  const rule = filtered
+    ? `where the gap beats luck; a Tsum needs ${MIN_ROUNDS} rounds to win (player counts span all levels and builds)`
+    : `only where the gap is more than luck, and a Tsum needs ${MIN_ROUNDS} rounds and enough players to win`;
+  out.push(text(clip(rule, W - 2 * P - 14, 11), { x: P + 14, y: rowsEnd + 44, "font-size": 11, fill: C.faint }));
   out.push("</svg>");
   return out.join("");
 }
