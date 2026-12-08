@@ -54,8 +54,9 @@ const headToHead = headToHeadJs as unknown as (o: {
 /** A range too long for one command (more part files than MAX_PARTS). */
 export class TooMuch extends Error {}
 
-export async function compare(global: Fetcher, request: CompareRequest, now = new Date()): Promise<Comparison> {
-  const loader = slimLoader(global, new Set(request.picked));
+/** `loader` is the command's own (slimLoader's for the picked Tsums), when its manifest was already read. */
+export async function compare(global: Fetcher, request: CompareRequest, now = new Date(),
+  loader = slimLoader(global, new Set(request.picked))): Promise<Comparison> {
   const manifest: Manifest = await loader.manifest();
   const from = firstDay(request.days, now);
   if (partsFrom(manifest, from) > MAX_PARTS) throw new TooMuch(`${partsFrom(manifest, from)} parts from ${from}`);

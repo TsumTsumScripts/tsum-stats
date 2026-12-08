@@ -190,6 +190,59 @@ describe("interactions", () => {
     expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
   });
 
+  it("answers the same comparison again from the cache, without loading parts or drawing", async () => {
+    const fixtures = import.meta.glob("./fixtures/global/*.json", { eager: true, import: "default" }) as Record<string, unknown>;
+    const reads: string[] = [];
+    const filesGlobal = {
+      async fetch(input: RequestInfo | URL) {
+        const name = String(input).split("/").pop() as string;
+        reads.push(name);
+        const body = fixtures[`./fixtures/global/${name}`];
+        return body ? Response.json(structuredClone(body)) : new Response("missing", { status: 404 });
+      },
+    } as unknown as Fetcher;
+    const pngs: Uint8Array[] = [];
+    const real = net.fetch, realGlobal = testEnv.GLOBAL;
+    net.fetch = async (input, init) => {
+      if (String(input).startsWith(API)) pngs.push(new Uint8Array(await ((init?.body as FormData).get("files[0]") as unknown as Blob).arrayBuffer()));
+      return new Response("none", { status: 404 });
+    };
+    testEnv.GLOBAL = filesGlobal;
+    try {
+      const cmd = compareCmd({ tsum1: "arielplus", tsum2: "minnietrans", days: 7, skill: 5 });
+      await call(cmd);
+      const first = reads.length;
+      expect(first).toBeGreaterThan(1);
+      await call(cmd);
+      expect(reads.slice(first)).toEqual(["manifest.json"]);
+    } finally {
+      net.fetch = real;
+      testEnv.GLOBAL = realGlobal;
+    }
+    expect(pngs).toHaveLength(2);
+    expect(pngs[1]).toEqual(pngs[0]);
+  });
+
+  it("limits commands per player, privately and before any work", async () => {
+    expect(realEnv.PER_PLAYER).toBeDefined();
+    const keys: string[] = [];
+    const realLimit = testEnv.PER_PLAYER;
+    testEnv.PER_PLAYER = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: false }; } } as RateLimit;
+    try {
+      const inServer = { ...compareCmd({ tsum1: "arielplus", tsum2: "minnietrans" }), member: { user: { id: "111" } } };
+      const out = await (await call(inServer)).json<{ type: number; data: { flags: number; content: string } }>();
+      expect(out.type).toBe(MESSAGE);
+      expect(out.data.flags).toBe(EPHEMERAL);
+      expect(out.data.content).toMatch(/try again in a minute/);
+      await call({ ...compareCmd({ tsum1: "arielplus", tsum2: "minnietrans" }), user: { id: "222" } });
+      // A mistake in the options is answered before the limit is counted.
+      await call({ ...compareCmd({ tsum1: "arielplus" }), user: { id: "333" } });
+    } finally {
+      testEnv.PER_PLAYER = realLimit;
+    }
+    expect(keys).toEqual(["111", "222"]);
+  });
+
   it("edits the reply with an error when the global site is down", async () => {
     const edits: string[] = [];
     const real = net.fetch;

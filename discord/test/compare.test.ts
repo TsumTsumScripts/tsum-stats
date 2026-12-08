@@ -9,6 +9,7 @@ import { compare, TooMuch } from "../src/compare";
 import { answer, embedOf, type Payload } from "../src/discord";
 import { type CompareRequest, filterOf, firstDay, linkOf, linkParams, parseCompare, resolveTsum } from "../src/filter";
 import { BASE, slim, slimLoader } from "../src/load";
+import { cardKey } from "../src/cache";
 
 const files = import.meta.glob("./fixtures/global/*.json", { eager: true, import: "default" }) as Record<string, unknown>;
 const fixture = (name: string) => files[`./fixtures/global/${name}`];
@@ -180,5 +181,17 @@ describe("the deadline", () => {
     expect(edits).toEqual([{ content: "failed" }, { content: "failed" }]);
     expect(why[0]).toBeInstanceOf(Error);
     expect(why[1]).toBe("timeout");
+  });
+});
+
+describe("the card cache's key", () => {
+  it("changes with the request, the range's first day and the global site's files", () => {
+    const key = cardKey(req(), "2026-12-08T21:05:54Z", NOW);
+    expect(key).toBe("https://tsumstats.page/discord/cache/card?tsum=arielplus%2Cminnietrans&days=7&first=2026-12-02&at=2026-12-08T21%3A05%3A54Z");
+    expect(cardKey(req(), "2026-12-08T21:05:54Z", new Date("2026-12-08T23:59:00Z"))).toBe(key);
+    expect(cardKey(req(), "2026-12-08T21:05:54Z", new Date("2026-12-09T00:01:00Z"))).not.toBe(key);
+    expect(cardKey(req(), "2026-12-08T22:05:54Z", NOW)).not.toBe(key);
+    expect(cardKey(req({ skill: 6 }), "2026-12-08T21:05:54Z", NOW)).not.toBe(key);
+    expect(cardKey(req({ picked: ["minnietrans", "arielplus"] }), "2026-12-08T21:05:54Z", NOW)).not.toBe(key);
   });
 });

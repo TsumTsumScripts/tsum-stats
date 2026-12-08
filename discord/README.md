@@ -1,9 +1,9 @@
 # tsumstats.page's Discord app
 
 Slash commands that answer with cards of the global stats. The design, its reviews and the
-phases are [`../docs/DISCORD-BOT.md`](../docs/DISCORD-BOT.md); this is phase 2, the skeleton:
-the Worker checks Discord's signature, answers Discord's PING, and answers commands with a
-private "not ready yet".
+phases are [`../docs/DISCORD-BOT.md`](../docs/DISCORD-BOT.md); how players use it is
+[`../docs/USING.md`](../docs/USING.md#the-discord-app). One command, `/tsumstats compare`: two to
+four Tsums head to head, as a PNG card with a link to the same view on tsumstats.page.
 
 - **The Worker** (`src/index.ts`, Worker `tsum-discord`) answers Discord's interactions at
   `https://tsumstats.page/discord/interactions`, on a zone route in front of the global site
@@ -11,6 +11,15 @@ private "not ready yet".
   Ed25519 over the timestamp and the body's bytes with the app's public key; anything else is a
   401, logged with the reason (`interaction refused: missing|format|signature`).
 - **The commands** (`src/commands.ts`) are sent to Discord by `tools/register.mjs`, by hand.
+- **A command** is checked at once (a mistake, or a player past 5 a minute, is answered
+  privately), then deferred ("thinking…"); the work runs in `waitUntil`: the global site's files
+  through the `GLOBAL` service binding, the page's own engine and head-to-head figures
+  (`src/compare.ts`), the card drawn as SVG and turned into a PNG by resvg-wasm (`src/card.ts`),
+  then an edit of the reply through the interaction's webhook (`src/discord.ts`). Past 20
+  seconds, or on any error, the reply is edited to say so instead. Cards are kept in the Cache
+  API until the global site's next files (`src/cache.ts`).
+- **The fonts** (`fonts/`, Figtree, OFL) are bundled; `src/metrics.json` holds their glyph
+  advances for measuring text. Run `node tools/metrics.mjs` after changing a font.
 - **No secrets in the Worker.** `DISCORD_APP_ID` and `DISCORD_PUBLIC_KEY` are public and live in
   `wrangler.jsonc` (a test checks the key is a valid Ed25519 key). Replies will use each
   interaction's own token. The **bot token** is needed only to register commands, and is never
@@ -53,4 +62,6 @@ private "not ready yet".
 ## Running it locally
 
 `npm run dev` serves it on `127.0.0.1:8790`. Discord can't reach that, so try it with the tests,
-which sign their own requests with a key pair they make (`test/index.test.ts`).
+which sign their own requests with a key pair they make (`test/index.test.ts`), and compare and
+draw over seven real days of the global site's files (`test/fixtures/global/`, cut down to three
+Tsums).

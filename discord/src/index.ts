@@ -6,10 +6,12 @@
 // editing the reply with the card when done (compare.ts, card.ts, discord.ts).
 import { focusOf, roundCounts, suggest } from "./autocomplete";
 import { COMMAND_NAME, SUB_COMMAND } from "./commands";
+import { type Kept, cardKey, getCard, putCard } from "./cache";
 import { TooMuch, compare } from "./compare";
 import { altText, cardSvg, portrait, toPng } from "./card";
 import { type File, type Payload, answer, editOriginal, embedOf, linkButton } from "./discord";
 import { type CompareRequest, describe, linkOf, parseCompare } from "./filter";
+import { slimLoader } from "./load";
 import { verify } from "./verify";
 
 export interface Env {
@@ -17,6 +19,8 @@ export interface Env {
   DISCORD_PUBLIC_KEY: string;
   /** The global site's Worker (tsum-global), for its published files. */
   GLOBAL: Fetcher;
+  /** Commands per player per minute (wrangler.jsonc: ratelimits); absent, no limit. */
+  PER_PLAYER?: RateLimit;
 }
 
 export const PATH = "/discord/interactions";
@@ -85,20 +89,43 @@ export function failureOf(request: CompareRequest) {
 
 /**
  * The comparison's reply: the card as a PNG, with a link to the same view; the same figures as a
- * text embed if the card can't be drawn.
+ * text embed if the card can't be drawn. A card drawn since the global site's last files is
+ * taken from the cache.
  */
 export async function compareReply(env: Env, request: CompareRequest): Promise<{ payload: Payload; files?: File[] }> {
-  const [c, pictures] = await Promise.all([compare(env.GLOBAL, request), Promise.all(request.picked.map(portrait))]);
+  const now = new Date();
   const title = "Head to head", line = describe(request);
+  const payload = { content: `**${title}** · ${line}`, embeds: [], components: linkButton(linkOf(request)) };
+  const reply = (card: Kept) => ({ payload, files: [{ name: "tsumstats.png", type: "image/png", data: card.png, description: card.alt }] });
+
+  const loader = slimLoader(env.GLOBAL, new Set(request.picked));
+  const key = cardKey(request, (await loader.manifest()).generatedAt ?? "", now);
+  const kept = await getCard(key);
+  if (kept) return reply(kept);
+
+  const [c, pictures] = await Promise.all([compare(env.GLOBAL, request, now, loader), Promise.all(request.picked.map(portrait))]);
+  let card: Kept;
   try {
-    const png = await toPng(cardSvg(c, title, line, pictures));
-    return {
-      payload: { content: `**${title}** · ${line}`, embeds: [], components: linkButton(c.link) },
-      files: [{ name: "tsumstats.png", type: "image/png", data: png, description: altText(c, `${title}, ${line}`) }],
-    };
+    card = { png: await toPng(cardSvg(c, title, line, pictures)), alt: altText(c, `${title}, ${line}`) };
   } catch (e) {
     console.error(`card not drawn: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
     return { payload: embedOf(c, `${title} · ${line}`) };
+  }
+  await putCard(key, card);
+  return reply(card);
+}
+
+/** Commands a player may send a minute (the binding's own limit, wrangler.jsonc, is the real one). */
+export const PER_MINUTE = 5;
+
+/** Whether the player may send another command now; true without the binding or when it fails. */
+async function allowed(env: Env, player: string): Promise<boolean> {
+  if (!env.PER_PLAYER || !player) return true;
+  try {
+    return (await env.PER_PLAYER.limit({ key: player })).success;
+  } catch (e) {
+    console.warn(`rate limit: ${(e as Error).message}`);
+    return true;
   }
 }
 
@@ -127,9 +154,12 @@ export default {
       return refuse(400, "not JSON");
     }
     if (!interaction || typeof interaction !== "object" || Array.isArray(interaction)) return refuse(400, "not an object");
-    const { type, application_id, data, token } = interaction as {
+    const { type, application_id, data, token, member, user } = interaction as {
       type?: unknown; application_id?: unknown; token?: unknown; data?: { name?: unknown; options?: unknown };
+      member?: { user?: { id?: unknown } }; user?: { id?: unknown };
     };
+    // The player: a server member's user, or the user in a DM.
+    const player = String(member?.user?.id ?? user?.id ?? "");
     // A cheap second check that the interaction is this app's (wrong vars would show up here).
     if (application_id !== undefined && application_id !== env.DISCORD_APP_ID) return refuse(400, "another app's interaction");
 
@@ -149,6 +179,7 @@ export default {
         const parsed = parseCompare(sub.options);
         if ("error" in parsed) return privately(parsed.error);
         if (typeof token !== "string" || !token) return refuse(400, "command without a token");
+        if (!(await allowed(env, player))) return privately(`That's a lot of questions at once: try again in a minute (up to ${PER_MINUTE} a minute).`);
         const { request } = parsed;
         ctx.waitUntil(answer(
           (payload, files) => editOriginal(env.DISCORD_APP_ID, token, payload, files),

@@ -1058,6 +1058,34 @@ are kept, and the lists go on bounding those rounds. The global site judges a ru
   one player's collection. The Catalog lists every Tsum with its global
   rounds.
 
+### The Discord app
+
+`/tsumstats compare` in Discord answers with a card of the global stats:
+two to four Tsums head to head, with their portraits, rounds and players,
+and the same figures as the Stats page's head-to-head panel, each with a
+bar in the Tsum's colour. Pick the Tsums from the list as you type (`tsum1`
+and `tsum2`, then `tsum3` and `tsum4` if you want them); the other options are
+`unit` (coins or medals), `days` (the last 7, 30 or 90 days, as on the page),
+`skill` (one skill level) and `build` (Global or Japan). The button under the
+card opens the same view on tsumstats.page.
+
+The card is stricter than the panel, as it travels without the page around
+it:
+
+- A row has a winner (★) only where the gap is more than the rounds' luck
+  explains: today that is expected coins per hour only. Medals have no margin
+  yet, so their rows never have one.
+- A Tsum with under 50 rounds, or fewer players than the page asks for, shows
+  its figures but can't win a row; its column says why. In Medals mode a Tsum
+  that earns no medals says so.
+- Players are counted over the range, across every skill level and build, as
+  on the Stats page.
+
+A card is made once an hour at most for the same question (the global
+figures change hourly); a player can ask five a minute. With the app's
+install link, add it to a server, or to your own account to use it in any
+server and DM.
+
 ## Changing the site
 
 **Which version of the site is this?** The foot of every page, on this
