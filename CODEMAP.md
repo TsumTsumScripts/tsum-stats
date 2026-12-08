@@ -163,7 +163,8 @@ starter is the long form.
 
 Tests: `starter_test.go` (protocol parsing, channel, device probe, export zip,
 adb restart -- through a fake adb), `starter/adb_test.go`, `emulators_test.go`,
-`starter/update_test.go`, `watch_test.go`.
+`starter/update_test.go`, `watch_test.go`, `watchhelp_test.go` (restart help:
+the instances it helps, the lease, offs kept, the migration).
 
 ## Source map -- the page, `ui/`
 
