@@ -145,6 +145,10 @@ want(walk('global/src', (n) => /\.ts$/.test(n), [], false), 'Worker source');
 want(walk('global/test', (n) => /\.ts$/.test(n), [], false), 'Worker test');
 want(walk('docs', (n) => /\.md$/.test(n), []), 'document');
 want(walk('global', (n) => /\.md$/.test(n), [], false), 'document');
+want(walk('discord/src', (n) => /\.ts$/.test(n), []), 'Discord app source');
+want(walk('discord/test', (n) => /\.ts$/.test(n), []), 'Discord app test');
+want(walk('discord/tools', () => true, []), 'Discord app tool');
+want(walk('discord', (n) => /\.md$/.test(n), [], false), 'document');
 want(walk('tools', () => true, []), 'tool');
 
 // A basename shared by two required files (engine.js, adb.go, update.go) has

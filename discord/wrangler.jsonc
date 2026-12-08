@@ -1,0 +1,30 @@
+// tsumstats.page's Discord app (docs/DISCORD-BOT.md): answers Discord's interactions (slash
+// commands, autocomplete) at /discord/interactions. Personal account only, like the global site.
+// No secrets: Discord's public key and the app id are public, and replies use each interaction's
+// own token. The bot token is used only by tools/register.mjs, on the computer that runs it.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tsum-discord",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  // Pinned on purpose: a token for any other account fails the deploy.
+  "account_id": "4e1503d021e5fc7f42355e245834e75b",
+  // A zone route, not workers.dev: the Cache API (the image cache, a later phase) works only there.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+
+  // The host is the global site's (../global, the Worker tsum-global); this route runs in front of
+  // it for the bot's own path, as ../page's do for the public pages.
+  "routes": [{ "pattern": "tsumstats.page/discord/*", "zone_name": "tsumstats.page" }],
+
+  "vars": {
+    // From the Discord developer portal, General Information.
+    "DISCORD_APP_ID": "1579981263706660866",
+    "DISCORD_PUBLIC_KEY": "10a4071a7c1833cc4f7677d34fdc3aa17a884ea88de344a4317a8866bf631d59"
+  },
+
+  // `npm run dev`: this computer only, off Companion (:8787), the global site (:8788) and the
+  // public pages (:8789).
+  "dev": { "ip": "127.0.0.1", "port": 8790, "inspector_port": 9232 }
+}

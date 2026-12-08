@@ -35,8 +35,10 @@ tsum-stats/
 │                      (vite build --mode public into page/site/), data from
 │                      GAP Companion's public route, cached; src/rules.ts
 │                      (public rules: coarsen every page at once); README.md
+├── discord/           tsumstats.page's Discord app: Worker tsum-discord at
+│                      /discord/interactions (docs/DISCORD-BOT.md); README.md
 ├── docs/              USING.md (the manual), INTERNALS.md (how it is built),
-│                      DISCORD-BOT.md (the planned Discord stats bot)
+│                      DISCORD-BOT.md (the Discord stats bot's plan and phases)
 ├── tools/             build.sh (binaries, pin, release), codemap-check.js,
 │                      self-host-fonts.js (themes' Google Fonts copied into ui/public/fonts),
 │                      sheet-sync.gs (the group sheet's weekly import),
@@ -77,7 +79,7 @@ Cloudflare account only, never the GAP one (`global/README.md`,
 | Building the binaries, the pin, publishing a release | `docs/INTERNALS.md` § Building and shipping; the header of `tools/build.sh` |
 | Releasing either part (binaries, Worker) the way it is actually done | `../tools/DEPLOYMENTS.md` § Tsum Tsum Stats, § Tsum Tsum global stats -- the GAP Devkit's cards |
 | Working on the page; running it by hand; what `go test` covers | `docs/INTERNALS.md` § Working on the page, § Running it by hand |
-| The planned Discord stats bot: design, review findings, phases, phase 1 results | `docs/DISCORD-BOT.md` |
+| The Discord stats bot: design, review findings, phases, phase 1 results; setting it up | `docs/DISCORD-BOT.md`; `discord/README.md` |
 | What one `ui/` or `global/` file owns, in depth | That file's header comment; the tables below index them. Most Go files have none, so their rows below say it |
 
 ## Source map -- Go
@@ -254,6 +256,21 @@ test` alone). Support: `setup.ts` (migrates D1), `helpers.ts` (the Worker at a
 chosen clock, rounds as the script makes them), `reference.ts` (the rollup in
 plain JS, counting D1), `env.d.ts`.
 
+## Source map -- the Discord app, `discord/`
+
+The plan and its phases are `docs/DISCORD-BOT.md`; setting it up is `discord/README.md`.
+Phase 2: the skeleton (signature, PING, commands answered "not ready yet").
+
+| File | Owns |
+|:--|:--|
+| `discord/src/index.ts` | Routing (`/discord/interactions`, POST only, body size), the signature check first, then each interaction type's answer (`privately`: ephemeral, no mentions) |
+| `discord/src/verify.ts` | Discord's Ed25519 signature over timestamp + body, and the timestamp's age (`MAX_SKEW_S`) |
+| `discord/src/commands.ts` | The slash commands as Discord's API takes them (`/compare`); `tools/register.mjs` sends them |
+| `discord/tools/register.mjs` | Registers the commands with Discord, by hand, with the bot token from the environment (`--guild` for one test server) |
+| `discord/wrangler.jsonc` | Zone route `tsumstats.page/discord/*`, the app id and public key (public), the local port |
+
+Tests (vitest in workerd): `discord/test/index.test.ts` (requests signed with a key pair the test makes: bad signatures, old timestamps, routing, each interaction type; the commands against Discord's limits).
+
 ## Commands
 
 | Command | What |
@@ -267,6 +284,8 @@ plain JS, counting D1), `env.d.ts`.
 | `cd ui && npm run test:fix` | The skill level correction's rules (`ui/tests/skill-fix.test.mjs`) |
 | `cd global && npm ci && npm test` / `npm run typecheck` | The Worker's tests in workerd / tsc |
 | `cd global && npm run dev` | The Worker locally on 127.0.0.1:8788 (`global/README.md` § Running it locally) |
+| `cd discord && npm ci && npm test` / `npm run typecheck` / `npm run dev` | The Discord app's tests in workerd / tsc / locally on 127.0.0.1:8790 |
+| `cd discord && DISCORD_BOT_TOKEN=... npm run register [-- --guild ID]` | Send the slash commands to Discord (`discord/README.md`) |
 | `tools/build.sh [--publish]` | Builds the page, vets and tests, five binaries, archives and the pin into `build/<version>/`, copies the pin to `tsum-stats.txt`; `--publish` makes the GitHub release |
 | `node tools/codemap-check.js` | Checks this file against the tree |
 | `tools/sheet-sync.gs` | Not run here: a Google Apps Script pasted into the group's "Tsum Stats Recording" sheet. Weekly, it adds up the global site's part files (CONTRACT.md §4) per Tsum and skill level and fills or raises the sheet's Rounds recorded; setup steps in its header. A change to the part format must keep `cells.tsum`, `skill`, `rounds`, `day` or update this script |
