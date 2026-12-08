@@ -33,7 +33,10 @@ private "not ready yet".
    when it is saved, and keeps the URL only if the Worker answers both correctly. If it refuses,
    look at the Worker's logs (`interaction refused: …`), then at the zone's Security Events (a
    WAF or bot rule could challenge Discord's requests before they reach the Worker).
-5. Register the commands. Type the token without echo, so it stays out of the shell history:
+5. Add the app to the test server first, with the install link on **Installation** (Add to
+   Server; it needs Manage Server there): registering commands for a server the app isn't in
+   fails with `403 Missing Access (50001)`. Then register the commands. Type the token without
+   echo, so it stays out of the shell history:
 
    ```sh
    read -s DISCORD_BOT_TOKEN && export DISCORD_BOT_TOKEN
@@ -44,7 +47,7 @@ private "not ready yet".
 
    Clear the test server's copies before or after registering globally, or that server lists
    each command twice.
-6. Install the app with the link on **Installation**: to a server, or to your own account (user
+6. Install the app anywhere else with the same link: to a server, or to your own account (user
    install: the commands then work in any server and DM).
 
 ## Running it locally
