@@ -24,9 +24,10 @@ private "not ready yet".
 2. In the developer portal, **Installation**: tick **User Install** and **Guild Install**, scope
    `applications.commands` only for both (no `bot` scope, no permissions). Do this before
    registering: the commands ask for both install types. **Bot**: all privileged intents off.
-3. Deploy the Worker. It has no Devkit card yet (`../tools/DEPLOYMENTS.md`); until it has one,
-   `npx wrangler deploy` here, with a token for the personal account that can edit Workers and
-   the `tsumstats.page` zone's Workers Routes (as `../page` needs).
+3. Deploy the Worker with the GAP Devkit's **Discord app** card (`tsum-discord`; the
+   `gap-deploy` skill, `references/tsum-global.md`). It deploys a commit on origin, so push it
+   first. The card checks the config, runs `npm ci` and `wrangler deploy` on the personal
+   account's token, then checks from outside that a bad signature is turned away.
 4. **General Information → Interactions Endpoint URL**:
    `https://tsumstats.page/discord/interactions`. Discord sends a PING and a badly signed request
    when it is saved, and keeps the URL only if the Worker answers both correctly. If it refuses,

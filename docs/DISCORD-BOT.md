@@ -205,7 +205,7 @@ depending on the model chosen.
 | `ui/src/lib/headToHead.js`, `ui/src/lib/format.js` | extracted pure logic; `HeadToHead.svelte`, `Stats.svelte`, `util.js`, `expected.js` updated |
 | `tools/codemap-check.js` | walk `discord/src`, `discord/test`, `discord/tools` too [R12] |
 | `CODEMAP.md`, `docs/USING.md` | `discord/` section; a short "Discord bot" section for players |
-| `../tools/DEPLOYMENTS.md` (Devkit) | a deploy card for `tsum-discord` (not in this tree) |
+| `../tools` (Devkit) | the card `tsum-discord`: `deploy/tsumdiscord.mjs`, its entry in `deploy/components.mjs` (not in this tree) |
 
 No change to `global/CONTRACT.md` unless the per-Tsum slice fallback is needed.
 
@@ -225,7 +225,7 @@ No change to `global/CONTRACT.md` unless the per-Tsum slice fallback is needed.
 4. **Autocomplete.**
 5. **Image**: `svg.ts` grid and metrics, colours, portraits, bars, honesty guards;
    embed → PNG.
-6. **Hardening**: rate limit, image cache, docs, codemap, Devkit card.
+6. **Hardening**: rate limit, image cache, docs, codemap (the Devkit card is done).
 7. **Later**: `/ask`; medal luck margin (site and bot); `/tsum` (decide whether it
    mirrors the Tsum page, which leaves jackpots out of final coins, or Stats [R13]);
    JP names by Discord locale.
@@ -333,4 +333,4 @@ unique names and the 8000-character total; the README orders portal setup before
 registration and keeps the token out of shell history. The timestamp-age check was
 dropped: Discord doesn't ask for it, and a misjudged check would refuse real traffic
 silently, while a replay can only re-read public stats. `items` is deferred to phase 3.
-The deploy is by hand until a Devkit card exists.
+The deploy is the Devkit's card `tsum-discord` (added after the review).
