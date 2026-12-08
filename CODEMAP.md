@@ -260,17 +260,18 @@ plain JS, counting D1), `env.d.ts`.
 ## Source map -- the Discord app, `discord/`
 
 The plan and its phases are `docs/DISCORD-BOT.md`; setting it up is `discord/README.md`.
-Phase 2: the skeleton (signature, PING, commands answered "not ready yet").
+Phase 2, the skeleton (signature, PING, commands answered "not ready yet"), and autocomplete.
 
 | File | Owns |
 |:--|:--|
-| `discord/src/index.ts` | Routing (`/discord/interactions`, POST only, the body read up to `MAX_BODY` bytes), the signature check first, refusals logged with their reason, then each interaction type's answer (`privately`: ephemeral, no mentions) |
+| `discord/src/index.ts` | Routing (`/discord/interactions`, POST only, the body read up to `MAX_BODY` bytes), the signature check first, refusals logged with their reason, then each interaction type's answer (`subcommandOf`: `/tsumstats`' subcommand) (`privately`: ephemeral, no mentions) |
 | `discord/src/verify.ts` | Discord's Ed25519 signature over the timestamp and the body's bytes (`verify`: null or why not), the key's import (`importKey`) |
-| `discord/src/commands.ts` | The slash commands as Discord's API takes them (`/compare`); `tools/register.mjs` sends them |
+| `discord/src/commands.ts` | The slash commands as Discord's API takes them: `/tsumstats` with a subcommand each (`compare`); `tools/register.mjs` sends them |
+| `discord/src/autocomplete.ts` | Tsum suggestions: the catalog's names (`TSUMS`, `fold`), matching and order (`suggest`), the manifest's round counts through `GLOBAL` (`roundCounts`), the focused option (`focusOf`) |
 | `discord/tools/register.mjs` | Registers the commands with Discord, by hand, with the bot token from the environment: `--guild ID` (one test server) or `--global`, `--clear` to empty either |
-| `discord/wrangler.jsonc` | Zone route `tsumstats.page/discord/*`, the app id and public key (public), the local port |
+| `discord/wrangler.jsonc` | Zone route `tsumstats.page/discord/*`, the `GLOBAL` service binding to `tsum-global`, the app id and public key (public), the local port |
 
-Tests (vitest in workerd): `discord/test/index.test.ts` (the real key in `wrangler.jsonc`; requests signed with a key pair the test makes: bad and missing signatures, bodies changed after signing, the byte limit, routing, each interaction type; the commands against Discord's limits).
+Tests (vitest in workerd; `GLOBAL` stubbed): `discord/test/autocomplete.test.ts` (matching, order, Discord's limits over the whole catalog), `discord/test/index.test.ts` (the real key in `wrangler.jsonc`; requests signed with a key pair the test makes: bad and missing signatures, bodies changed after signing, the byte limit, routing, each interaction type; the commands against Discord's limits).
 
 ## Commands
 

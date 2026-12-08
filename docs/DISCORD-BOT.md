@@ -5,21 +5,25 @@ image cards of the global stats. The alternative considered was an always-on bot
 screenshotting the global page in headless Chromium (simpler, but needs a host).
 
 Status: **plan, v3** (2026-12-08); **phase 1 done, go**; **phase 2 built** (`discord/`),
-reviewed, waiting for the deploy and the endpoint URL. v2 was revised after an adversarial review,
+reviewed, deployed (2026-12-08), commands registered in a test server; autocomplete built. v2 was revised after an adversarial review,
 whose findings are cited as [R1]–[R14] and summarised at the end; v3 draws the
 card as hand-written SVG with resvg only (no satori), in the bot's own design.
 Phase 1 results are recorded under § Phase 1 results.
 
 ## Goal
 
-A Discord app whose slash commands answer with a PNG card of global Tsum stats:
+A Discord app whose slash commands answer with a PNG card of global Tsum stats. One command,
+`/tsumstats`, with a subcommand per kind of answer, so the app takes one name in a server's
+command list and grows without new top-level commands (decided 2026-12-08):
 
-- `/compare tsum1 tsum2 [tsum3] [tsum4] [unit] [days] [skill] [build]` (`items` comes with
-  phase 3, when the filter mapping is built: item sets need choices of their own)
+- `/tsumstats compare tsum1 tsum2 [tsum3] [tsum4] [unit] [days] [skill] [build]` (`items`
+  comes with phase 3, when the filter mapping is built: item sets need choices of their own)
   — the Stats page's **Head to head** figures (`ui/src/sections/stats/HeadToHead.svelte`) as an image.
-- `/tsum tsum [...]` — one Tsum's headline figures (later phase).
-- `/ask question` — free-text questions ("is A better than B at farming medals?")
-  turned into a `/compare` by Claude (later phase).
+- `/tsumstats tsum tsum [...]` — one Tsum's headline figures (later phase).
+- `/tsumstats top [unit] [days] [...]` — the top 10 coin or medal earners (later phase; the
+  Tsum page's list of best earners, `sections/tsum/Earners.svelte`).
+- `/tsumstats ask question` — free-text questions ("is A better than B at farming medals?")
+  turned into a compare by Claude (later phase).
 
 Every answer carries a link button to the same view on `tsumstats.page`.
 
@@ -166,9 +170,12 @@ card**, 14 KB PNG. Phase 1 repeats it inside workerd with the real font.
 - Worker vars: `DISCORD_PUBLIC_KEY`, `DISCORD_APP_ID`. **No secrets**: the edit uses
   the interaction token. Command registration is a one-off script
   (`discord/tools/register.mjs`) run by hand with the bot token.
-- Autocomplete: catalog bundled (as `global/src/catalog.ts`), manifest's `tsums`
-  for round counts when warm; prefix → word-start → substring; Tsums already picked
-  left out; value = catalog id.
+- Autocomplete (built, `discord/src/autocomplete.ts`): catalog bundled (as
+  `global/src/catalog.ts`; its 36 nameless variants left out, Japan-only Tsums marked),
+  the manifest's `tsums` for round counts through `GLOBAL`, kept 10 minutes and waited
+  for at most 1 s (names alone without it); exact → prefix → word-start → substring,
+  then most rounds; "+" kept when folding names (Ariel and Ariel+ differ); Tsums already
+  picked left out; value = catalog id.
 - Messages: `allowed_mentions: {parse: []}` on every reply (errors echo user text).
 - Link button: `https://tsumstats.page/#/stats?tsum=a,b&days=N&…` (route shape
   verified, `App.svelte`).
@@ -183,11 +190,11 @@ card**, 14 KB PNG. Phase 1 repeats it inside workerd with the real font.
 - **Timeout**: work raced against 20 s; the error edit always runs [R4]. If real
   timings come near that, move the work to a Queue consumer.
 
-## `/ask` (free text, later phase)
+## `/tsumstats ask` (free text, later phase)
 
-`/ask question:"…"` → Claude with one strict tool, `compare_tsums` (Tsum names,
+`/tsumstats ask question:"…"` → Claude with one strict tool, `compare_tsums` (Tsum names,
 unit, skill, items, days) → names resolved against the catalog by code → the same
-`/compare` path. The verdict line is computed by code from the engine's figures;
+compare path. The verdict line is computed by code from the engine's figures;
 Claude never writes a number. Medal questions: only the catalog's 29 medal Tsums
 earn medals ("A doesn't earn medals" otherwise). Needs an Anthropic API key as a
 Worker secret (the only secret in the bot). About $0.001–0.05 a question,
@@ -220,9 +227,9 @@ No change to `global/CONTRACT.md` unless the per-Tsum slice fallback is needed.
    signature, PING, `register.mjs`, zone route. Left: deploy, endpoint saved in the
    portal, commands registered in a test server.
 3. **Compute**: `format.js` / `headToHead.js` extraction (site unchanged:
-   `npm run check`, `npm run test:global`); `/compare` with synchronous validation,
+   `npm run check`, `npm run test:global`); `/tsumstats compare` with synchronous validation,
    deferral, **timeout and error edit**, replying with a text embed first.
-4. **Autocomplete.**
+4. **Autocomplete** (built ahead of phase 3, with the `GLOBAL` service binding).
 5. **Image**: `svg.ts` grid and metrics, colours, portraits, bars, honesty guards;
    embed → PNG.
 6. **Hardening**: rate limit, image cache, docs, codemap (the Devkit card is done).

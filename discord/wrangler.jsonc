@@ -18,6 +18,10 @@
   // it for the bot's own path, as ../page's do for the public pages.
   "routes": [{ "pattern": "tsumstats.page/discord/*", "zone_name": "tsumstats.page" }],
 
+  // The global site's Worker, for its published files (/data/global/*), as the page reads them.
+  // No storage of its own: it can never write the global site's bucket.
+  "services": [{ "binding": "GLOBAL", "service": "tsum-global" }],
+
   "vars": {
     // From the Discord developer portal, General Information.
     "DISCORD_APP_ID": "1579981263706660866",

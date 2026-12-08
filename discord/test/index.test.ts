@@ -2,11 +2,13 @@
 // signature passes and every kind of bad one is turned away with 401 (Discord saves the endpoint
 // URL only if it is); then each interaction type's answer. Also the real public key in
 // wrangler.jsonc, and the command list against Discord's rules.
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import worker, { AUTOCOMPLETE, CHOICES, COMMAND, EPHEMERAL, MAX_BODY, MESSAGE, PATH, PING, PONG, type Env } from "../src/index";
 import { importKey, verify } from "../src/verify";
-import { COMMANDS, CONTEXTS, INTEGER, INTEGRATION_TYPES, STRING } from "../src/commands";
+import { COMMANDS, CONTEXTS, INTEGER, INTEGRATION_TYPES, STRING, SUB_COMMAND } from "../src/commands";
+import { resetCounts } from "../src/autocomplete";
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -16,8 +18,23 @@ const realEnv = env as unknown as Env;
 
 beforeAll(async () => {
   keys = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
-  testEnv = { ...realEnv, DISCORD_PUBLIC_KEY: hex((await crypto.subtle.exportKey("raw", keys.publicKey)) as ArrayBuffer) };
+  testEnv = { ...realEnv, DISCORD_PUBLIC_KEY: hex((await crypto.subtle.exportKey("raw", keys.publicKey)) as ArrayBuffer), GLOBAL: stubGlobal };
 });
+
+/** What the stub global site answers for manifest.json; null: a 503. */
+let manifest: unknown = { tsums: [{ tsum: "arielplus", rounds: 121758 }, { tsum: "minnietrans", rounds: 74538 }, { tsum: "ariel", rounds: 50 }] };
+let manifestReads = 0;
+const stubGlobal = {
+  async fetch(input: RequestInfo | URL) {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    expect(url.pathname).toBe("/data/global/manifest.json");
+    manifestReads++;
+    return manifest === null ? new Response("down", { status: 503 }) : Response.json(manifest);
+  },
+} as unknown as Fetcher;
+
+/** A signature with its last byte changed (always changed: xor, not a fixed value). */
+const flipLast = (sig: string) => sig.slice(0, -2) + (parseInt(sig.slice(-2), 16) ^ 0xff).toString(16).padStart(2, "0");
 
 const now = () => String(Math.floor(Date.now() / 1000));
 const sign = async (timestamp: string, body: string, key = keys.privateKey) =>
@@ -30,7 +47,10 @@ async function call(body: unknown, { timestamp = now(), signature, path = PATH, 
   if (timestamp !== null) headers["x-signature-timestamp"] = timestamp;
   if (signature !== null) headers["x-signature-ed25519"] = signature ?? (await sign(timestamp ?? "", text));
   const init: RequestInit = method === "POST" ? { method, headers, body: text } : { method, headers };
-  return worker.fetch(new Request("https://tsumstats.page" + path, init), testEnv);
+  const ctx = createExecutionContext();
+  const res = await worker.fetch(new Request("https://tsumstats.page" + path, init), testEnv, ctx);
+  await waitOnExecutionContext(ctx);
+  return res;
 }
 
 const appId = () => testEnv.DISCORD_APP_ID;
@@ -54,7 +74,7 @@ describe("signature", () => {
     const body = JSON.stringify({ type: PING });
     const other = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
     const ts = now();
-    for (const signature of [null, "", "zz", "00".repeat(64), await sign(ts, body, other.privateKey), (await sign(ts, body)).slice(0, -2) + "00"]) {
+    for (const signature of [null, "", "zz", "00".repeat(64), await sign(ts, body, other.privateKey), flipLast(await sign(ts, body))]) {
       expect((await call(body, { timestamp: ts, signature })).status, String(signature)).toBe(401);
     }
     expect((await call(body, { timestamp: null, signature: await sign("", body) })).status).toBe(401);
@@ -95,7 +115,7 @@ describe("routing", () => {
     expect(big.length).toBeLessThan(MAX_BODY);
     expect((await call(big, { signature: "00".repeat(64) })).status).toBe(413);
     const stream = new ReadableStream({ start(c) { c.enqueue(bytes("x".repeat(MAX_BODY))); c.enqueue(bytes("x")); c.close(); } });
-    const res = await worker.fetch(new Request("https://tsumstats.page" + PATH, { method: "POST", body: stream, headers: { "x-signature-ed25519": "00".repeat(64), "x-signature-timestamp": now() } }), testEnv);
+    const res = await worker.fetch(new Request("https://tsumstats.page" + PATH, { method: "POST", body: stream, headers: { "x-signature-ed25519": "00".repeat(64), "x-signature-timestamp": now() } }), testEnv, createExecutionContext());
     expect(res.status).toBe(413);
   });
 
@@ -108,22 +128,95 @@ describe("routing", () => {
 
 describe("interactions", () => {
   it("answers a command privately, mentioning nobody", async () => {
-    const res = await call({ type: COMMAND, application_id: appId(), data: { name: "compare" } });
+    const res = await call({ type: COMMAND, application_id: appId(), data: { name: "tsumstats", options: [{ name: "compare", type: SUB_COMMAND, options: [] }] } });
     const out = await res.json<{ type: number; data: { flags: number; allowed_mentions: unknown } }>();
     expect(out.type).toBe(MESSAGE);
     expect(out.data.flags).toBe(EPHEMERAL);
     expect(out.data.allowed_mentions).toEqual({ parse: [] });
   });
 
-  it("answers autocomplete with an empty list for now", async () => {
-    const res = await call({ type: AUTOCOMPLETE, application_id: appId(), data: { name: "compare" } });
-    expect(await res.json()).toEqual({ type: CHOICES, data: { choices: [] } });
+  type Choices = { type: number; data: { choices: { name: string; value: string }[] } };
+  const typing = (focused: string, value: string, others: Record<string, string> = {}) => call({
+    type: AUTOCOMPLETE, application_id: appId(),
+    data: { name: "tsumstats", options: [{ name: "compare", type: SUB_COMMAND,
+      options: [...Object.entries(others).map(([name, v]) => ({ name, type: STRING, value: v })), { name: focused, type: STRING, value, focused: true }] }] },
+  }).then(r => r.json<Choices>());
+
+  it("suggests Tsums by name, most rounds first, with their counts", async () => {
+    resetCounts();
+    manifest = { tsums: [{ tsum: "arielplus", rounds: 121758 }, { tsum: "ariel", rounds: 50 }] };
+    const out = await typing("tsum1", "ari");
+    expect(out.type).toBe(CHOICES);
+    expect(out.data.choices[0]).toEqual({ name: "Ariel+ · 121,758 rounds", value: "arielplus" });
+    expect(out.data.choices[1].value).toBe("ariel");
+    expect(out.data.choices.length).toBeLessThanOrEqual(25);
+  });
+
+  it("leaves out the Tsums already picked, and reads the manifest once", async () => {
+    resetCounts();
+    manifestReads = 0;
+    const out = await typing("tsum2", "ari", { tsum1: "arielplus" });
+    expect(out.data.choices.map(c => c.value)).not.toContain("arielplus");
+    await typing("tsum3", "min", { tsum1: "arielplus" });
+    expect(manifestReads).toBe(1);
+  });
+
+  it("still suggests by name when the global site can't answer", async () => {
+    resetCounts();
+    manifest = null;
+    const out = await typing("tsum1", "ariel+");
+    expect(out.data.choices[0]).toEqual({ name: "Ariel+", value: "arielplus" });
+    manifest = { tsums: [] };
+  });
+
+  it("answers other options' and commands' autocomplete with nothing", async () => {
+    expect((await typing("unit", "c")).data.choices).toEqual([]);
+    for (const data of [{ name: "other", options: [] }, { name: "compare", options: [] }, { name: "tsumstats", options: [{ name: "later", type: SUB_COMMAND, options: [{ name: "tsum1", type: STRING, value: "a", focused: true }] }] }]) {
+      const res = await call({ type: AUTOCOMPLETE, application_id: appId(), data });
+      expect(await res.json()).toEqual({ type: CHOICES, data: { choices: [] } });
+    }
   });
 });
 
 describe("commands", () => {
   type Choice = { name: string; value: unknown };
-  type Option = { type: number; name: string; description: string; required?: boolean; choices?: Choice[]; autocomplete?: boolean; min_value?: number; max_value?: number };
+  type Option = { type: number; name: string; description: string; required?: boolean; choices?: Choice[]; autocomplete?: boolean; min_value?: number; max_value?: number; options?: Option[] };
+
+  /** Checks one level of options (a command's, or a subcommand's) and returns their characters. */
+  function checkOptions(options: Option[], where: string): number {
+    expect(options.length, where).toBeLessThanOrEqual(25);
+    const names = new Set<string>();
+    let chars = 0, optional = false;
+    const subs = options.filter(o => o.type === SUB_COMMAND);
+    // A level holds subcommands only, or plain options only.
+    expect(subs.length === 0 || subs.length === options.length, where).toBe(true);
+    for (const o of options) {
+      expect([SUB_COMMAND, STRING, INTEGER]).toContain(o.type);
+      expect(o.name).toMatch(/^[a-z0-9_-]{1,32}$/);
+      expect(names.has(o.name), `${where} ${o.name}`).toBe(false);
+      names.add(o.name);
+      expect(o.description.length).toBeGreaterThan(0);
+      expect(o.description.length).toBeLessThanOrEqual(100);
+      chars += o.name.length + o.description.length;
+      if (o.type === SUB_COMMAND) {
+        expect(o.options?.length ?? 0, `${o.name} has options`).toBeGreaterThan(0);
+        chars += checkOptions(o.options ?? [], `${where} ${o.name}`);
+        continue;
+      }
+      if (!o.required) optional = true;
+      else expect(optional, `${o.name} is required after an optional one`).toBe(false);
+      expect(Boolean(o.choices && o.autocomplete), o.name).toBe(false);
+      if (o.min_value !== undefined && o.max_value !== undefined) expect(o.min_value).toBeLessThanOrEqual(o.max_value);
+      expect((o.choices ?? []).length).toBeLessThanOrEqual(25);
+      for (const ch of o.choices ?? []) {
+        expect(ch.name.length).toBeLessThanOrEqual(100);
+        if (o.type === INTEGER) expect(Number.isInteger(ch.value), `${o.name}: ${ch.name}`).toBe(true);
+        else expect(typeof ch.value === "string" && ch.value.length <= 100, `${o.name}: ${ch.name}`).toBe(true);
+        chars += ch.name.length + String(ch.value).length;
+      }
+    }
+    return chars;
+  }
 
   // Discord's limits on a command (its API reference), so a PUT can't be refused for them.
   it("fit Discord's rules", () => {
@@ -137,32 +230,8 @@ describe("commands", () => {
       expect(c.integration_types).toEqual(INTEGRATION_TYPES);
       expect([...INTEGRATION_TYPES].every(t => t === 0 || t === 1)).toBe(true);
       expect([...CONTEXTS].every(t => t === 0 || t === 1 || t === 2)).toBe(true);
-      expect(c.options.length).toBeLessThanOrEqual(25);
       // Names, descriptions, choice names and values together: at most 8000 characters.
-      let chars = c.name.length + c.description.length;
-      const optionNames = new Set<string>();
-      let optional = false;
-      for (const o of c.options as Option[]) {
-        expect([STRING, INTEGER]).toContain(o.type);
-        expect(o.name).toMatch(/^[a-z0-9_-]{1,32}$/);
-        expect(optionNames.has(o.name), o.name).toBe(false);
-        optionNames.add(o.name);
-        expect(o.description.length).toBeGreaterThan(0);
-        expect(o.description.length).toBeLessThanOrEqual(100);
-        chars += o.name.length + o.description.length;
-        if (!o.required) optional = true;
-        else expect(optional, `${o.name} is required after an optional one`).toBe(false);
-        expect(Boolean(o.choices && o.autocomplete), o.name).toBe(false);
-        if (o.min_value !== undefined && o.max_value !== undefined) expect(o.min_value).toBeLessThanOrEqual(o.max_value);
-        expect((o.choices ?? []).length).toBeLessThanOrEqual(25);
-        for (const ch of o.choices ?? []) {
-          expect(ch.name.length).toBeLessThanOrEqual(100);
-          if (o.type === INTEGER) expect(Number.isInteger(ch.value), `${o.name}: ${ch.name}`).toBe(true);
-          else expect(typeof ch.value === "string" && ch.value.length <= 100, `${o.name}: ${ch.name}`).toBe(true);
-          chars += ch.name.length + String(ch.value).length;
-        }
-      }
-      expect(chars).toBeLessThanOrEqual(8000);
+      expect(c.name.length + c.description.length + checkOptions(c.options as Option[], c.name)).toBeLessThanOrEqual(8000);
     }
   });
 });

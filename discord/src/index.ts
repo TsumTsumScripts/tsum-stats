@@ -1,12 +1,17 @@
 // The Discord app's Worker (docs/DISCORD-BOT.md): Discord POSTs every interaction to
 // /discord/interactions. Each is checked against the app's public key (verify.ts) before
 // anything else, then answered by its type: PING (Discord checking the URL), a slash command,
-// or autocomplete. Phase 2 of the plan: the skeleton, so commands answer "not ready yet".
+// or autocomplete. Commands still answer "not ready yet"; autocomplete suggests Tsums
+// (autocomplete.ts).
+import { focusOf, roundCounts, suggest } from "./autocomplete";
+import { COMMAND_NAME, SUB_COMMAND } from "./commands";
 import { verify } from "./verify";
 
 export interface Env {
   DISCORD_APP_ID: string;
   DISCORD_PUBLIC_KEY: string;
+  /** The global site's Worker (tsum-global), for its published files. */
+  GLOBAL: Fetcher;
 }
 
 export const PATH = "/discord/interactions";
@@ -53,6 +58,15 @@ async function readUpTo(request: Request, max: number): Promise<Uint8Array | nul
   return out;
 }
 
+type Option = { name: string; type: number; value?: unknown; focused?: boolean; options?: Option[] };
+
+/** The subcommand an interaction for /tsumstats names, with its options; null for anything else. */
+export function subcommandOf(data: { name?: unknown; options?: unknown } | undefined): { name: string; options: Option[] } | null {
+  if (data?.name !== COMMAND_NAME || !Array.isArray(data.options)) return null;
+  const sub = (data.options as Option[]).find(o => o?.type === SUB_COMMAND);
+  return sub && typeof sub.name === "string" ? { name: sub.name, options: Array.isArray(sub.options) ? sub.options : [] } : null;
+}
+
 /** Refused before or at the signature: logged, as a wrong key and a probe look alike to Discord. */
 const refuse = (status: number, why: string) => {
   console.warn(`interaction refused: ${why}`);
@@ -60,7 +74,7 @@ const refuse = (status: number, why: string) => {
 };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname !== PATH) return new Response("Not found", { status: 404 });
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { allow: "POST" } });
@@ -78,15 +92,20 @@ export default {
       return refuse(400, "not JSON");
     }
     if (!interaction || typeof interaction !== "object" || Array.isArray(interaction)) return refuse(400, "not an object");
-    const { type, application_id } = interaction as { type?: unknown; application_id?: unknown };
+    const { type, application_id, data } = interaction as { type?: unknown; application_id?: unknown; data?: { name?: unknown; options?: unknown } };
     // A cheap second check that the interaction is this app's (wrong vars would show up here).
     if (application_id !== undefined && application_id !== env.DISCORD_APP_ID) return refuse(400, "another app's interaction");
 
     switch (type) {
       case PING:
         return json({ type: PONG });
-      case AUTOCOMPLETE:
-        return json({ type: CHOICES, data: { choices: [] } });
+      case AUTOCOMPLETE: {
+        const sub = subcommandOf(data);
+        const focus = sub?.name === "compare" ? focusOf(sub.options) : null;
+        if (!focus || !/^tsum\d$/.test(focus.name)) return json({ type: CHOICES, data: { choices: [] } });
+        const rounds = await roundCounts(env.GLOBAL, ctx);
+        return json({ type: CHOICES, data: { choices: suggest(focus.typed, focus.picked, rounds) } });
+      }
       case COMMAND:
         return privately("Tsum Tsum Stats isn't answering commands yet: it's still being built.");
       default:
