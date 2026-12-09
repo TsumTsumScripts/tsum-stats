@@ -78,6 +78,12 @@ devices too, and imports what it copies into the bundle's `collected/` folder.
 Without `--starter` nothing changes. The page's **Stop** button ends the
 program (exit 0), which also ends the launcher and closes its window.
 
+On Windows, the page's **Start with Windows** card puts `Tsum Tsum
+Starter.cmd` in the user's Startup folder, which runs the bundle's
+`Start-Windows.cmd` minimized at sign-in with `GAP_STARTER_NO_BROWSER=1` (no
+browser tab). **Turn off** deletes it. The bundle's `-Autostart on|off` writes
+the same file.
+
 The starter keeps this program and its own scripts current by itself. Each
 launch runs `tsum-stats update` first, and while it runs it looks for newer
 versions every hour and puts them in with no button pressed:

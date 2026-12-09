@@ -39,7 +39,8 @@ mounted with `--starter <bundle>` through `stats.Config.Starter`
 (`StarterHook`). It ports the bundle's shell host: adb chosen and downloaded
 against the bundle's `platform-tools.txt` (`adb.go`), emulator discovery and
 the `device/gap-service.sh` protocol (`device.go`), the actions (`actions.go`),
-APKs and the release channel (`apk.go`) and the zip export (`export.go`). The
+APKs and the release channel (`apk.go`), the zip export (`export.go`) and,
+on Windows, the Startup-folder file that runs it at sign-in (`autostart.go`). The
 page is plain files in `internal/starter/site/`, embedded as they are. Its
 default look is `a11y.css` (flat, high contrast, light or dark, four sizes)
 over the website's felt design (`felt.css`, `app.css`); the header's Aa

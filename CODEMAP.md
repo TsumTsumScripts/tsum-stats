@@ -148,6 +148,7 @@ starter is the long form.
 | `internal/starter/adb.go` | Choosing adb, downloading it against the bundle's `platform-tools.txt`, restarting the adb server |
 | `internal/starter/device.go` | Listing and probing devices, emulator ports, the bundle's `gap-service.sh` verbs, the per-device lock, the catalogue source |
 | `internal/starter/apk.go` | The bundled APKs per ABI, installing one, the release channel and its manifest |
+| `internal/starter/autostart.go` | Start with Windows: the `Tsum Tsum Starter.cmd` in the Startup folder (same file as the bundle's `-Autostart`) |
 | `internal/starter/export.go` | The zip export (script, service, stats, lists), the save dialog, reveal in folder |
 | `internal/starter/update.go` | `Updater` and the `/update` routes: the program's and the bundle's updates, the restart code; `autoUpdate`, the hourly install and the restart at a quiet moment |
 | `internal/starter/bundle.go` | Updating the bundle's own scripts from `starter-version.txt`: staged, then swapped in |
@@ -161,7 +162,7 @@ starter is the long form.
 | `internal/starter/site/` | The page, plain files embedded as they are: `site/index.html`, `app.js` (devices, actions, export, log), `appearance.js` (style, theme, size), `a11y.css` (the default style), `felt.css` (the website's felt, keep in step), `app.css`, `coin.svg` |
 | `internal/starter/testdata/` | Emulator and watch-reply fixtures for the parsers |
 
-Tests: `starter_test.go` (protocol parsing, channel, device probe, export zip,
+Tests: `autostart_test.go` (the Startup file on, off and for another bundle), `starter_test.go` (protocol parsing, channel, device probe, export zip,
 adb restart -- through a fake adb), `starter/adb_test.go`, `emulators_test.go`,
 `starter/update_test.go`, `watch_test.go`, `watchhelp_test.go` (restart help:
 the instances it helps, the lease, offs kept, the migration).

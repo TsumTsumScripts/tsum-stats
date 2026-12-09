@@ -147,6 +147,7 @@ func (s *Starter) Mount(se *core.ServeEvent, puller *stats.Puller, quiet *stats.
 			"version": s.version, "starterVersion": starterVersion, "bundle": s.bundle, "storage": s.storage, "adb": info,
 			"channel": channel, "hasApks": len(s.bundledAPKs("")) > 0,
 			"lastDevice": strings.TrimSpace(string(last)), "collected": s.Collected(),
+			"autostart": s.autostart(),
 		})
 	})
 
@@ -286,6 +287,18 @@ func (s *Starter) Mount(se *core.ServeEvent, puller *stats.Puller, quiet *stats.
 			channel = base
 		}
 		return e.JSON(http.StatusOK, map[string]any{"channel": channel})
+	})
+
+	g.POST("/autostart", func(e *core.RequestEvent) error {
+		var body struct{ On bool }
+		if err := e.BindBody(&body); err != nil {
+			return e.BadRequestError("Expected on.", err)
+		}
+		a, err := s.setAutostart(body.On)
+		if err != nil {
+			return e.BadRequestError(err.Error(), err)
+		}
+		return e.JSON(http.StatusOK, a)
 	})
 
 	// The zip, as a download (mode "download") or saved where the computer's

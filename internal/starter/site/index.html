@@ -309,6 +309,19 @@
           </form>
         </details>
 
+        <details class="patch card fold" id="autostart" hidden>
+          <summary><h3>Start with Windows</h3><span class="small" id="autostart-summary">off</span></summary>
+          <p class="small">Runs this starter, minimized, each time you sign in to Windows, so watch mode and the
+            stats site are up without opening it by hand. The browser stays shut; this page is at
+            <code>http://127.0.0.1:8090/starter/</code> as usual. It is one file in your Startup folder:
+            <code id="autostart-path"></code>.</p>
+          <p class="small" id="autostart-other" hidden></p>
+          <div class="row">
+            <button class="patch patch--paper fbtn fbtn--sm" type="button" id="autostart-on">Start at sign-in</button>
+            <button class="patch patch--surface fbtn fbtn--sm" type="button" id="autostart-off">Turn off</button>
+          </div>
+        </details>
+
         <details class="patch card fold" id="help">
           <summary><h3>Help</h3><span class="small">getting a device listed · when something is wrong · stats</span></summary>
           <div class="help-grid">

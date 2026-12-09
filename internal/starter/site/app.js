@@ -161,6 +161,7 @@ function renderStatus() {
   $('#channel-summary').textContent = s.channel ? `on: ${s.channel}` : 'channel URL';
   $('#channel-url').value = s.channel || '';
   $('#collected-path').textContent = s.collected;
+  renderAutostart(s.autostart);
   $('#foot').replaceChildren(
     `Tsum Tsum Starter ${s.starterVersion || ''}  ·  tsum-stats ${s.version}  ·  this folder: `, el('code', {}, s.bundle),
     '  ·  device storage: ', el('code', {}, s.storage), '  ·  ', el('a', {href: '/', target: '_blank', rel: 'noopener'}, 'Stats site'));
@@ -711,6 +712,29 @@ async function setChannel(url) {
   showVerdict({ok: true, msg: j.channel ? `Pre-release channel set: ${j.channel}` : 'Back to the published releases.'});
 }
 
+function renderAutostart(a) {
+  $('#autostart').hidden = !a?.supported;
+  if (!a?.supported) return;
+  $('#autostart-summary').textContent = a.on ? 'on' : 'off';
+  $('#autostart-path').textContent = a.path;
+  $('#autostart-other').hidden = !a.other;
+  $('#autostart-other').textContent = a.other ? `Set for another copy of the starter: ${a.other}. Start at sign-in moves it to this one.` : '';
+  $('#autostart-on').hidden = a.on;
+  $('#autostart-off').hidden = !a.on && !a.other;
+}
+
+async function setAutostart(on) {
+  const r = await post('autostart', {on});
+  const j = await r.json();
+  if (!r.ok) {
+    showVerdict({ok: false, msg: j.message});
+    return;
+  }
+  state.status.autostart = j;
+  renderAutostart(j);
+  showVerdict({ok: true, msg: on ? 'The starter will start when you sign in to Windows.' : 'The starter no longer starts at sign-in.'});
+}
+
 // ------------------------------------------------------------------ updates
 
 const UPDATE_NAMES = {stats: 'tsum-stats', starter: 'the starter'};
@@ -880,6 +904,8 @@ function wire() {
   $('#verdict-open').addEventListener('click', e => post('reveal', {path: e.currentTarget.dataset.path}));
   $('#channel-form').addEventListener('submit', e => { e.preventDefault(); setChannel($('#channel-url').value.trim()); });
   $('#channel-off').addEventListener('click', () => setChannel('off'));
+  $('#autostart-on').addEventListener('click', () => setAutostart(true));
+  $('#autostart-off').addEventListener('click', () => setAutostart(false));
   $('#update-check').addEventListener('click', checkUpdate);
   $$('[data-update]').forEach(row => row.querySelector('[data-update-apply]')
     .addEventListener('click', () => applyUpdate(row.dataset.update)));
