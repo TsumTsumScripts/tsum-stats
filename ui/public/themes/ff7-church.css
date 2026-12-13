@@ -7,8 +7,10 @@
    tiles and Catalog cards arched like the church's windows with a flower at the keystone, and
    a maxed Tsum's card glowing like Holy, the white materia. Light falls in slow shafts and
    petals drift down. Aerith and her flower are the KH2 version's art from gameres_jp (skill
-   955). Restyles the page's classes, so a change to the page's markup may need this file
-   updated; every rule below the tokens starts with ":root" (see ember.css). Text is 4.5:1 or
+   955), as are her skill's ring and stars in ff7/fx; the petals, the lilies on the tiles and
+   empty states, and the vine growing from each section title are SVGs drawn for this theme,
+   animated inside themselves (tools/ff7-fx makes them). Restyles the page's classes, so a
+   change to the page's markup may need this file updated; every rule below the tokens starts with ":root" (see ember.css). Text is 4.5:1 or
    better on what it sits on. Cormorant Garamond and Nunito Sans are the site's own copies
    (../fonts, tools/self-host-fonts.js). Motion stops for people who prefer reduced motion. */
 @import url('../fonts/g-1680d45abb.css');
@@ -94,11 +96,6 @@
   --c-bowt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 52'%3E%3Cpath d='M36 16 L22 46 L29 42 L32 50 L40 20Z M44 16 L58 46 L51 42 L48 50 L40 20Z' fill='%23c43a68' stroke='%238e2448' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M40 16 C26 0 6 2 6 14 C6 26 26 26 40 16Z M40 16 C54 0 74 2 74 14 C74 26 54 26 40 16Z' fill='%23e0517f' stroke='%238e2448' stroke-width='2'/%3E%3Cpath d='M40 16 C30 8 16 8 14 14' fill='none' stroke='%23f7a8c2' stroke-width='2'/%3E%3Ccircle cx='40' cy='16' r='6' fill='%23c43a68' stroke='%238e2448' stroke-width='2'/%3E%3C/svg%3E");
   --c-glass: repeating-linear-gradient(90deg, #5a3a2e 0 2px, #e86a94 2px 30px, #5a3a2e 30px 32px, #f2c94c 32px 60px, #5a3a2e 60px 62px,
     #6a9ad8 62px 90px, #5a3a2e 90px 92px, #7cbf5a 92px 120px, #5a3a2e 120px 122px, #b48ae0 122px 150px);
-  /* Petals: four small ellipses in a 320px tile, cream and gold */
-  --c-petals: radial-gradient(ellipse 5px 3px at 40px 60px, rgba(255, 246, 214, 0.95), transparent 70%),
-    radial-gradient(ellipse 4px 2.5px at 190px 20px, rgba(255, 226, 120, 0.9), transparent 70%),
-    radial-gradient(ellipse 5px 3px at 260px 200px, rgba(255, 250, 235, 0.95), transparent 70%),
-    radial-gradient(ellipse 4px 2.5px at 110px 250px, rgba(255, 214, 110, 0.85), transparent 70%);
 
   /* Buttons by role (docs/USING.md, Themes): the ribbon rose is the primary; cream actions, a
      violet way back, cathedral blue to another page, leaf-green copies; tiles stay ivory. */
@@ -145,13 +142,9 @@
   animation: c-light 14s ease-in-out infinite alternate;
 }
 @keyframes c-light { from { opacity: 0.45; } to { opacity: 1; } }
-/* petals drifting down */
-:root::after {
-  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: var(--c-petals), var(--c-petals); background-size: 320px 320px, 460px 460px; background-position: 0 0, 130px 70px;
-  animation: c-petals 26s linear infinite;
-}
-@keyframes c-petals { to { background-position: 80px 320px, 30px 530px; } }
+/* petals drifting down, spinning and turning over as they fall: her skill's two petals (golden
+   to pink, yellow to pale pink) redrawn as vector; the motion runs inside the SVG */
+:root::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: url(ff7/fx/petals.svg) center / cover no-repeat; }
 
 /* ---------- Type ---------- */
 :root h1, :root h2, :root h3 { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.01em; }
@@ -192,6 +185,14 @@
   background: url(ff7/aerith.webp) center / 62% no-repeat, radial-gradient(circle, #fbe3ec 0 37%, var(--c-lead) 37% 40%, transparent 40%),
     repeating-conic-gradient(var(--c-lead) 0 2deg, #e86a94 2deg 30deg, var(--c-lead) 30deg 32deg, #f2c94c 32deg 60deg, var(--c-lead) 60deg 62deg, #6a9ad8 62deg 90deg);
 }
+:root .brand-badge { position: relative; }
+:root .brand-badge::before, :root .brand-badge::after { content: ''; position: absolute; pointer-events: none; }
+:root .brand-badge::before { inset: -22px; z-index: -1; background: url(ff7/fx/aerith-ring.webp) center / contain no-repeat;
+  filter: sepia(1) saturate(4) hue-rotate(-30deg); animation: c-ring 3.2s ease-out infinite; }
+:root .brand-badge::after { inset: -14px; background: url(ff7/fx/aerith-twinkle.webp) 0 12% / 14px no-repeat, url(ff7/fx/aerith-star.webp) 100% 30% / 12px no-repeat,
+  url(ff7/fx/aerith-twinkle.webp) 92% 100% / 12px no-repeat; animation: c-twinkle 1.6s ease-in-out infinite; }
+@keyframes c-ring { 0% { opacity: 0; transform: scale(0.5); } 20% { opacity: 1; } 100% { opacity: 0; transform: scale(1.15); } }
+@keyframes c-twinkle { 50% { opacity: 0.2; } }
 :root .brand h1 { font-size: 30px; color: var(--c-rose); text-shadow: 0 1px 0 #fff, 0 0 16px rgba(255, 214, 120, 0.6); }
 :root .brand-version { font-family: var(--font-body); font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; color: #fff; background: var(--c-leaf); border: 0; }
 
@@ -231,8 +232,12 @@
 /* Titles: rose serif after Aerith's bow */
 :root .panel-head h2, :root .panel > h2 { font-size: 25px; color: var(--c-rose); display: flex; align-items: center; gap: 10px; }
 :root .panel-head h2::before, :root .panel > h2::before { content: ''; flex: none; width: 34px; height: 17px; background: var(--c-bow) center / contain no-repeat; }
+/* a vine grows out of each section title as the page opens: stem, leaves, tendrils, her flowers */
+:root .panel-head h2::after { content: ''; flex: 0 1 150px; min-width: 0; height: 30px; margin-left: -2px; align-self: center;
+  background: url(ff7/fx/vine.svg) left center / 150px 30px no-repeat; pointer-events: none; }
 :root .panel-head .sub, :root .sub { color: var(--muted); }
 :root .empty-state h2 { justify-content: center; }
+:root .empty-state::before { content: ''; display: block; position: static; inset: auto; border: 0; border-radius: 0; width: 88px; height: 88px; margin: -8px auto 4px; background: url(ff7/fx/lily-loop.svg) center / contain no-repeat; }
 
 /* ---------- Rail: a flower for each section; the current one in Aerith's pink ---------- */
 :root .jump button { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 700; font-size: 14px; border-radius: 12px; padding: 6px 12px 6px 8px; }
@@ -250,10 +255,10 @@
 :root .kpi .label { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 :root .kpi .value { font-family: var(--font-display); font-weight: 700; font-size: 32px; }
 :root .kpi .note { color: var(--muted); font-size: 13px; }
-:root .kpi:not(.hero) { border-radius: 110px 110px 16px 16px / 40px 40px 16px 16px; text-align: center; padding-top: 28px; }
+:root .kpi:not(.hero) { border-radius: 110px 110px 16px 16px / 40px 40px 16px 16px; text-align: center; padding-top: 32px; }
 :root .kpi:not(.hero)::after {
-  content: ''; position: absolute; top: 5px; left: 50%; width: 18px; height: 18px; transform: translateX(-50%); pointer-events: none;
-  background: url(ff7/flower.webp) center / contain no-repeat;
+  content: ''; position: absolute; top: -2px; left: 50%; width: 34px; height: 34px; transform: translateX(-50%); pointer-events: none;
+  background: url(ff7/fx/lily-bloom.svg) center / contain no-repeat;
 }
 :root .kpi.coin { background: rgba(255, 246, 220, 0.94); border-color: #ecd28c; }
 :root .kpi.medal { background: rgba(238, 242, 251, 0.94); border-color: #c4cfe8; }
@@ -311,30 +316,76 @@
 :root .versus thead th { text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--ink); }
 :root .versus tbody th { text-transform: none; letter-spacing: 0; font-size: 14px; }
 
-/* ---------- Maxed Tsums: Holy, the white materia's pearl glow, with a halo that breathes ---------- */
+/* ---------- Maxed Tsums: Holy. A gilded frame with a glint running round it, light rays turning
+   behind the portrait, her healing ring spreading in gold with her stars, motes of light rising, and
+   a pearl of white materia on the arch's keystone over a rose HOLY ribbon ---------- */
+@property --c-holy-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 :root .card.maxed {
-  border: 2px solid #e8c770;
-  background: radial-gradient(circle at 50% 32%, #fff 0 30%, #fdf3d8 62%, #f6e3f0);
-  animation: c-holy 3.4s ease-in-out infinite;
+  overflow: visible; isolation: isolate; padding-top: 34px; border: 3px solid transparent;
+  background-blend-mode: normal; /* the page blends a panel's layers (soft-light, for its noise), which would mix the face into the frame */
+  background:
+    radial-gradient(circle at 50% 30%, #fff 0 26%, #fff8e6 46%, #fbeed2 70%, #f4e0ec) padding-box,
+    conic-gradient(from var(--c-holy-a), #b8862c, #f7e19a 8%, #fffbea 12%, #f7e19a 16%, #c8963a 30%, #e8c770 50%, #b8862c 70%, #f2d27e 85%, #b8862c) border-box;
+  animation: c-holy-frame 6s linear infinite, c-holy 3.4s ease-in-out infinite;
 }
+@keyframes c-holy-frame { to { --c-holy-a: 360deg; } }
 @keyframes c-holy {
-  0%, 100% { box-shadow: 0 0 0 3px rgba(255, 236, 170, 0.45), 0 0 18px rgba(240, 190, 90, 0.45); }
-  50% { box-shadow: 0 0 0 5px rgba(255, 236, 170, 0.7), 0 0 34px rgba(240, 190, 90, 0.75); }
+  0%, 100% { box-shadow: 0 0 0 1px #fff6d8, 0 0 18px 4px rgba(255, 214, 120, 0.55), 0 0 40px 8px rgba(255, 236, 190, 0.45); }
+  50% { box-shadow: 0 0 0 2px #fff6d8, 0 0 26px 8px rgba(255, 214, 120, 0.85), 0 0 56px 14px rgba(255, 236, 190, 0.6); }
 }
-:root .card.maxed .avatar.lg { border-color: #fff; box-shadow: 0 0 0 3px #fff, 0 0 22px 8px rgba(255, 230, 150, 0.9); }
+/* light rays turning slowly behind the portrait */
+:root .card.maxed::before {
+  content: ''; display: block; position: absolute; inset: auto; left: calc(50% - 120px); top: -46px; width: 240px; height: 240px; z-index: -1;
+  border: 0; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 226, 150, 0.55) 0 6deg, transparent 6deg 22deg);
+  -webkit-mask: radial-gradient(circle, #000 18%, transparent 62%); mask: radial-gradient(circle, #000 18%, transparent 62%);
+  animation: c-holy-rays 24s linear infinite;
+}
+@keyframes c-holy-rays { to { transform: rotate(360deg); } }
+/* motes of light rising through the card */
+:root .card.maxed::after {
+  content: ''; position: absolute; inset: 6px; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0.8;
+  background: radial-gradient(circle, #fff 0 1.5px, rgba(255, 220, 130, 0.7) 2.5px, transparent 4px) 0 0 / 38px 46px,
+    radial-gradient(circle, #fff 0 1px, rgba(255, 220, 130, 0.6) 2px, transparent 3px) 17px 23px / 52px 60px;
+  -webkit-mask: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  animation: c-holy-motes 7s linear infinite;
+}
+@keyframes c-holy-motes { to { background-position: 0 -460px, 17px -577px; } }
+:root .card.maxed .avatar.lg { border-color: #fff; box-shadow: 0 0 0 3px #e8c770, 0 0 0 5px #fff, 0 0 22px 8px rgba(255, 226, 150, 0.95); }
+/* her healing ring spreading from the portrait in gold, and her stars twinkling round it */
 :root .card.maxed .maxed-shine {
-  background: url(ff7/flower.webp) 8px calc(100% - 6px) / 30px no-repeat, url(ff7/flower.webp) calc(100% - 8px) calc(100% - 6px) / 26px no-repeat,
-    linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.75) 50%, transparent 62%) 0 0 / 250% 100% no-repeat;
-  animation: c-shine 4s ease-in-out infinite;
+  inset: auto; left: calc(50% - 90px); top: -17px; width: 180px; height: 180px; z-index: -1; border-radius: 0; background-size: auto;
+  background: url(ff7/fx/aerith-ring.webp) center / contain no-repeat; filter: sepia(1) saturate(5) hue-rotate(-12deg) brightness(1.05);
+  animation: c-holy-ring 3.4s ease-out infinite;
 }
-@keyframes c-shine {
-  from { background-position: 8px calc(100% - 6px), calc(100% - 8px) calc(100% - 6px), 120% 0; }
-  to { background-position: 8px calc(100% - 6px), calc(100% - 8px) calc(100% - 6px), -20% 0; }
+@keyframes c-holy-ring { 0% { opacity: 0; transform: scale(0.45); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.15); } }
+:root .card.maxed .maxed-shine::after {
+  content: ''; position: absolute; inset: 22px;
+  background: url(ff7/fx/aerith-star.webp) 8% 26% / 20px no-repeat, url(ff7/fx/aerith-twinkle.webp) 94% 16% / 24px no-repeat,
+    url(ff7/fx/aerith-star.webp) 88% 74% / 16px no-repeat, url(ff7/fx/aerith-twinkle.webp) 12% 80% / 18px no-repeat;
+  animation: c-twinkle 1.7s ease-in-out infinite;
 }
+/* the badge: a pearl of white materia set in gold on the keystone, the HOLY ribbon under it */
 :root .maxed-badge { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #fff 0 20%, #e6eef8 45%, #9fb0c8);
   box-shadow: 0 0 8px #fff, 0 0 16px rgba(255, 220, 140, 0.9); }
 :root .maxed-badge::before { content: none; }
 :root .tsum-list .maxed-badge { width: 14px; height: 14px; }
+:root .card > .maxed-badge {
+  top: -17px; right: auto; left: calc(50% - 15px); width: 30px; height: 30px; z-index: 2;
+  background: radial-gradient(circle at 34% 30%, #fff 0 18%, #eef3fb 42%, #b8c6da 80%, #8d9cb4);
+  box-shadow: 0 0 0 3px #e8c770, 0 0 0 4px #9a6f22, 0 0 14px 4px rgba(255, 240, 190, 0.95); animation: c-holy-pearl 3.4s ease-in-out infinite;
+}
+@keyframes c-holy-pearl { 50% { box-shadow: 0 0 0 3px #f7e19a, 0 0 0 4px #9a6f22, 0 0 24px 9px rgba(255, 240, 190, 1); } }
+:root .card > .maxed-badge::after {
+  content: 'HOLY'; position: absolute; left: 50%; top: 32px; transform: translateX(-50%); padding: 2px 16px; white-space: nowrap;
+  font: 800 10.5px/1.3 var(--font-body); letter-spacing: 0.32em; text-indent: 0.32em; color: #fff6d8; text-shadow: 0 1px 0 #6a1a38;
+  background: linear-gradient(#b83a64, #8e2448); box-shadow: inset 0 0 0 1px #e8c770;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 50%, 100% 100%, 0 100%, 7px 50%);
+}
+:root .card.maxed .name { color: #8e2448; }
+:root .card.maxed .meter .bar { background: #f3e3bd; }
+:root .card.maxed .meter .bar > * { background: linear-gradient(90deg, #c8963a, #f7e19a 50%, #c8963a); background-size: 200% 100%; animation: c-holy-bar 2.4s linear infinite; }
+@keyframes c-holy-bar { to { background-position: -200% 0; } }
 
 /* ---------- Reduced motion: the page's rule (styles.css) stops elements, not their ::before/::after ---------- */
 @media (prefers-reduced-motion: reduce) {

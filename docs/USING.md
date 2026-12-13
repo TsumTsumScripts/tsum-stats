@@ -1184,27 +1184,41 @@ applied in `index.html` before the page draws.
   and a numbered title after a cyan diamond; the top bar is hex-textured glass
   with a notched edge, the sections are L1/R1 tabs, and a selected toggle or
   rail item gets the white-to-cyan selection bar. The rail's sections are
-  materia; buttons are slanted plates (drawn by `::before`, so focus rings stay
-  whole); progress bars are the green HP gauge. The hero tile has Cloud in its
-  corner and an ATB gauge charging under the figure (animated through
-  `@property --atb`). A maxed Tsum's card is a gold Limit Break card with a
-  slanted tag, a sweeping sheen and a pulsing glow. Cloud is the KH2 version's
-  art from `gameres_jp`. Barlow and Barlow Condensed are the site's own copies
+  materia, the current one crackling in a ring of light; buttons are slanted
+  plates (drawn by `::before`, so focus rings stay whole), a primary one turning
+  Tifa's spiral under the pointer; progress bars are the green HP gauge. The
+  hero tile has Cloud in its corner inside his skill's flickering lightning
+  crown, his face lighting up every few seconds as his skill button does, and an
+  ATB gauge charging under the figure (animated through `@property --atb`).
+  Empty states, and a section while it loads, spin his Buster Sword. A maxed
+  Tsum's card is a charged Limit Break card: a white-hot surge racing round a
+  gold frame, flaring corner brackets, embers rising, a target ring and his
+  lightning crown round the portrait, the Limit Break's flash, shock ring and
+  slash every 4 s, a full Limit gauge flashing at its foot and the slanted
+  LIMIT BREAK tag over the corner. Cloud and the effects (`themes/ff7/fx`) are
+  the KH2 versions' art from `gameres_jp` (skills 953 and 958), cut by
+  `tools/ff7-fx/sprites.py`. Barlow and Barlow Condensed are the site's own copies
   (`ui/public/fonts`). Text meets WCAG AA on the glass. Motion stops for people
   who prefer reduced motion.
 - **FF7 Sector 5 Church:** a light theme in Aerith's church. Ivory panels over
   an official FINAL FANTASY VII REMAKE INTERGRADE screenshot from its Steam
   store page (`themes/ff7/church-bg.webp`, 1920px, about 200 KB; a 960px copy
   for screens under 960px) under a warm veil, with slow shafts of light and
-  petals drifting down. The top bar is gothic: a strip of stained glass with
+  petals drifting down, each spinning and turning over as it falls. The top bar is gothic: a strip of stained glass with
   light running along it, a lace edge of pointed arches and Aerith's bow with
-  ribbon tails swaying under its middle; the badge is Aerith in a rose window.
-  Section titles carry her bow; KPI tiles and Catalog cards are arched like
-  the church's windows (a card's arch in its Tsum's colour), with a flower at
-  each tile's keystone; the hero is Aerith in rose. A maxed Tsum's card glows
-  like Holy, the white materia: a pearl card with a breathing halo, a sheen and
-  two flowers. The footer gets an ivory plate, since it sits on the photo.
-  Aerith and her flower are the KH2 version's art from `gameres_jp`. Cormorant
+  ribbon tails swaying under its middle; the badge is Aerith in a rose window
+  with her healing ring spreading behind it. Section titles carry her bow, and
+  a vine grows out of each as the page opens; KPI tiles and Catalog cards are
+  arched like the church's windows (a card's arch in its Tsum's colour), with a
+  lily opening at each tile's keystone; empty states have a lily that opens and
+  closes; the hero is Aerith in rose. A maxed Tsum's card is Holy, the white
+  materia: a gilded frame with a glint running round it, light rays turning
+  behind the portrait, her healing ring and stars, motes of light rising, and a
+  pearl on the arch's keystone over a rose HOLY ribbon. The footer gets an
+  ivory plate, since it sits on the photo. Aerith, her flower, ring and stars
+  are the KH2 version's art from `gameres_jp`; the petals, lilies and vine are
+  SVGs drawn for the theme that animate inside themselves (`themes/ff7/fx`,
+  made by `tools/ff7-fx`). Cormorant
   Garamond and Nunito Sans are the site's own copies (`ui/public/fonts`). Text
   is 4.5:1 or better on what it sits on. Motion stops for people who prefer
   reduced motion (its own rule, since the page's does not reach `::before`

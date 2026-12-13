@@ -5,7 +5,11 @@
    the hero tile and a gold Limit Break card for a maxed Tsum. The background is an official
    FINAL FANTASY VII REBIRTH screenshot from its Steam store page (ff7/remake-bg.webp, a 960px
    copy for phones), dimmed so the text keeps its contrast; Cloud, his Buster Sword and his
-   skill glow are the KH2 version's art from gameres_jp (skill 953). Restyles the page's
+   skill glow are the KH2 version's art from gameres_jp (skill 953), and so are the effects in
+   ff7/fx (tools/ff7-fx makes them): his lightning crown and glowing face on the hero tile, the
+   Limit Break's flash, ring and slash on a maxed card, the spinning sword for empty states and
+   loading, and Tifa's spiral (skill 958) on a primary button under the pointer. The current
+   rail materia crackles in a ring of light. Restyles the page's
    classes, so a change to the page's markup may need this file updated; every rule below the
    tokens starts with ":root" (see ember.css). Text meets WCAG AA on the glass over the
    brightest part of the photo. Barlow and Barlow Condensed are the site's own copies
@@ -206,6 +210,10 @@
 :root .btn:not(.quiet):hover { filter: brightness(1.08); }
 :root .btn:not(.quiet):hover::before { box-shadow: 0 0 14px rgba(111, 226, 255, 0.45); }
 :root .btn.primary::before { box-shadow: 0 0 16px rgba(111, 226, 255, 0.45); }
+:root .btn.primary:not(.quiet)::after { content: ''; position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; z-index: -1;
+  background: url(ff7/fx/tifa-spiral.webp) center / contain no-repeat; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+:root .btn.primary:not(.quiet):is(:hover, :focus-visible)::after { opacity: 0.55; animation: r-spin 1.1s linear infinite; }
+@keyframes r-spin { to { transform: rotate(360deg); } }
 :root .btn:active { transform: translateY(1px); }
 :root .btn.quiet { border-radius: 2px; }
 :root .theme-pick select, :root .pager select { border: 1px solid rgba(111, 226, 255, 0.35); border-radius: 2px; background: rgba(2, 6, 11, 0.8);
@@ -250,6 +258,12 @@
   letter-spacing: 0.12em; color: rgba(111, 226, 255, 0.6); vertical-align: 0.15em; }
 :root .panel-head .sub, :root .sub { color: var(--muted); }
 :root .empty-state h2 { color: #fff; }
+/* above the message; in an empty-state panel, under it (its ::before holds the corner brackets) */
+:root .empty-state:not(.panel)::before, :root .panel.empty-state::after { content: ''; display: block; position: static; width: 34px; height: 110px; margin: -6px auto 8px;
+  background: url(ff7/fx/cloud-sword.webp) 0 0 / 1200% 100% no-repeat; filter: drop-shadow(0 0 10px rgba(111, 226, 255, 0.6)); animation: r-sword 0.9s steps(12, jump-none) infinite; }
+:root :is(#stats, #tsum).loading::after { content: ''; position: fixed; right: 22px; bottom: 22px; z-index: 60; width: 26px; height: 84px; pointer-events: none;
+  background: url(ff7/fx/cloud-sword.webp) 0 0 / 1200% 100% no-repeat; filter: drop-shadow(0 0 8px rgba(111, 226, 255, 0.8)); animation: r-sword 0.9s steps(12, jump-none) infinite; }
+@keyframes r-sword { to { background-position: 100% 0; } }
 
 /* ---------- Rail: the command list, each section a materia in its slot ---------- */
 :root .jump button {
@@ -266,7 +280,12 @@
 :root .jump button:nth-child(5n+4)::before { --m: #4ab4ff; }
 :root .jump button:nth-child(5n+5)::before { --m: #c06bff; }
 :root .jump button:hover { background: rgba(111, 226, 255, 0.1); color: #fff; }
-:root .jump button[aria-current="true"] { background: var(--r-select); color: #03141c; font-weight: 700; }
+:root .jump button[aria-current="true"] { background: var(--r-select); color: #03141c; font-weight: 700; position: relative; }
+:root .jump button[aria-current="true"]::after { content: ''; position: absolute; left: 5px; top: 50%; width: 25px; height: 25px; margin-top: -12.5px; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(#e8fbff 0 18deg, transparent 18deg 40deg, #6fe2ff 40deg 52deg, transparent 52deg 72deg);
+  -webkit-mask: radial-gradient(circle, transparent 54%, #000 58% 70%, transparent 74%); mask: radial-gradient(circle, transparent 54%, #000 58% 70%, transparent 74%);
+  filter: drop-shadow(0 0 3px #6fe2ff); animation: r-spin 1.6s linear infinite, r-zap 0.24s steps(2, jump-none) infinite; }
+@keyframes r-zap { 50% { opacity: 0.45; } }
 @media (min-width: 1180px) { :root .jump { border-top: 1px solid var(--hairline); gap: 3px; } }
 
 /* ---------- Inputs ---------- */
@@ -291,11 +310,19 @@
 }
 /* Cloud in the hero's top corner, in his skill glow; the figure below can run the tile's width */
 :root .kpi.hero::before {
-  inset: auto; right: 10px; top: 8px; width: 58px; height: 58px; z-index: 0;
-  background: url(ff7/cloud.webp) center / 46px no-repeat, radial-gradient(circle, rgba(111, 226, 255, 0.45), transparent 68%);
+  inset: auto; right: 6px; top: 4px; width: 66px; height: 66px; z-index: 0;
+  background-image: url(ff7/fx/cloud-crown.webp), url(ff7/cloud.webp), radial-gradient(circle, rgba(111, 226, 255, 0.45), transparent 68%);
+  background-size: 198px 66px, 42px, 100%; background-position: 0 0, center, center; background-repeat: no-repeat;
   filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.7));
+  /* his skill's lightning crown flickers round him; every few seconds his face lights up as his skill button does when ready */
+  animation: r-crown 0.36s steps(3, jump-none) infinite alternate, r-ready 6s infinite;
 }
-:root .kpis .kpi.hero .label { padding-right: 60px; }
+@keyframes r-crown { from { background-position: 0 0, center, center; } to { background-position: 100% 0, center, center; } }
+@keyframes r-ready {
+  0%, 62%, 92%, 100% { background-image: url(ff7/fx/cloud-crown.webp), url(ff7/cloud.webp), radial-gradient(circle, rgba(111, 226, 255, 0.45), transparent 68%); }
+  64%, 90% { background-image: url(ff7/fx/cloud-crown.webp), url(ff7/fx/cloud-glowface.webp), radial-gradient(circle, rgba(111, 226, 255, 0.7), transparent 68%); }
+}
+:root .kpis .kpi.hero .label { padding-right: 68px; }
 :root .kpis .kpi.hero .value { color: #fff; font-size: 46px; text-shadow: 0 0 18px rgba(111, 226, 255, 0.7); }
 :root .kpis .kpi.hero .label, :root .kpis .kpi.hero .note { position: relative; z-index: 1; }
 :root .kpis .kpi.hero .note { color: #d8eef6; }
@@ -356,32 +383,93 @@
 /* ---------- Scrollbars ---------- */
 :root .table-wrap, :root .list-wrap, :root .panel.expanded { scrollbar-width: thin; scrollbar-color: rgba(111, 226, 255, 0.5) transparent; }
 
-/* ---------- Maxed Tsums: Limit Break, a gold card with a slanted tag, a sweeping sheen and Cloud's skill glow ---------- */
+/* ---------- Maxed Tsums: Limit Break. The gold card with its slanted tag, charged: a white-hot surge
+   racing round a gold frame, flaring corner brackets, orange embers rising, a turning target ring
+   and Cloud's lightning crown round the portrait, the Limit Break's flash, shock ring and slash
+   every 4 s, and a full Limit gauge flashing at the foot ---------- */
+@property --r-lb-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 :root .card.maxed {
-  border-color: var(--r-gold); border-top-color: var(--r-gold);
-  background: radial-gradient(circle at 50% 30%, rgba(255, 170, 60, 0.32), transparent 62%), linear-gradient(170deg, rgba(58, 36, 16, 0.92), rgba(20, 10, 6, 0.94));
-  animation: r-limit 2.6s ease-in-out infinite;
+  overflow: visible; isolation: isolate; border: 2px solid transparent; padding-top: 22px; padding-bottom: 34px;
+  background-blend-mode: normal; /* the page blends a panel's layers (soft-light, for its noise), which would mix the face into the frame */
+  background:
+    radial-gradient(circle at 50% 30%, rgba(255, 170, 60, 0.42), transparent 58%) padding-box,
+    linear-gradient(to top, transparent 25%, rgba(30, 16, 7, 0.97) 85%) padding-box,
+    radial-gradient(1.2px 9px at 50% 50%, #ffd27a, rgba(255, 140, 40, 0.6) 60%, transparent) 0 0 / 27px 64px padding-box,
+    radial-gradient(1px 6px at 50% 50%, #fff0c0, rgba(255, 160, 60, 0.5) 60%, transparent) 11px 30px / 41px 88px padding-box,
+    linear-gradient(170deg, rgba(58, 36, 16, 0.95), rgba(20, 10, 6, 0.96)) padding-box,
+    conic-gradient(from var(--r-lb-a), #a8641c, #ffcf6a 10%, #fff 13%, #ffcf6a 16%, #c9781e 30%, #ff9a2e 50%, #a8641c 62%, #ffcf6a 80%, #a8641c) border-box;
+  animation: r-lb-frame 2.6s linear infinite, r-limit 2.6s ease-in-out infinite, r-lb-rise 3s linear infinite;
 }
+@keyframes r-lb-frame { to { --r-lb-a: 360deg; } }
 @keyframes r-limit {
-  0%, 100% { box-shadow: inset 0 0 0 1px var(--r-gold), inset 0 0 20px rgba(255, 170, 60, 0.3), 0 0 10px rgba(255, 170, 60, 0.3); }
-  50% { box-shadow: inset 0 0 0 1px var(--r-gold), inset 0 0 30px rgba(255, 170, 60, 0.55), 0 0 22px rgba(255, 170, 60, 0.6); }
+  0%, 100% { box-shadow: 0 0 12px 2px rgba(255, 170, 60, 0.45), 0 0 30px 5px rgba(255, 120, 30, 0.25), inset 0 0 22px rgba(255, 170, 60, 0.3); }
+  50% { box-shadow: 0 0 20px 5px rgba(255, 190, 80, 0.75), 0 0 46px 12px rgba(255, 120, 30, 0.4), inset 0 0 34px rgba(255, 170, 60, 0.55); }
 }
+@keyframes r-lb-rise { to { background-position: 0 0, 0 0, 0 -192px, 11px -146px, 0 0, 0 0; } }
+/* corner brackets: gold, on all four corners, flaring with the glow */
 :root .card.maxed::before {
-  background: linear-gradient(var(--r-gold), var(--r-gold)) left top / 16px 2px no-repeat, linear-gradient(var(--r-gold), var(--r-gold)) left top / 2px 16px no-repeat,
-    linear-gradient(var(--r-gold), var(--r-gold)) right bottom / 16px 2px no-repeat, linear-gradient(var(--r-gold), var(--r-gold)) right bottom / 2px 16px no-repeat;
+  inset: -6px;
+  background: linear-gradient(var(--r-gold), var(--r-gold)) left top / 24px 3px no-repeat, linear-gradient(var(--r-gold), var(--r-gold)) left top / 3px 24px no-repeat,
+    linear-gradient(var(--r-gold), var(--r-gold)) right top / 24px 3px no-repeat, linear-gradient(var(--r-gold), var(--r-gold)) right top / 3px 24px no-repeat,
+    linear-gradient(var(--r-gold), var(--r-gold)) left bottom / 24px 3px no-repeat, linear-gradient(var(--r-gold), var(--r-gold)) left bottom / 3px 24px no-repeat,
+    linear-gradient(var(--r-gold), var(--r-gold)) right bottom / 24px 3px no-repeat, linear-gradient(var(--r-gold), var(--r-gold)) right bottom / 3px 24px no-repeat;
+  filter: drop-shadow(0 0 4px #ffb03a); animation: r-lb-brk 2.6s ease-in-out infinite;
 }
+@keyframes r-lb-brk { 50% { inset: -9px; filter: drop-shadow(0 0 8px #ffcf6a); } }
+/* the Limit gauge along the foot, full and flashing */
+:root .card.maxed::after {
+  content: 'LIMIT'; position: absolute; left: 14px; right: 14px; bottom: 10px; height: 16px; pointer-events: none; text-align: left;
+  font: 700 11px/16px var(--font-display); letter-spacing: 0.18em; color: var(--r-gold); text-shadow: 0 0 6px #ff9a2e;
+  background: linear-gradient(90deg, #ff9a2e, #fff6d0 50%, #ff9a2e) 46px 4px / calc(100% - 46px) 8px no-repeat, linear-gradient(#1a0f06, #1a0f06) 44px 2px / calc(100% - 44px) 12px no-repeat;
+  animation: r-lb-gauge 0.9s steps(2, jump-none) infinite;
+}
+@keyframes r-lb-gauge { 50% { background: linear-gradient(#fff, #fff) 46px 4px / calc(100% - 46px) 8px no-repeat, linear-gradient(#1a0f06, #1a0f06) 44px 2px / calc(100% - 44px) 12px no-repeat; } }
 :root .card.maxed, :root .card.maxed .name, :root .card.maxed .stats, :root .card.maxed .meter b { color: #fff; }
+:root .card.maxed .name { text-shadow: 0 0 10px rgba(255, 170, 60, 0.9); }
 :root .card.maxed .alt, :root .card.maxed .meta, :root .card.maxed .meter span { color: #f6e6c8; }
-:root .card.maxed .maxed-shine { background: linear-gradient(115deg, transparent 38%, rgba(255, 230, 170, 0.3) 50%, transparent 62%); background-size: 250% 100%;
-  animation: r-sheen 3.4s ease-in-out infinite; }
-@keyframes r-sheen { from { background-position: 120% 0; } to { background-position: -20% 0; } }
-:root .card.maxed .avatar.lg { border-color: var(--r-gold); box-shadow: 0 0 0 2px rgba(255, 207, 106, 0.4), 0 0 18px 4px rgba(111, 226, 255, 0.55); }
+:root .card.maxed .meter .bar > * { background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.85) 50%, transparent 65%) 0 0 / 300% 100% no-repeat,
+  repeating-linear-gradient(90deg, transparent 0 10px, rgba(0, 0, 0, 0.35) 10px 11px), linear-gradient(90deg, #ff9a2e, #ffe7a0);
+  box-shadow: 0 0 8px rgba(255, 170, 60, 0.8); animation: r-lb-sheen 2.2s linear infinite; }
+@keyframes r-lb-sheen { 0%, 30% { background-position: 150% 0, 0 0, 0 0; } 70%, 100% { background-position: -50% 0, 0 0, 0 0; } }
+/* the portrait: a gold ring, a target ring turning round it, and his lightning crown */
+:root .card.maxed .avatar.lg { border: 2px solid var(--r-gold); box-shadow: 0 0 0 3px rgba(255, 207, 106, 0.25), 0 0 22px 6px rgba(111, 226, 255, 0.6); }
+:root .card.maxed .portrait::before {
+  content: ''; position: absolute; inset: -12px; border-radius: 50%; z-index: -1; pointer-events: none; opacity: 0.85;
+  background: repeating-conic-gradient(var(--r-gold) 0 14deg, transparent 14deg 30deg);
+  -webkit-mask: radial-gradient(circle, transparent 63%, #000 64% 69%, transparent 70%); mask: radial-gradient(circle, transparent 63%, #000 64% 69%, transparent 70%);
+  animation: r-spin 9s linear infinite;
+}
+:root .card.maxed .maxed-shine {
+  inset: auto; left: calc(50% - 70px); top: -6px; width: 140px; height: 140px; z-index: -1; border-radius: 0;
+  background: url(ff7/fx/cloud-crown.webp) 0 0 / 300% 100% no-repeat; animation: r-crown-1 0.36s steps(3, jump-none) infinite alternate;
+}
+@keyframes r-crown-1 { to { background-position: 100% 0; } }
+/* every 4 s, the Limit Break: a flash and shock ring, then the white crescent */
+:root .card.maxed .maxed-shine::before, :root .card.maxed .maxed-shine::after { content: ''; position: absolute; pointer-events: none; }
+:root .card.maxed .maxed-shine::before { inset: -40px; background: url(ff7/fx/cloud-burst.webp) center / 62% no-repeat, url(ff7/fx/cloud-ring.webp) center / 100% no-repeat;
+  animation: r-lb-burst 4s ease-out infinite; }
+:root .card.maxed .maxed-shine::after { inset: -26px; background: url(ff7/fx/cloud-crescent.webp) center / contain no-repeat; animation: r-lb-slash 4s infinite; }
+@keyframes r-lb-burst { 0%, 100% { opacity: 0; transform: scale(0.3); } 5% { opacity: 1; transform: scale(0.8); } 24% { opacity: 0; transform: scale(1.3); } }
+@keyframes r-lb-slash { 0%, 10% { opacity: 0; transform: rotate(-60deg) scale(0.7); } 14% { opacity: 1; } 30% { opacity: 0; transform: rotate(80deg) scale(1.1); } 100% { opacity: 0; } }
+/* the tag: LIMIT BREAK over the top-left corner, a glint sweeping across it, chevrons blinking beside it */
 :root .maxed-badge { width: auto; height: auto; background: none; box-shadow: none; }
 :root .maxed-badge::before {
   content: 'LIMIT'; display: inline-block; font: 700 10.5px/1 var(--font-display); letter-spacing: 0.14em; padding: 3px 9px; color: #2a1400;
   background: linear-gradient(90deg, #fff0b8, #ffb03a); clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 }
-:root .card .maxed-badge::before { content: 'LIMIT BREAK'; }
+:root .card > .maxed-badge { top: -13px; right: auto; left: -10px; z-index: 3; }
+:root .card > .maxed-badge::before {
+  content: 'LIMIT BREAK'; display: block; padding: 4px 14px 4px 12px; font-size: 13px; letter-spacing: 0.16em;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.9) 50%, transparent 60%) 0 0 / 300% 100% no-repeat, linear-gradient(90deg, #fff0b8, #ffb03a);
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); filter: drop-shadow(0 0 6px #ff9a2e); animation: r-lb-tag 2.6s ease-in-out infinite;
+}
+@keyframes r-lb-tag { 0%, 30% { background-position: 150% 0, 0 0; } 70%, 100% { background-position: -50% 0, 0 0; } }
+:root .card > .maxed-badge::after {
+  content: ''; position: absolute; left: calc(100% + 4px); top: 3px; width: 30px; height: 16px; pointer-events: none;
+  background: linear-gradient(90deg, var(--r-cyan), #fff); filter: drop-shadow(0 0 4px var(--r-cyan)); animation: r-lb-chev 0.8s steps(2, jump-none) infinite;
+  clip-path: polygon(0 0, 4px 0, 10px 50%, 4px 100%, 0 100%, 6px 50%, 10px 0, 14px 0, 20px 50%, 14px 100%, 10px 100%, 16px 50%, 20px 0, 24px 0, 30px 50%, 24px 100%, 20px 100%, 26px 50%);
+}
+@keyframes r-lb-chev { 50% { opacity: 0.25; } }
 
 /* ---------- Reduced motion: the page's rule (styles.css) stops elements, not their ::before/::after ---------- */
 @media (prefers-reduced-motion: reduce) {

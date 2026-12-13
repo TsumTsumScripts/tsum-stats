@@ -42,7 +42,8 @@ tsum-stats/
 ├── tools/             build.sh (binaries, pin, release), codemap-check.js,
 │                      self-host-fonts.js (themes' Google Fonts copied into ui/public/fonts),
 │                      sheet-sync.gs (the group sheet's weekly import),
-│                      sync-share-codes.js (the script's share-code table)
+│                      sync-share-codes.js (the script's share-code table),
+│                      ff7-fx/ (the FF7 themes' effect art)
 ├── web/               build output of ui/, embedded by main.go; git-ignored
 └── build/             tools/build.sh output, build/<version>/; git-ignored
 ```
@@ -303,6 +304,7 @@ Tests (vitest in workerd; `GLOBAL` stubbed): `discord/test/autocomplete.test.ts`
 | `cd discord && npm run register -- --guild ID` / `--global` [`--clear`] | Send the slash commands to Discord, bot token in `DISCORD_BOT_TOKEN` (`discord/README.md`) |
 | `tools/build.sh [--publish]` | Builds the page, vets and tests, five binaries, archives and the pin into `build/<version>/`, copies the pin to `tsum-stats.txt`; `--publish` makes the GitHub release |
 | `node tools/codemap-check.js` | Checks this file against the tree |
+| `tools/ff7-fx/` | Makes the FF7 themes' effect art in `ui/public/themes/ff7/fx`: `sprites.py` cuts the Tsums' skill effects from `../gameres_jp` (ImageMagick), `petals.py`, `lily.py` and `vine.py` draw the animated SVGs. Rerun after changing one; the output is deterministic |
 | `tools/sheet-sync.gs` | Not run here: a Google Apps Script pasted into the group's "Tsum Stats Recording" sheet. Weekly, it adds up the global site's part files (CONTRACT.md §4) per Tsum and skill level and fills or raises the sheet's Rounds recorded; setup steps in its header. A change to the part format must keep `cells.tsum`, `skill`, `rounds`, `day` or update this script |
 | Releases | The GAP Devkit (`../tools/devkit`), cards **Tsum Tsum Stats** and **Tsum Tsum global stats**: read `../tools/DEPLOYMENTS.md` first. `tools/build.sh --publish` and `global/deploy.sh` only without the Devkit |
 
