@@ -48,7 +48,7 @@ const rateGapsOf = a => ({
 const THEMES = [
   {file: 'winter-village.css', name: 'Winter Village'}, {file: 'frosted-hearth.css', name: 'Frosted Hearth'},
   {file: 'halloween.css', name: 'Halloween'},
-  {file: 'ff7-remake.css', name: 'FF7 Remake'},
+  {file: 'ff7-remake.css', name: 'FF7 Remake'}, {file: 'ff7-church.css', name: 'FF7 Sector 5 Church'},
   {file: 'midnight-felt.css', name: 'Midnight Felt'},
   {file: 'daylight-felt.css', name: 'Daylight Felt'}, {file: 'ember.css', name: 'Ember'},
 ];

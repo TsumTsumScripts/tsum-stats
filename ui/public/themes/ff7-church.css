@@ -1,0 +1,354 @@
+/* @name FF7 Sector 5 Church
+   Aerith's church in Final Fantasy VII: light through the broken roof onto her flower bed. A
+   light theme of ivory panels over an official FINAL FANTASY VII REMAKE INTERGRADE screenshot
+   from its Steam store page (ff7/church-bg.webp, a 960px copy for phones), under a warm veil.
+   A gothic top bar (a strip of stained glass, a lace edge of pointed arches, Aerith's bow with
+   ribbon tails), Aerith in a rose window as the badge, her bow on every section title, KPI
+   tiles and Catalog cards arched like the church's windows with a flower at the keystone, and
+   a maxed Tsum's card glowing like Holy, the white materia. Light falls in slow shafts and
+   petals drift down. Aerith and her flower are the KH2 version's art from gameres_jp (skill
+   955). Restyles the page's classes, so a change to the page's markup may need this file
+   updated; every rule below the tokens starts with ":root" (see ember.css). Text is 4.5:1 or
+   better on what it sits on. Cormorant Garamond and Nunito Sans are the site's own copies
+   (../fonts, tools/self-host-fonts.js). Motion stops for people who prefer reduced motion. */
+@import url('../fonts/g-1680d45abb.css');
+
+:root {
+  color-scheme: light;
+  --font-body: 'Nunito Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --radius: 16px;
+
+  /* Page: the church in afternoon light */
+  --bg: #efe6d6;
+  --bg-top: #f6efe2;
+  --bg-mid: #efe4d2;
+  --bg-bottom: #e6d6bf;
+  --dots: transparent;
+  --noise: none;
+  --topbar-bg: transparent;
+  --hairline: #e2d2b6;
+  --backdrop: rgba(60, 40, 25, 0.55);
+
+  /* Panels: ivory */
+  --panel: #fffaf2;
+  --panel-hi: #fdf1e3;
+  --panel-top: rgba(255, 251, 244, 0.93);
+  --panel-bottom: rgba(255, 248, 238, 0.93);
+  --panel-edge: #e2d2b6;
+  --seam: transparent;
+  --well: #f3e9d9;
+  --cell: #f7efe2;
+  --sticky-bg: rgba(255, 250, 242, 0.97);
+  --tip-bg: #fffaf2;
+  --ink: #2b2320;
+  --muted: #5a4c46;
+  --faint: #6b5c54;
+
+  --drop: 0 10px 24px rgba(110, 70, 40, 0.16);
+  --press: 0 2px 5px rgba(110, 70, 40, 0.2);
+  --lift: inset 0 1px 0 #fff;
+  --inset: inset 0 2px 4px rgba(110, 70, 40, 0.1);
+  --float: 0 18px 44px rgba(80, 50, 30, 0.28);
+
+  /* Accent: Aerith's ribbon */
+  --accent-a: #c24a72;
+  --accent-b: #9a2c52;
+  --accent-edge: #7a1f42;
+  --accent-shadow: rgba(190, 60, 100, 0.3);
+  --accent-ink: #ffffff;
+  --link: #9a2c52;
+  --badge-a: #e0517f;
+  --badge-b: #9a2c52;
+  --hero-top: #b03d68;
+
+  /* Figures: gold, cathedral blue, leaf green */
+  --score: #3a6a26;
+  --score-shadow: transparent;
+  --coin: #8a5a00;
+  --coin-shadow: transparent;
+  --medal: #33508a;
+  --medal-shadow: transparent;
+  --good: #3a7a2e;
+  --bad: #b3263e;
+
+  /* Charts */
+  --axis-line: rgba(90, 70, 60, 0.4);
+  --grid-line: rgba(90, 70, 60, 0.12);
+  --chart-rule: rgba(60, 40, 30, 0.45);
+  --chart-track: rgba(90, 70, 60, 0.08);
+  --chart-other: #8a7a70;
+  --build-intl: #4a78b0;
+  --build-jp: #c24a72;
+  --build-none: #d8c8b0;
+  --avatar-a: #fbe3ec;
+  --avatar-b: #f3d0dc;
+
+  /* This theme's own */
+  --c-rose: #9a2c52;
+  --c-pink: #e0517f;
+  --c-leaf: #4f7a3a;
+  --c-lead: #5a3a2e;
+  --c-bow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 30'%3E%3Cpath d='M30 15 L4 2 Q0 15 4 28Z M30 15 L56 2 Q60 15 56 28Z' fill='%23e0517f' stroke='%238e2448' stroke-width='2'/%3E%3Ccircle cx='30' cy='15' r='5' fill='%23c43a68'/%3E%3C/svg%3E");
+  --c-lace: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 20'%3E%3Cpath d='M0 0H48V4Q37 4 31 11L24 19L17 11Q11 4 0 4Z' fill='%23fff8ee' stroke='%23d9a7b8' stroke-width='1.2'/%3E%3Ccircle cx='24' cy='9' r='2.2' fill='none' stroke='%23e0517f' stroke-width='1.2'/%3E%3C/svg%3E");
+  --c-bowt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 52'%3E%3Cpath d='M36 16 L22 46 L29 42 L32 50 L40 20Z M44 16 L58 46 L51 42 L48 50 L40 20Z' fill='%23c43a68' stroke='%238e2448' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M40 16 C26 0 6 2 6 14 C6 26 26 26 40 16Z M40 16 C54 0 74 2 74 14 C74 26 54 26 40 16Z' fill='%23e0517f' stroke='%238e2448' stroke-width='2'/%3E%3Cpath d='M40 16 C30 8 16 8 14 14' fill='none' stroke='%23f7a8c2' stroke-width='2'/%3E%3Ccircle cx='40' cy='16' r='6' fill='%23c43a68' stroke='%238e2448' stroke-width='2'/%3E%3C/svg%3E");
+  --c-glass: repeating-linear-gradient(90deg, #5a3a2e 0 2px, #e86a94 2px 30px, #5a3a2e 30px 32px, #f2c94c 32px 60px, #5a3a2e 60px 62px,
+    #6a9ad8 62px 90px, #5a3a2e 90px 92px, #7cbf5a 92px 120px, #5a3a2e 120px 122px, #b48ae0 122px 150px);
+  /* Petals: four small ellipses in a 320px tile, cream and gold */
+  --c-petals: radial-gradient(ellipse 5px 3px at 40px 60px, rgba(255, 246, 214, 0.95), transparent 70%),
+    radial-gradient(ellipse 4px 2.5px at 190px 20px, rgba(255, 226, 120, 0.9), transparent 70%),
+    radial-gradient(ellipse 5px 3px at 260px 200px, rgba(255, 250, 235, 0.95), transparent 70%),
+    radial-gradient(ellipse 4px 2.5px at 110px 250px, rgba(255, 214, 110, 0.85), transparent 70%);
+
+  /* Buttons by role (docs/USING.md, Themes): the ribbon rose is the primary; cream actions, a
+     violet way back, cathedral blue to another page, leaf-green copies; tiles stay ivory. */
+  --btn-act-a: #fffdf6;
+  --btn-act-b: #efe4d0;
+  --btn-act-ink: #2b2320;
+  --btn-act-edge: #9a876c;
+  --btn-back-a: #7d58c8;
+  --btn-back-b: #5e3ea8;
+  --btn-back-ink: #ffffff;
+  --btn-back-edge: #432a80;
+  --btn-go-a: #2a7aa8;
+  --btn-go-b: #1d5f86;
+  --btn-go-ink: #ffffff;
+  --btn-go-edge: #144562;
+  --btn-copy-a: #377f33;
+  --btn-copy-b: #2a6526;
+  --btn-copy-ink: #ffffff;
+  --btn-copy-edge: #1e4a1b;
+
+  --maxed-a: #e8c770;
+  --maxed-b: #fff6dc;
+  --maxed-glow: rgba(240, 190, 90, 0.55);
+  --maxed-ink: #3a2a00;
+  --fav: #d9a020;
+}
+
+/* ---------- The church: the Remake screenshot under a warm veil; light and petals over it ---------- */
+:root body {
+  font-weight: 500; line-height: 1.45;
+  background-color: #efe6d6;
+  background-image: linear-gradient(180deg, rgba(250, 242, 228, 0.32), rgba(250, 242, 228, 0.12) 45%, rgba(40, 24, 12, 0.22)), url(ff7/church-bg.webp);
+  background-size: cover; background-position: center; background-repeat: no-repeat; background-attachment: fixed; background-blend-mode: normal;
+}
+@media (max-width: 960px) {
+  :root body { background-image: linear-gradient(180deg, rgba(250, 242, 228, 0.4), rgba(250, 242, 228, 0.2)), url(ff7/church-bg-sm.webp); }
+}
+:root { overflow-x: clip; }
+/* shafts of light from the high windows, slowly brightening and fading */
+:root::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; mix-blend-mode: screen;
+  background: linear-gradient(115deg, transparent 18%, rgba(255, 246, 214, 0.5) 22%, transparent 29%, transparent 41%, rgba(255, 240, 200, 0.35) 46%,
+    transparent 52%, transparent 63%, rgba(255, 246, 214, 0.42) 67%, transparent 73%);
+  animation: c-light 14s ease-in-out infinite alternate;
+}
+@keyframes c-light { from { opacity: 0.45; } to { opacity: 1; } }
+/* petals drifting down */
+:root::after {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--c-petals), var(--c-petals); background-size: 320px 320px, 460px 460px; background-position: 0 0, 130px 70px;
+  animation: c-petals 26s linear infinite;
+}
+@keyframes c-petals { to { background-position: 80px 320px, 30px 530px; } }
+
+/* ---------- Type ---------- */
+:root h1, :root h2, :root h3 { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.01em; }
+:root :focus-visible { outline: 3px solid var(--c-pink); outline-offset: 2px; }
+:root code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; color: #6e1f3c; background: #fbe3ec; border: 1px solid #ebbccb; border-radius: 6px; padding: 0 5px; }
+:root a { color: var(--link); text-decoration-color: rgba(154, 44, 82, 0.45); }
+
+/* ---------- Top bar: stained glass along the top, a lace edge of pointed arches, Aerith's bow ---------- */
+:root .topbar { background: transparent; border-bottom: 0; backdrop-filter: none; -webkit-backdrop-filter: none; padding-top: 20px; padding-bottom: 14px; margin-bottom: 30px; z-index: 40; }
+:root .topbar::before {
+  content: ''; position: absolute; z-index: -1; top: 0; bottom: -19px; left: 50%; width: 100vw; transform: translateX(-50%); pointer-events: none;
+  background:
+    url(ff7/flower.webp) left 1.5vw bottom 24px / 40px no-repeat, url(ff7/flower.webp) right 1.5vw bottom 24px / 40px no-repeat,
+    linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, 0.65) 50%, transparent 60%) top / 300% 8px no-repeat,
+    var(--c-glass) top / 100% 8px no-repeat,
+    radial-gradient(ellipse 40% 120% at 50% 0%, rgba(255, 236, 180, 0.5), transparent 70%) top / 100% calc(100% - 19px) no-repeat,
+    linear-gradient(180deg, rgba(255, 250, 242, 0.97), rgba(255, 246, 234, 0.96)) top / 100% calc(100% - 19px) no-repeat,
+    var(--c-lace) left bottom / 48px 20px repeat-x;
+  filter: drop-shadow(0 8px 12px rgba(90, 50, 20, 0.2)) drop-shadow(0 0 1px #c9a98a);
+  animation: c-glint 9s ease-in-out infinite;
+}
+/* light running along the glass */
+@keyframes c-glint {
+  0%, 100% { background-position: left 1.5vw bottom 24px, right 1.5vw bottom 24px, 120% 0, top, top, top, left bottom; }
+  50% { background-position: left 1.5vw bottom 24px, right 1.5vw bottom 24px, -20% 0, top, top, top, left bottom; }
+}
+:root .topbar::after {
+  content: ''; position: absolute; left: 50%; bottom: -46px; width: 80px; height: 52px; transform: translateX(-50%); pointer-events: none;
+  background: var(--c-bowt) center / contain no-repeat; filter: drop-shadow(0 3px 3px rgba(90, 20, 40, 0.3));
+  transform-origin: 50% 30%; animation: c-sway 5s ease-in-out infinite alternate;
+}
+@keyframes c-sway { from { transform: translateX(-50%) rotate(-3deg); } to { transform: translateX(-50%) rotate(3deg); } }
+:root .brand { background: none; border: 0; box-shadow: none; padding: 0 12px 0 0; gap: 12px; }
+/* Aerith in a rose window, leaded panes in the glass colours */
+:root .brand-badge {
+  width: 54px; height: 54px; font-size: 0; color: transparent; border: 3px solid var(--c-lead); border-radius: 50%;
+  box-shadow: 0 0 0 2px #fff8ee, 0 0 0 3px #c9a98a, 0 0 16px 3px rgba(255, 214, 120, 0.7);
+  background: url(ff7/aerith.webp) center / 62% no-repeat, radial-gradient(circle, #fbe3ec 0 37%, var(--c-lead) 37% 40%, transparent 40%),
+    repeating-conic-gradient(var(--c-lead) 0 2deg, #e86a94 2deg 30deg, var(--c-lead) 30deg 32deg, #f2c94c 32deg 60deg, var(--c-lead) 60deg 62deg, #6a9ad8 62deg 90deg);
+}
+:root .brand h1 { font-size: 30px; color: var(--c-rose); text-shadow: 0 1px 0 #fff, 0 0 16px rgba(255, 214, 120, 0.6); }
+:root .brand-version { font-family: var(--font-body); font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; color: #fff; background: var(--c-leaf); border: 0; }
+
+/* ---------- Toggles: rounded wells; the pressed one is the ribbon ---------- */
+:root .seg { background: #f1e6d4; border: 1px solid #d9c6a6; border-radius: 999px; box-shadow: var(--inset); padding: 3px; gap: 2px; }
+:root .seg button, :root .btn { font-family: var(--font-body); }
+:root .seg button { border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 800; }
+:root .seg button:hover { color: var(--ink); background: rgba(224, 81, 127, 0.1); }
+:root .seg button[aria-pressed="true"] { background: linear-gradient(180deg, var(--accent-a), var(--accent-b)); color: #fff; box-shadow: 0 2px 6px rgba(190, 60, 100, 0.35); }
+
+/* ---------- Buttons: rounded ribbons ---------- */
+:root .btn { background: linear-gradient(180deg, var(--btn-a), var(--btn-b)); border: 2px solid var(--btn-edge); color: var(--btn-ink); border-radius: 999px;
+  font-weight: 800; padding: 7px 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 8px rgba(110, 70, 40, 0.18); }
+:root .btn:hover { filter: brightness(1.06); }
+:root .btn.primary { background: linear-gradient(180deg, #b83a64, #922850); border-color: #6e1f3c; color: #fff; }
+:root .btn:active { transform: translateY(1px); }
+:root .btn.quiet { border-radius: 12px; }
+:root .theme-pick select, :root .pager select { border: 1px solid #c9b392; border-radius: 999px; background: #fffaf2; font-weight: 700; }
+
+/* ---------- Pills, chips, tags ---------- */
+:root .pill, :root .chip, :root .tag { background: #fffaf2; border: 1px solid #d9c6a6; font-weight: 700; }
+:root .chip:hover { border-color: var(--c-pink); }
+:root .pill.online { background: #eaf3df; border-color: #9cbc80; color: #2f5a1f; }
+:root .pill.online .dot, :root .pill.playing .dot { background: #4f9a3a; box-shadow: 0 0 6px rgba(79, 154, 58, 0.6); }
+
+/* ---------- Panels: ivory over the church, a soft blur behind ---------- */
+:root .panel {
+  padding: 20px 22px; border: 1px solid var(--panel-edge); border-radius: 16px; background: linear-gradient(180deg, var(--panel-top), var(--panel-bottom));
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: inset 0 1px 0 #fff, 0 10px 24px rgba(110, 70, 40, 0.16);
+}
+:root .panel::before { display: none; }
+:root .panel.card { padding: 18px 12px 14px; }
+:root .panel.rail-panel { padding: 14px 16px; }
+:root .panel.focus-bar { padding: 8px 14px; }
+:root .panel.expanded, :root .panel.col-list, :root dialog .panel { background: #fffaf2; }
+:root .rail.open .rail-body { background: #fffaf2; }
+/* Titles: rose serif after Aerith's bow */
+:root .panel-head h2, :root .panel > h2 { font-size: 25px; color: var(--c-rose); display: flex; align-items: center; gap: 10px; }
+:root .panel-head h2::before, :root .panel > h2::before { content: ''; flex: none; width: 34px; height: 17px; background: var(--c-bow) center / contain no-repeat; }
+:root .panel-head .sub, :root .sub { color: var(--muted); }
+:root .empty-state h2 { justify-content: center; }
+
+/* ---------- Rail: a flower for each section; the current one in Aerith's pink ---------- */
+:root .jump button { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 700; font-size: 14px; border-radius: 12px; padding: 6px 12px 6px 8px; }
+:root .jump button::before { content: ''; flex: none; width: 20px; height: 20px; background: url(ff7/flower.webp) center / contain no-repeat; }
+:root .jump button:hover { background: rgba(224, 81, 127, 0.1); }
+:root .jump button[aria-current="true"] { background: #fbe3ec; color: #7a1f42; box-shadow: inset 0 0 0 1px #ebbccb; }
+@media (min-width: 1180px) { :root .jump { border-top: 1px solid var(--hairline); gap: 3px; } }
+
+/* ---------- Inputs ---------- */
+:root .field input, :root .field select, :root .search { border: 1px solid #c9b392; border-radius: 12px; background: #fffdf8; font-weight: 600; }
+:root .field input:focus, :root .field select:focus, :root .search:focus { border-color: var(--c-pink); outline: none; box-shadow: 0 0 0 3px rgba(224, 81, 127, 0.2); }
+:root .field { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--c-leaf); }
+
+/* ---------- KPI tiles: arched windows, a flower at the keystone; the hero is Aerith in rose ---------- */
+:root .kpi .label { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+:root .kpi .value { font-family: var(--font-display); font-weight: 700; font-size: 32px; }
+:root .kpi .note { color: var(--muted); font-size: 13px; }
+:root .kpi:not(.hero) { border-radius: 110px 110px 16px 16px / 40px 40px 16px 16px; text-align: center; padding-top: 28px; }
+:root .kpi:not(.hero)::after {
+  content: ''; position: absolute; top: 5px; left: 50%; width: 18px; height: 18px; transform: translateX(-50%); pointer-events: none;
+  background: url(ff7/flower.webp) center / contain no-repeat;
+}
+:root .kpi.coin { background: rgba(255, 246, 220, 0.94); border-color: #ecd28c; }
+:root .kpi.medal { background: rgba(238, 242, 251, 0.94); border-color: #c4cfe8; }
+:root .kpi.score { background: rgba(238, 246, 230, 0.94); border-color: #bcd4a4; }
+:root .kpi.hero {
+  background: radial-gradient(circle at 88% 28%, rgba(255, 240, 200, 0.35), transparent 42%), linear-gradient(135deg, #b03d68, #7a1f46);
+  border-color: #e88aac; color: #fff;
+}
+:root .kpi.hero::after {
+  content: ''; position: absolute; right: 10px; top: 8px; width: 66px; height: 56px; pointer-events: none;
+  background: url(ff7/flower.webp) 0 100% / 26px no-repeat, url(ff7/aerith.webp) right top / 50px no-repeat;
+  filter: drop-shadow(0 4px 8px rgba(60, 0, 20, 0.35));
+}
+:root .kpis .kpi.hero .value { color: #fff; font-size: 50px; text-shadow: 0 2px 0 rgba(80, 10, 40, 0.4); }
+:root .kpis .kpi.hero .label, :root .kpis .kpi.hero .note { color: #ffeaf1; }
+:root .kpis .kpi.hero .label { padding-right: 70px; }
+
+/* ---------- Tables ---------- */
+:root th { font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--c-leaf); }
+:root td { background: rgba(247, 239, 226, 0.9); }
+:root .dt .pager { border: 1px solid var(--hairline); background: rgba(255, 250, 242, 0.97); border-radius: 999px; }
+:root .tsum-list th { border-bottom-color: var(--hairline); }
+:root .tsum-list td { border-bottom-color: #eee2cf; }
+:root .panel.expanded th { background: #fbf4e8; }
+
+/* ---------- Catalog: arched cards, a leaf-green vine for progress ---------- */
+:root .progress, :root .meter .bar { background: #eadfcd; border: 0; border-radius: 99px; box-shadow: var(--inset); }
+:root .progress > div, :root .meter .bar > * { border-radius: 99px; background: linear-gradient(90deg, #6fae4a, #3f7a2a); }
+:root .sort-chip { background: #fffaf2; border: 1px solid #d9c6a6; }
+:root .card { border-radius: 90px 90px 16px 16px / 56px 56px 16px 16px; border-top: 3px solid var(--tsum, var(--panel-edge)); }
+:root .card .name { font-weight: 800; }
+:root .avatar.lg { border-width: 2px; }
+
+/* ---------- Tooltips ---------- */
+:root .tip { border: 1px solid #d9a7b8; border-radius: 12px; }
+
+/* ---------- Help: numbered steps in small rose windows ---------- */
+:root .help h3 { font-size: 23px; color: var(--c-rose); }
+:root .help p, :root .help li { color: var(--muted); }
+:root .steps li { padding-left: 44px; }
+:root .steps li::before { width: 30px; height: 30px; top: -2px; border: 2px solid var(--c-lead); color: #fff; font-weight: 800; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  background: radial-gradient(circle, #9a2c52 0 45%, transparent 46%), repeating-conic-gradient(#e86a94 0 45deg, #f2c94c 45deg 90deg, #6a9ad8 90deg 135deg, #7cbf5a 135deg 180deg); }
+:root .help .status-tile { background: #fbf4e8; border-radius: 14px; }
+:root .addr-box { border-color: #e0517f; background: #fdeef3; border-radius: 14px; }
+:root .pull-box { border-color: var(--hairline); background: #fbf4e8; }
+:root .more { border-top: 1px solid var(--hairline); }
+:root .more summary { color: var(--c-rose); }
+:root .help pre { background: #fbf4e8; border: 1px solid #e2d2b6; border-radius: 12px; color: #3a2a24; }
+:root .drop-hint { border: 3px dashed var(--c-pink); }
+
+/* ---------- Footer: an ivory plate, since it sits on the photo ---------- */
+:root .site-foot { width: fit-content; margin-left: auto; margin-right: auto; padding: 4px 14px; border-radius: 999px; background: rgba(255, 250, 242, 0.92); color: var(--muted); }
+
+/* ---------- Head to head ---------- */
+:root .versus thead th { text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--ink); }
+:root .versus tbody th { text-transform: none; letter-spacing: 0; font-size: 14px; }
+
+/* ---------- Maxed Tsums: Holy, the white materia's pearl glow, with a halo that breathes ---------- */
+:root .card.maxed {
+  border: 2px solid #e8c770;
+  background: radial-gradient(circle at 50% 32%, #fff 0 30%, #fdf3d8 62%, #f6e3f0);
+  animation: c-holy 3.4s ease-in-out infinite;
+}
+@keyframes c-holy {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(255, 236, 170, 0.45), 0 0 18px rgba(240, 190, 90, 0.45); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 236, 170, 0.7), 0 0 34px rgba(240, 190, 90, 0.75); }
+}
+:root .card.maxed .avatar.lg { border-color: #fff; box-shadow: 0 0 0 3px #fff, 0 0 22px 8px rgba(255, 230, 150, 0.9); }
+:root .card.maxed .maxed-shine {
+  background: url(ff7/flower.webp) 8px calc(100% - 6px) / 30px no-repeat, url(ff7/flower.webp) calc(100% - 8px) calc(100% - 6px) / 26px no-repeat,
+    linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.75) 50%, transparent 62%) 0 0 / 250% 100% no-repeat;
+  animation: c-shine 4s ease-in-out infinite;
+}
+@keyframes c-shine {
+  from { background-position: 8px calc(100% - 6px), calc(100% - 8px) calc(100% - 6px), 120% 0; }
+  to { background-position: 8px calc(100% - 6px), calc(100% - 8px) calc(100% - 6px), -20% 0; }
+}
+:root .maxed-badge { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #fff 0 20%, #e6eef8 45%, #9fb0c8);
+  box-shadow: 0 0 8px #fff, 0 0 16px rgba(255, 220, 140, 0.9); }
+:root .maxed-badge::before { content: none; }
+:root .tsum-list .maxed-badge { width: 14px; height: 14px; }
+
+/* ---------- Reduced motion: the page's rule (styles.css) stops elements, not their ::before/::after ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root::before, :root::after, :root *::before, :root *::after { animation: none !important; }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 719px) {
+  :root .topbar { margin-bottom: 24px; }
+  :root .topbar::before { background-size: 0 0, 0 0, 300% 8px, 100% 8px, 100% calc(100% - 19px), 100% calc(100% - 19px), 48px 20px; }
+  :root .brand h1 { font-size: 24px; }
+  :root .brand-badge { width: 44px; height: 44px; }
+  :root .kpi .value { font-size: 26px; }
+  :root .kpis .kpi.hero .value { font-size: 40px; }
+  :root .panel { padding: 16px; }
+  :root .panel-head h2, :root .panel > h2 { font-size: 22px; }
+}

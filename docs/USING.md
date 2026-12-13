@@ -1145,7 +1145,7 @@ tokens on `:root`, and nothing else.** The Theme picker in the top bar's **⋯**
 The choice is saved in the browser (`localStorage`, `tsum-stats.theme`) and
 applied in `index.html` before the page draws.
 
-- **Built in:** `ui/public/themes/`, listed Winter Village, Frosted Hearth, Halloween, FF7 Remake, Midnight Felt, Daylight Felt, Ember (`themeOrder` in
+- **Built in:** `ui/public/themes/`, listed Winter Village, Frosted Hearth, Halloween, FF7 Remake, FF7 Sector 5 Church, Midnight Felt, Daylight Felt, Ember (`themeOrder` in
   `internal/stats/site.go`, and `THEMES` in `ui/src/lib/global/engine.js` for the global site;
   a new built-in theme goes in both), then a player's own by name. *Winter Village* is the
   default (`DEFAULT_THEME` in `ui/src/lib/ui.svelte.js`, and `ui/index.html`), on the
@@ -1192,6 +1192,23 @@ applied in `index.html` before the page draws.
   art from `gameres_jp`. Barlow and Barlow Condensed are the site's own copies
   (`ui/public/fonts`). Text meets WCAG AA on the glass. Motion stops for people
   who prefer reduced motion.
+- **FF7 Sector 5 Church:** a light theme in Aerith's church. Ivory panels over
+  an official FINAL FANTASY VII REMAKE INTERGRADE screenshot from its Steam
+  store page (`themes/ff7/church-bg.webp`, 1920px, about 200 KB; a 960px copy
+  for screens under 960px) under a warm veil, with slow shafts of light and
+  petals drifting down. The top bar is gothic: a strip of stained glass with
+  light running along it, a lace edge of pointed arches and Aerith's bow with
+  ribbon tails swaying under its middle; the badge is Aerith in a rose window.
+  Section titles carry her bow; KPI tiles and Catalog cards are arched like
+  the church's windows (a card's arch in its Tsum's colour), with a flower at
+  each tile's keystone; the hero is Aerith in rose. A maxed Tsum's card glows
+  like Holy, the white materia: a pearl card with a breathing halo, a sheen and
+  two flowers. The footer gets an ivory plate, since it sits on the photo.
+  Aerith and her flower are the KH2 version's art from `gameres_jp`. Cormorant
+  Garamond and Nunito Sans are the site's own copies (`ui/public/fonts`). Text
+  is 4.5:1 or better on what it sits on. Motion stops for people who prefer
+  reduced motion (its own rule, since the page's does not reach `::before`
+  and `::after`).
 - **Winter Village** and **Frosted Hearth:** two themes over one shared look,
   `themes/_winter.css`, which both `@import` (its `_` keeps it out of the
   picker). A pine-green night with gold bokeh, falling snow and four clay
