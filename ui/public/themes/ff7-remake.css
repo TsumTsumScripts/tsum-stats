@@ -1,0 +1,404 @@
+/* @name FF7 Remake
+   The Final Fantasy VII Remake menus over a rainy Midgar night: dark smoked glass with
+   hairline cyan edges and corner brackets, a hex-textured top bar with a notched edge, L1/R1
+   section tabs, the white-to-cyan selection bar, materia in the rail, a charging ATB gauge on
+   the hero tile and a gold Limit Break card for a maxed Tsum. The background is an official
+   FINAL FANTASY VII REBIRTH screenshot from its Steam store page (ff7/remake-bg.webp, a 960px
+   copy for phones), dimmed so the text keeps its contrast; Cloud, his Buster Sword and his
+   skill glow are the KH2 version's art from gameres_jp (skill 953). Restyles the page's
+   classes, so a change to the page's markup may need this file updated; every rule below the
+   tokens starts with ":root" (see ember.css). Text meets WCAG AA on the glass over the
+   brightest part of the photo. Barlow and Barlow Condensed are the site's own copies
+   (../fonts, tools/self-host-fonts.js). Motion stops for people who prefer reduced motion
+   (the page's own rule). */
+@import url('../fonts/g-693cfc79e7.css');
+
+:root {
+  color-scheme: dark;
+  --font-body: 'Barlow', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+  --radius: 2px;
+
+  /* Page: Midgar at night */
+  --bg: #04070b;
+  --bg-top: #070d14;
+  --bg-mid: #05090e;
+  --bg-bottom: #030507;
+  --dots: transparent;
+  --noise: none;
+  --topbar-bg: transparent;
+  --hairline: rgba(111, 226, 255, 0.24);
+  --backdrop: rgba(2, 5, 9, 0.8);
+
+  /* Panels: smoked glass */
+  --panel: #0c1720;
+  --panel-hi: #17293a;
+  --panel-top: rgba(18, 32, 44, 0.8);
+  --panel-bottom: rgba(6, 11, 18, 0.88);
+  --panel-edge: rgba(111, 226, 255, 0.3);
+  --seam: transparent;
+  --well: rgba(2, 6, 11, 0.72);
+  --cell: rgba(111, 226, 255, 0.07);
+  --sticky-bg: rgba(8, 15, 22, 0.95);
+  --tip-bg: rgba(6, 12, 18, 0.96);
+  --ink: #eef6fa;
+  --muted: #b4cad3;
+  --faint: #93adb8;
+
+  --drop: 0 14px 34px rgba(0, 0, 0, 0.5);
+  --press: 0 2px 6px rgba(0, 0, 0, 0.5);
+  --lift: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --inset: none;
+  --float: 0 22px 54px rgba(0, 0, 0, 0.7);
+
+  /* Accent: the menu's cyan */
+  --accent-a: #d8f8ff;
+  --accent-b: #3cc4f0;
+  --accent-edge: transparent;
+  --accent-shadow: rgba(111, 226, 255, 0.45);
+  --accent-ink: #03141c;
+  --link: #6fe2ff;
+  --badge-a: #6fe2ff;
+  --badge-b: #2cb8e8;
+  --hero-top: #123a52;
+
+  /* Figures: gil gold, ATB blue, HP green */
+  --score: #7dffb0;
+  --score-shadow: transparent;
+  --coin: #ffcf6a;
+  --coin-shadow: transparent;
+  --medal: #9fdcff;
+  --medal-shadow: transparent;
+  --good: #7dffb0;
+  --bad: #ff7a8a;
+
+  /* Charts */
+  --axis-line: rgba(111, 226, 255, 0.32);
+  --grid-line: rgba(111, 226, 255, 0.1);
+  --chart-rule: rgba(238, 246, 250, 0.45);
+  --chart-track: rgba(111, 226, 255, 0.08);
+  --chart-other: #93adb8;
+  --build-intl: #2c8fc0;
+  --build-jp: #c06bff;
+  --build-none: #2a3a48;
+  --avatar-a: #1a3346;
+  --avatar-b: #060c12;
+
+  /* This theme's own */
+  --r-cyan: #6fe2ff;
+  --r-gold: #ffcf6a;
+  --r-glass: linear-gradient(160deg, rgba(20, 36, 50, 0.78), rgba(6, 11, 18, 0.86));
+  --r-select: linear-gradient(90deg, #f2fdff, #9eeaff 50%, #5fc9e8);
+  --r-hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48' viewBox='0 0 28 48'%3E%3Cpath d='M14 0L28 8V24L14 32L0 24V8Z M14 32V48' fill='none' stroke='%236fe2ff' stroke-opacity='.10'/%3E%3C/svg%3E");
+
+  /* Buttons by role (docs/USING.md, Themes): the menu cyan is the primary; silver actions, a
+     violet way back, gold to another page, HP-green copies; tiles and icons stay glass. */
+  --btn-act-a: #eef2f5;
+  --btn-act-b: #aebcc6;
+  --btn-act-ink: #0a141c;
+  --btn-act-edge: #ffffff;
+  --btn-back-a: #d6c2ff;
+  --btn-back-b: #8c62e8;
+  --btn-back-ink: #14062e;
+  --btn-back-edge: #ece2ff;
+  --btn-go-a: #ffe8a8;
+  --btn-go-b: #f0aa30;
+  --btn-go-ink: #241400;
+  --btn-go-edge: #fff4d0;
+  --btn-copy-a: #c0ffd8;
+  --btn-copy-b: #36cf86;
+  --btn-copy-ink: #02200f;
+  --btn-copy-edge: #e0fff0;
+  --btn-quiet-a: rgba(26, 46, 62, 0.8);
+  --btn-quiet-b: rgba(10, 18, 27, 0.85);
+  --btn-quiet-ink: #eef6fa;
+  --btn-quiet-edge: rgba(111, 226, 255, 0.35);
+
+  --maxed-a: #ffcf6a;
+  --maxed-b: #fff0b8;
+  --maxed-glow: rgba(255, 170, 60, 0.55);
+  --maxed-ink: #2a1400;
+  --fav: #ffcf6a;
+}
+
+/* ---------- The night: the Rebirth screenshot, dimmed, and rain across it ---------- */
+:root body {
+  font-weight: 500; line-height: 1.45; font-variant-numeric: lining-nums tabular-nums;
+  background-color: #04070b;
+  background-image: linear-gradient(180deg, rgba(4, 7, 11, 0.42), rgba(4, 7, 11, 0.8)), url(ff7/remake-bg.webp);
+  background-size: cover; background-position: center 30%; background-repeat: no-repeat; background-attachment: fixed;
+  background-blend-mode: normal;
+}
+@media (max-width: 960px) {
+  :root body { background-image: linear-gradient(180deg, rgba(4, 7, 11, 0.5), rgba(4, 7, 11, 0.85)), url(ff7/remake-bg-sm.webp); }
+}
+:root { overflow-x: clip; }
+:root::before {
+  content: ''; position: fixed; inset: -60px 0 0; z-index: -1; pointer-events: none;
+  background: repeating-linear-gradient(103deg, rgba(170, 225, 255, 0.07) 0 1px, transparent 1px 11px),
+    repeating-linear-gradient(100deg, rgba(170, 225, 255, 0.04) 0 1px, transparent 1px 23px);
+  animation: r-rain 1.1s linear infinite;
+}
+@keyframes r-rain { to { transform: translate(-14px, 60px); } }
+
+/* ---------- Type ---------- */
+:root h1, :root h2, :root h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: 0.08em; }
+:root :focus-visible { outline: 2px solid var(--r-cyan); outline-offset: 2px; }
+:root code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; color: #bff4ff; background: rgba(111, 226, 255, 0.1);
+  border: 1px solid rgba(111, 226, 255, 0.3); border-radius: 2px; padding: 0 5px; }
+:root a { text-decoration-color: rgba(111, 226, 255, 0.5); }
+
+/* ---------- Top bar: hex-textured smoked glass with a notched lower edge and a cyan rule ---------- */
+:root .topbar { background: transparent; border-bottom: 0; backdrop-filter: none; -webkit-backdrop-filter: none; padding-top: 14px; padding-bottom: 20px; }
+:root .topbar::before {
+  content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); pointer-events: none;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 58% 100%, calc(58% - 10px) calc(100% - 8px), 0 calc(100% - 8px));
+  background: var(--r-hex), radial-gradient(ellipse 30% 160% at 22% 0%, rgba(111, 226, 255, 0.16), transparent 70%),
+    linear-gradient(90deg, rgba(8, 20, 30, 0.92), rgba(6, 13, 20, 0.8) 58%, rgba(6, 13, 20, 0.9));
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+:root .topbar::after {
+  content: ''; position: absolute; z-index: -1; left: calc(50% - 50vw); bottom: 8px; width: calc(58vw - 10px); height: 2px; pointer-events: none;
+  background: linear-gradient(90deg, var(--r-cyan), rgba(111, 226, 255, 0.35)); box-shadow: 0 0 10px var(--r-cyan);
+}
+:root .brand { background: none; border: 0; box-shadow: none; padding: 0 12px 0 0; gap: 12px; }
+:root .brand::after { content: ''; width: 40px; height: 12px; flex: none; background: repeating-linear-gradient(115deg, var(--r-cyan) 0 3px, transparent 3px 8px); opacity: 0.7; }
+:root .brand-badge {
+  width: 46px; height: 46px; border: 0; border-radius: 0; font-size: 0; color: transparent;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: url(ff7/cloud.webp) center / 86% no-repeat, radial-gradient(circle, #1d4258, #060c12 70%);
+}
+:root .brand h1 { font-size: 23px; font-weight: 700; letter-spacing: 0.16em; white-space: nowrap; text-transform: uppercase; color: #fff; text-shadow: 0 0 14px rgba(111, 226, 255, 0.45); }
+:root .brand-version { font-family: var(--font-display); font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--r-cyan);
+  background: none; border: 0; }
+/* L1 / R1: the section tabs, the current one lit with a bar beneath */
+:root .topbar > nav.seg { background: none; border: 0; box-shadow: none; padding: 0; gap: 4px; align-items: center; }
+:root .topbar > nav.seg::before, :root .topbar > nav.seg::after {
+  content: 'L1'; font: 700 11px/1 var(--font-display); color: #04070b; background: #c8d6de; padding: 3px 6px; border-radius: 4px;
+}
+:root .topbar > nav.seg::after { content: 'R1'; }
+:root .topbar > nav.seg button { background: none; border: 0; box-shadow: none; color: var(--muted); font-family: var(--font-display); font-size: 16px;
+  font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; position: relative; padding: 6px 8px; }
+:root .topbar > nav.seg button:hover { color: #fff; }
+:root .topbar > nav.seg button[aria-pressed="true"] { background: none; color: #fff; text-shadow: 0 0 10px rgba(111, 226, 255, 0.8); box-shadow: none; }
+:root .topbar > nav.seg button[aria-pressed="true"]::after {
+  content: ''; position: absolute; left: 12%; right: 12%; bottom: -1px; height: 3px; background: var(--r-cyan); box-shadow: 0 0 8px var(--r-cyan);
+}
+
+/* ---------- Toggles: a slanted well; the pressed one carries the selection bar ---------- */
+:root .seg { background: rgba(2, 6, 11, 0.55); border: 1px solid rgba(111, 226, 255, 0.28); border-radius: 2px; box-shadow: none; padding: 3px; gap: 2px; }
+:root .seg button { font-family: var(--font-display); font-weight: 600; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase;
+  border: 0; border-radius: 0; background: none; color: var(--muted); }
+:root .seg { flex-wrap: nowrap; }
+:root .seg button { white-space: nowrap; }
+:root .seg button:hover { color: #fff; background: rgba(111, 226, 255, 0.1); }
+:root .seg button[aria-pressed="true"] { background: var(--r-select); color: #03141c; box-shadow: none; font-weight: 700; }
+
+/* ---------- Buttons: slanted plates (the slant is drawn behind, so focus rings stay whole) ---------- */
+:root .btn:not(.quiet) {
+  position: relative; isolation: isolate; background: none; border-color: transparent; color: var(--btn-ink); border-radius: 0; box-shadow: none;
+  font-family: var(--font-display); font-size: 15px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; padding: 7px 20px;
+}
+:root .btn:not(.quiet)::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-16deg);
+  background: linear-gradient(180deg, var(--btn-a), var(--btn-b)); border: 1px solid var(--btn-edge); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+:root .btn:not(.quiet):hover { filter: brightness(1.08); }
+:root .btn:not(.quiet):hover::before { box-shadow: 0 0 14px rgba(111, 226, 255, 0.45); }
+:root .btn.primary::before { box-shadow: 0 0 16px rgba(111, 226, 255, 0.45); }
+:root .btn:active { transform: translateY(1px); }
+:root .btn.quiet { border-radius: 2px; }
+:root .theme-pick select, :root .pager select { border: 1px solid rgba(111, 226, 255, 0.35); border-radius: 2px; background: rgba(2, 6, 11, 0.8);
+  font-family: var(--font-body); font-weight: 600; }
+
+/* ---------- Pills, chips, tags ---------- */
+:root .pill, :root .chip, :root .tag { background: rgba(2, 6, 11, 0.6); border: 1px solid rgba(111, 226, 255, 0.3); border-radius: 2px; font-weight: 600; }
+:root .chip:hover { border-color: var(--r-cyan); }
+:root .pill.online { border-color: rgba(125, 255, 176, 0.55); color: #c8ffe0; }
+:root .pill.online .dot, :root .pill.playing .dot { border-radius: 0; transform: rotate(45deg); width: 8px; height: 8px; background: #7dffb0; box-shadow: 0 0 8px #7dffb0; }
+:root .pill.playing .dot { animation: r-blink 1.2s ease-in-out infinite; }
+@keyframes r-blink { 50% { opacity: 0.35; } }
+
+/* ---------- Panels: smoked glass, a hairline edge, cyan corner brackets and a top glint ---------- */
+:root .panel {
+  padding: 20px 22px; border: 1px solid var(--panel-edge); border-radius: 2px; background: var(--r-glass);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+:root .panel::before {
+  content: ''; position: absolute; inset: -1px; border: 0; border-radius: 0; pointer-events: none;
+  background:
+    linear-gradient(var(--r-cyan), var(--r-cyan)) left top / 16px 2px no-repeat,
+    linear-gradient(var(--r-cyan), var(--r-cyan)) left top / 2px 16px no-repeat,
+    linear-gradient(var(--r-cyan), var(--r-cyan)) right bottom / 16px 2px no-repeat,
+    linear-gradient(var(--r-cyan), var(--r-cyan)) right bottom / 2px 16px no-repeat,
+    linear-gradient(90deg, rgba(111, 226, 255, 0.85), transparent) 16px 0 / 40% 1px no-repeat;
+}
+:root .panel.card { padding: 16px 12px; border-top: 2px solid var(--tsum, var(--panel-edge)); }
+:root .panel.rail-panel { padding: 14px 16px; }
+:root .panel.focus-bar { padding: 8px 14px; }
+:root .panel.expanded, :root .panel.col-list, :root dialog .panel { background: linear-gradient(160deg, #102030, #060b12); }
+:root .rail.open .rail-body { background: #08111a; }
+/* Titles: condensed capitals after a cyan diamond, each panel numbered as the menus are */
+:root .page { counter-reset: r-sec; }
+:root .panel-head h2, :root .panel > h2 { font-size: 20px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #fff; }
+:root .panel-head h2::before, :root .panel > h2::before {
+  content: ''; display: inline-block; width: 8px; height: 8px; margin: 0 10px 0 2px; vertical-align: 0.18em; transform: rotate(45deg);
+  background: var(--r-cyan); box-shadow: 0 0 8px var(--r-cyan);
+}
+:root .panel-head h2::after { counter-increment: r-sec; content: counter(r-sec, decimal-leading-zero); margin-left: 12px; font-size: 13px;
+  letter-spacing: 0.12em; color: rgba(111, 226, 255, 0.6); vertical-align: 0.15em; }
+:root .panel-head .sub, :root .sub { color: var(--muted); }
+:root .empty-state h2 { color: #fff; }
+
+/* ---------- Rail: the command list, each section a materia in its slot ---------- */
+:root .jump button {
+  display: inline-flex; align-items: center; gap: 10px; font-family: var(--font-body); font-weight: 600; font-size: 15px; color: var(--ink);
+  padding: 6px 14px 6px 10px; border-radius: 0;
+}
+:root .jump button::before {
+  content: ''; flex: none; width: 15px; height: 15px; border-radius: 50%; --m: #39e06b;
+  background: radial-gradient(circle at 34% 30%, #fff 0 9%, var(--m) 34%, color-mix(in srgb, var(--m), #000 60%) 100%);
+  box-shadow: 0 0 0 2px #0a141c, 0 0 0 3px #6d8796, 0 0 8px var(--m);
+}
+:root .jump button:nth-child(5n+2)::before { --m: #ffd84a; }
+:root .jump button:nth-child(5n+3)::before { --m: #ff5048; }
+:root .jump button:nth-child(5n+4)::before { --m: #4ab4ff; }
+:root .jump button:nth-child(5n+5)::before { --m: #c06bff; }
+:root .jump button:hover { background: rgba(111, 226, 255, 0.1); color: #fff; }
+:root .jump button[aria-current="true"] { background: var(--r-select); color: #03141c; font-weight: 700; }
+@media (min-width: 1180px) { :root .jump { border-top: 1px solid var(--hairline); gap: 3px; } }
+
+/* ---------- Inputs ---------- */
+:root .field input, :root .field select, :root .search { border: 1px solid rgba(111, 226, 255, 0.35); border-radius: 2px; background: rgba(2, 6, 11, 0.75); font-weight: 600; }
+:root .field input:focus, :root .field select:focus, :root .search:focus { border-color: var(--r-cyan); outline: none; box-shadow: 0 0 10px rgba(111, 226, 255, 0.35); }
+:root .field { font-family: var(--font-display); font-size: 13px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--r-cyan); }
+
+/* ---------- KPI tiles: condensed figures over a segmented rule; the hero charges its ATB ---------- */
+:root .kpi { padding: 16px 18px; overflow: hidden; }
+:root .kpi .label { font-family: var(--font-display); font-size: 14px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--r-cyan); }
+:root .kpi .value { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.02em; font-size: 30px; }
+:root .kpi .note { color: var(--muted); font-size: 14px; }
+:root .kpi:not(.hero)::after {
+  content: ''; position: absolute; left: 18px; right: 40%; bottom: 10px; height: 4px; transform: skewX(-20deg); pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 12px, rgba(0, 0, 0, 0.6) 12px 14px), linear-gradient(90deg, var(--k, var(--r-cyan)), transparent);
+  opacity: 0.8;
+}
+:root .kpi.coin { --k: #ffcf6a; } :root .kpi.medal { --k: #9fdcff; } :root .kpi.score { --k: #7dffb0; }
+:root .kpi.hero {
+  background: radial-gradient(ellipse at 85% 50%, rgba(111, 226, 255, 0.28), transparent 60%), linear-gradient(160deg, rgba(18, 58, 82, 0.9), rgba(8, 24, 42, 0.9) 60%, rgba(5, 11, 20, 0.92));
+  border-color: rgba(111, 226, 255, 0.55); padding-bottom: 28px;
+}
+/* Cloud in the hero's top corner, in his skill glow; the figure below can run the tile's width */
+:root .kpi.hero::before {
+  inset: auto; right: 10px; top: 8px; width: 58px; height: 58px; z-index: 0;
+  background: url(ff7/cloud.webp) center / 46px no-repeat, radial-gradient(circle, rgba(111, 226, 255, 0.45), transparent 68%);
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.7));
+}
+:root .kpis .kpi.hero .label { padding-right: 60px; }
+:root .kpis .kpi.hero .value { color: #fff; font-size: 46px; text-shadow: 0 0 18px rgba(111, 226, 255, 0.7); }
+:root .kpis .kpi.hero .label, :root .kpis .kpi.hero .note { position: relative; z-index: 1; }
+:root .kpis .kpi.hero .note { color: #d8eef6; }
+/* the ATB gauge: two slanted segments, charging, then holding full */
+:root .kpi.hero::after {
+  content: ''; position: absolute; left: 18px; bottom: 12px; width: min(220px, 55%); height: 7px; transform: skewX(-20deg); pointer-events: none;
+  background: linear-gradient(90deg, #bff4ff, #2cb8e8) 0 0 / var(--atb, 0%) 100% no-repeat, linear-gradient(90deg, transparent calc(50% - 2px), #05101a calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px)),
+    rgba(255, 255, 255, 0.12);
+  filter: drop-shadow(0 0 5px rgba(111, 226, 255, 0.7));
+  animation: r-atb 6s linear infinite;
+}
+@property --atb { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@keyframes r-atb { 0% { --atb: 0%; } 70% { --atb: 100%; } 100% { --atb: 100%; } }
+
+/* ---------- Tables ---------- */
+:root th { font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--r-cyan); }
+:root td { background: linear-gradient(90deg, rgba(111, 226, 255, 0.08), rgba(111, 226, 255, 0.02)); }
+:root .dt .pager { border: 1px solid rgba(111, 226, 255, 0.3); background: rgba(6, 12, 18, 0.95); border-radius: 2px; }
+:root .tsum-list th { border-bottom-color: var(--hairline); }
+:root .tsum-list td { border-bottom-color: rgba(111, 226, 255, 0.12); }
+:root .panel.expanded th { background: #0b1722; }
+
+/* ---------- Catalog: the HP gauge for progress ---------- */
+:root .progress, :root .meter .bar { background: rgba(255, 255, 255, 0.08); border: 0; border-radius: 0; box-shadow: none; transform: skewX(-20deg); }
+:root .progress > div, :root .meter .bar > * { border-radius: 0; background: repeating-linear-gradient(90deg, transparent 0 10px, rgba(0, 0, 0, 0.35) 10px 11px), linear-gradient(90deg, #2fd08a, #a8ffcf);
+  box-shadow: 0 0 6px rgba(125, 255, 176, 0.5); }
+:root .sort-chip { background: rgba(2, 6, 11, 0.6); border: 1px solid rgba(111, 226, 255, 0.3); border-radius: 2px; }
+:root .card .name { font-family: var(--font-display); font-weight: 600; font-size: 17px; letter-spacing: 0.06em; }
+:root .avatar.lg { border-width: 1px; }
+
+/* ---------- Tooltips ---------- */
+:root .tip { border: 1px solid rgba(111, 226, 255, 0.5); border-radius: 2px; box-shadow: 0 0 18px rgba(111, 226, 255, 0.2), var(--float);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+
+/* ---------- Help: numbered steps in diamonds ---------- */
+:root .help h3 { font-size: 20px; color: #fff; text-transform: uppercase; letter-spacing: 0.12em; }
+:root .help a { color: var(--r-cyan); }
+:root .help p, :root .help li { color: var(--muted); }
+:root .steps li { padding-left: 44px; }
+:root .steps li::before { border: 0; border-radius: 0; width: 26px; height: 26px; transform: rotate(45deg); background: linear-gradient(135deg, #d8f8ff, #2cb8e8);
+  color: transparent; box-shadow: 0 0 10px rgba(111, 226, 255, 0.5); }
+:root .steps li::after { content: counter(step); position: absolute; left: 0; top: 0; width: 26px; height: 26px; display: grid; place-items: center;
+  font: 700 14px/1 var(--font-display); color: #03141c; }
+:root .help .status-tile, :root .addr-box, :root .shot img { border-width: 1px; border-radius: 2px; }
+:root .help .status-tile { background: rgba(111, 226, 255, 0.07); }
+:root .addr-box { border-color: rgba(255, 207, 106, 0.6); background: rgba(255, 207, 106, 0.08); }
+:root .pull-box { border-color: rgba(111, 226, 255, 0.3); background: rgba(111, 226, 255, 0.05); }
+:root .more { border-top: 1px solid var(--hairline); }
+:root .more summary { color: var(--r-cyan); }
+:root .help pre { background: rgba(2, 6, 11, 0.85); border: 1px solid rgba(111, 226, 255, 0.3); border-radius: 2px; color: #bff4ff; }
+:root .drop-hint { border: 2px dashed var(--r-cyan); }
+
+/* ---------- Head to head ---------- */
+:root .versus thead th { text-transform: none; letter-spacing: 0.04em; font-size: 16px; color: var(--ink); }
+:root .versus thead th .sub { text-transform: uppercase; letter-spacing: 0.12em; }
+:root .versus tbody th { text-transform: none; letter-spacing: 0.02em; font-size: 15px; }
+
+/* ---------- Scrollbars ---------- */
+:root .table-wrap, :root .list-wrap, :root .panel.expanded { scrollbar-width: thin; scrollbar-color: rgba(111, 226, 255, 0.5) transparent; }
+
+/* ---------- Maxed Tsums: Limit Break, a gold card with a slanted tag, a sweeping sheen and Cloud's skill glow ---------- */
+:root .card.maxed {
+  border-color: var(--r-gold); border-top-color: var(--r-gold);
+  background: radial-gradient(circle at 50% 30%, rgba(255, 170, 60, 0.32), transparent 62%), linear-gradient(170deg, rgba(58, 36, 16, 0.92), rgba(20, 10, 6, 0.94));
+  animation: r-limit 2.6s ease-in-out infinite;
+}
+@keyframes r-limit {
+  0%, 100% { box-shadow: inset 0 0 0 1px var(--r-gold), inset 0 0 20px rgba(255, 170, 60, 0.3), 0 0 10px rgba(255, 170, 60, 0.3); }
+  50% { box-shadow: inset 0 0 0 1px var(--r-gold), inset 0 0 30px rgba(255, 170, 60, 0.55), 0 0 22px rgba(255, 170, 60, 0.6); }
+}
+:root .card.maxed::before {
+  background: linear-gradient(var(--r-gold), var(--r-gold)) left top / 16px 2px no-repeat, linear-gradient(var(--r-gold), var(--r-gold)) left top / 2px 16px no-repeat,
+    linear-gradient(var(--r-gold), var(--r-gold)) right bottom / 16px 2px no-repeat, linear-gradient(var(--r-gold), var(--r-gold)) right bottom / 2px 16px no-repeat;
+}
+:root .card.maxed, :root .card.maxed .name, :root .card.maxed .stats, :root .card.maxed .meter b { color: #fff; }
+:root .card.maxed .alt, :root .card.maxed .meta, :root .card.maxed .meter span { color: #f6e6c8; }
+:root .card.maxed .maxed-shine { background: linear-gradient(115deg, transparent 38%, rgba(255, 230, 170, 0.3) 50%, transparent 62%); background-size: 250% 100%;
+  animation: r-sheen 3.4s ease-in-out infinite; }
+@keyframes r-sheen { from { background-position: 120% 0; } to { background-position: -20% 0; } }
+:root .card.maxed .avatar.lg { border-color: var(--r-gold); box-shadow: 0 0 0 2px rgba(255, 207, 106, 0.4), 0 0 18px 4px rgba(111, 226, 255, 0.55); }
+:root .maxed-badge { width: auto; height: auto; background: none; box-shadow: none; }
+:root .maxed-badge::before {
+  content: 'LIMIT'; display: inline-block; font: 700 10.5px/1 var(--font-display); letter-spacing: 0.14em; padding: 3px 9px; color: #2a1400;
+  background: linear-gradient(90deg, #fff0b8, #ffb03a); clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+:root .card .maxed-badge::before { content: 'LIMIT BREAK'; }
+
+/* ---------- Reduced motion: the page's rule (styles.css) stops elements, not their ::before/::after ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root::before, :root *::before, :root *::after { animation: none !important; }
+  :root .kpi.hero::after { --atb: 100%; }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 719px) {
+  :root .brand h1 { font-size: 20px; letter-spacing: 0.14em; }
+  :root .brand::after { display: none; }
+  :root .topbar::before { clip-path: none; }
+  :root .topbar::after { width: 100vw; }
+  :root .topbar > nav.seg::before, :root .topbar > nav.seg::after { display: none; }
+  :root .topbar > nav.seg button { font-size: 15px; padding: 6px 7px; }
+  :root .kpis .kpi.hero .value { font-size: 40px; }
+  :root .kpi .value { font-size: 24px; }
+  :root .kpi { padding: 14px; }
+  :root .panel { padding: 16px; }
+}

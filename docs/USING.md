@@ -1145,8 +1145,9 @@ tokens on `:root`, and nothing else.** The Theme picker in the top bar's **⋯**
 The choice is saved in the browser (`localStorage`, `tsum-stats.theme`) and
 applied in `index.html` before the page draws.
 
-- **Built in:** `ui/public/themes/`, listed Winter Village, Frosted Hearth, Halloween, Midnight Felt, Daylight Felt, Ember (`themeOrder` in
-  `internal/stats/site.go`), then a player's own by name. *Winter Village* is the
+- **Built in:** `ui/public/themes/`, listed Winter Village, Frosted Hearth, Halloween, FF7 Remake, Midnight Felt, Daylight Felt, Ember (`themeOrder` in
+  `internal/stats/site.go`, and `THEMES` in `ui/src/lib/global/engine.js` for the global site;
+  a new built-in theme goes in both), then a player's own by name. *Winter Village* is the
   default (`DEFAULT_THEME` in `ui/src/lib/ui.svelte.js`, and `ui/index.html`), on the
   global site too.
   The first visit after Winter Village came out switches a browser to it once,
@@ -1175,6 +1176,22 @@ applied in `index.html` before the page draws.
   Cinzel and Alegreya Sans are the site's own copies (`ui/public/fonts`). Motion stops for people who
   prefer reduced motion. A maxed Tsum's portrait in the Catalog pulses
   green to violet.
+- **FF7 Remake:** the Final Fantasy VII Remake menus over a rainy Midgar night.
+  The background is an official FINAL FANTASY VII REBIRTH screenshot from its
+  Steam store page (`themes/ff7/remake-bg.webp`, 1920px, about 105 KB; a 960px
+  copy for screens under 960px), dimmed under a gradient, with rain falling
+  across it. Panels are smoked glass with a hairline cyan edge, corner brackets
+  and a numbered title after a cyan diamond; the top bar is hex-textured glass
+  with a notched edge, the sections are L1/R1 tabs, and a selected toggle or
+  rail item gets the white-to-cyan selection bar. The rail's sections are
+  materia; buttons are slanted plates (drawn by `::before`, so focus rings stay
+  whole); progress bars are the green HP gauge. The hero tile has Cloud in its
+  corner and an ATB gauge charging under the figure (animated through
+  `@property --atb`). A maxed Tsum's card is a gold Limit Break card with a
+  slanted tag, a sweeping sheen and a pulsing glow. Cloud is the KH2 version's
+  art from `gameres_jp`. Barlow and Barlow Condensed are the site's own copies
+  (`ui/public/fonts`). Text meets WCAG AA on the glass. Motion stops for people
+  who prefer reduced motion.
 - **Winter Village** and **Frosted Hearth:** two themes over one shared look,
   `themes/_winter.css`, which both `@import` (its `_` keeps it out of the
   picker). A pine-green night with gold bokeh, falling snow and four clay
