@@ -62,10 +62,24 @@
       ...(isManual ? {} : {sorting: ts.sorting, pageSize: ts.pagination.pageSize})}});
   }
 
+  // Phone: the column sorted by comes right after the pinned ones (meta.pin), so the figure the
+  // rows are ranked by is on screen beside the names; wider, the columns keep their order.
+  const narrowQuery = typeof matchMedia === 'function' ? matchMedia('(max-width: 719px)') : null;
+  let narrow = narrowQuery?.matches ?? false;
+  narrowQuery?.addEventListener('change', e => { narrow = e.matches; sync(); tick++; });
+  function columnOrder() {
+    const ids = setup.columns.map(c => c.id);
+    const sorted = ts.sorting[0]?.id;
+    const at = ids.indexOf(sorted);
+    const after = ids.reduce((n, id, i) => (setup.columns[i].meta?.pin ? i + 1 : n), 0);
+    if (!narrow || !after || at <= after) return [];
+    return [...ids.slice(0, after), sorted, ...ids.slice(after).filter(id => id !== sorted)];
+  }
+
   // The options are replaced whole: setOptions would otherwise keep stale data.
   function sync() {
     table.setOptions(o => ({
-      ...o, data, state: ts,
+      ...o, data, state: {...ts, columnOrder: columnOrder()},
       pageCount: isManual ? Math.max(1, Math.ceil(count / ts.pagination.pageSize)) : undefined,
       onStateChange: updater => {
         const before = ts;
@@ -128,7 +142,8 @@
   });
 
   let menu, menuOpen = $state(false);
-  const cellClass = m => [m?.num ? 'num' : '', (typeof m?.cls === 'function' ? m.cls() : m?.cls) || ''].join(' ').trim() || null;
+  // meta.pin: the column stays at the left on a phone while the others scroll sideways (styles.css).
+  const cellClass = m => [m?.num ? 'num' : '', m?.pin ? 'pin' : '', (typeof m?.cls === 'function' ? m.cls() : m?.cls) || ''].join(' ').trim() || null;
 </script>
 
 <svelte:document onclick={e => { if (menu && !menu.contains(e.target)) menuOpen = false; }} />
@@ -162,7 +177,7 @@
       <thead>
         <tr>
           {#each view.headers as h (h.id)}
-            <th class={h.meta.num ? 'num' : null} scope="col" aria-sort={h.sorted} title={h.meta.title}>
+            <th class={[h.meta.num ? 'num' : '', h.meta.pin ? 'pin' : ''].join(' ').trim() || null} scope="col" aria-sort={h.sorted} title={h.meta.title}>
               {#if h.toggle}<button type="button" onclick={h.toggle}>{h.label}</button>{:else}{h.label}{/if}
             </th>
           {/each}

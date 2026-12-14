@@ -49,7 +49,7 @@
 </script>
 
 <div class="table-wrap">
-  <table class="breakdown">
+  <table class="breakdown bd">
     <colgroup><col class="bd-c-label"><col class="bd-c-n"><col class="bd-c-rate">{#if !medals}<col class="bd-c-n">{/if}<col class="bd-c-n">{#if paying}<col class="bd-c-n">{/if}<col class="bd-c-n"><col class="bd-c-n"><col class="bd-c-n"><col class="bd-c-when"></colgroup>
     <thead>
       <tr>

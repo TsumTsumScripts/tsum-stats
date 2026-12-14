@@ -83,10 +83,10 @@
           <th>#</th>
           {#if has.skill}<th>Skill</th>{/if}
           <th>Items</th>
-          {#if has.chains}<th>Chains</th>{/if}
-          {#if has.bubble}<th>Bubbles</th>{/if}
-          {#if has.skillType}<th>Skill type</th>{/if}
-          <th class="num">Rounds</th>
+          {#if has.chains}<th class="combo-set">Chains</th>{/if}
+          {#if has.bubble}<th class="combo-set">Bubbles</th>{/if}
+          {#if has.skillType}<th class="combo-set">Skill type</th>{/if}
+          <th class="num combo-set">Rounds</th>
           {#if medals}
             <th class="num" title="Medals an hour of play">Medals/h</th>
           {:else}
@@ -101,16 +101,18 @@
           <tr class:few={!r.sure} title={setup(r)}>
             <td class="dim">{i + 1}</td>
             {#if has.skill}<td>{r.skill || '—'}</td>{/if}
-            <td>
+            <td class="combo-items">
               <span class="bd-label">{itemsLabel(r.items)}</span>
               {#if r.best}<span class="tag">best</span>{/if}
               {#if r.most}<span class="tag">most played</span>{/if}
               {#if !r.sure}<span class="sub" title={medals ? `Under ${MIN_ROUNDS} rounds: too few to trust yet` : `Under ${MIN_ROUNDS} rounds or not yet known within ± 5 %: more rounds will settle it`}>{medals ? 'few rounds' : 'uncertain'}</span>{/if}
+              <!-- Phone: the other settings and the rounds under the items, in place of their columns. -->
+              <span class="sub combo-more">{[has.chains ? chainsLabel(r.scan, r.chain) : '', has.bubble ? playValueName('bubble', r.bubble) : '', has.skillType ? skillTypeName(r.skillType) : '', `${fmt(r.rounds)} rounds`].filter(Boolean).join(' · ')}</span>
             </td>
-            {#if has.chains}<td>{chainsLabel(r.scan, r.chain)}</td>{/if}
-            {#if has.bubble}<td>{playValueName('bubble', r.bubble)}</td>{/if}
-            {#if has.skillType}<td>{skillTypeName(r.skillType)}</td>{/if}
-            <td class="num">{fmt(r.rounds)}</td>
+            {#if has.chains}<td class="combo-set">{chainsLabel(r.scan, r.chain)}</td>{/if}
+            {#if has.bubble}<td class="combo-set">{playValueName('bubble', r.bubble)}</td>{/if}
+            {#if has.skillType}<td class="combo-set">{skillTypeName(r.skillType)}</td>{/if}
+            <td class="num combo-set">{fmt(r.rounds)}</td>
             <td class="num {medals ? 'medal' : 'coin'}">
               <span class="bd-rate"><span class="bd-bar"><span style:width="{r.bar}%" class:best={r.best}></span></span>{fmt(r.v)}</span>
             </td>

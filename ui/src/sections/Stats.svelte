@@ -483,7 +483,7 @@
 
   const tsumColumns = [
     {id: 'pick', header: '', enableSorting: false, enableHiding: false, meta: {cls: 'pick'}, snippet: pickCell},
-    {id: 'tsum', header: 'Tsum', accessorFn: r => r.name, snippet: tsumCell, sortDescFirst: false, enableHiding: false, meta: {search: true}},
+    {id: 'tsum', header: 'Tsum', accessorFn: r => r.name, snippet: tsumCell, sortDescFirst: false, enableHiding: false, meta: {search: true, pin: true}},
     {id: 'level', header: 'Skill', accessorFn: r => (r.level ? Number(r.level) : undefined), cell: r => levelLabel(r.level).replace('Skill ', ''),
       sortUndefined: 'last', sortDescFirst: true, meta: {num: true, cls: 'dim', show: () => atTop,
         title: `The skill level the row's figures are of: the Tsum's highest with ${MIN_ROUNDS}+ rounds in the filter, or all levels together where none has them`}},
@@ -541,7 +541,7 @@
 
   const roundColumns = [
     {id: 'playedAt', header: 'When', accessorKey: 'playedAt', cell: r => fmtWhen(r.playedAt), enableHiding: false, sortDescFirst: true},
-    {id: 'tsum', header: 'Tsum', accessorKey: 'tsum', snippet: roundTsumCell, sortDescFirst: false},
+    {id: 'tsum', header: 'Tsum', accessorKey: 'tsum', snippet: roundTsumCell, sortDescFirst: false, meta: {pin: true}},
     {id: 'build', header: 'Game', accessorKey: 'build', snippet: buildCell, enableSorting: false},
     num('baseCoins', 'Base coins', r => r.baseCoins, fmt, {meta: {cls: () => (primaryIs('') ? 'coin primary' : 'coin')}}),
     num('finalCoins', 'Final coins', r => r.finalCoins, fmt, {meta: {cls: () => (primaryIs('final') ? 'coin primary' : 'coin')}}),

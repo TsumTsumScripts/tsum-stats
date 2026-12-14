@@ -71,7 +71,7 @@
   <Seg sm label="By" value={view} onpick={v => (view = v)} options={[['versions', 'Script version'], ['devices', 'Device']]} />
 </div>
 <div class="table-wrap">
-  <table class="breakdown">
+  <table class="breakdown versions">
     <thead>
       <tr>
         <th>{view === 'versions' ? 'Version' : 'Device'}</th>

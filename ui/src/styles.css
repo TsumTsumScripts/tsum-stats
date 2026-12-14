@@ -854,13 +854,22 @@ td.pick input { width: 16px; height: 16px; accent-color: var(--accent-b); cursor
 .bd-bar > span.best { background: var(--coin); }
 td.medal .bd-bar > span { background: color-mix(in srgb, var(--medal) 55%, var(--well)); }
 td.medal .bd-bar > span.best { background: var(--medal); }
-/* Phone: the bar, and the highest, average score and when columns, go, so the rate and change fit. */
+/* The local site's Script versions table: its own columns, sized to them; it scrolls in its .table-wrap. */
+.breakdown.versions { table-layout: auto; min-width: 640px; }
+/* The Tsum page's best setups: on a phone the settings stack under the items (.combo-more), so the ranked figure is on screen. */
+.combo-more { display: none; }
+/* Phone: the bar, and the Tsum page breakdowns' (.bd) highest, average score and when columns, go, so the rate and change fit.
+   Only .bd: the other breakdown tables have other columns, and scroll instead. */
 @media (max-width: 559px) {
   .bd-bar { display: none; }
-  .breakdown col:nth-child(n+6), .breakdown th:nth-child(n+6), .breakdown td:nth-child(n+6) { display: none; }
-  .breakdown { min-width: 0; }
+  .breakdown.bd col:nth-child(n+6), .breakdown.bd th:nth-child(n+6), .breakdown.bd td:nth-child(n+6) { display: none; }
+  .breakdown.bd { min-width: 0; }
   .breakdown .bd-c-label { width: 30%; }
   .breakdown th, .breakdown td { padding-left: 6px; padding-right: 6px; }
+  .breakdown.combo-best { min-width: 0; }
+  .combo-best .combo-set { display: none; }
+  .combo-best .combo-more { display: block; margin: 2px 0 0; white-space: normal; }
+  .combo-best .combo-items { white-space: normal; min-width: 9em; }
 }
 .settings-list { margin-top: 0; gap: 18px; }
 
@@ -899,8 +908,16 @@ td.medal .bd-bar > span.best { background: var(--medal); }
   .pager select { padding: 3px 4px; font-size: 12px; }
   .dt .pager { margin: 10px -4px 0; padding: 6px; }
   .pager-nav .btn { white-space: nowrap; }
-  /* A long Tsum name wraps, so the figures beside it are on screen before the table scrolls. */
-  .dt .tsum-name { white-space: normal; min-width: 7em; max-width: 9.5em; }
+  /* A long Tsum name wraps, so the figures beside it are on screen before the table scrolls;
+     its tags (few players, re-filed, one long round) go under it rather than beside it. */
+  .dt .tsum-name { white-space: normal; min-width: 6em; max-width: 8em; }
+  .dt td .few-flag { display: block; margin: 2px 0 0; white-space: normal; }
+  /* The name column stays put while the figures scroll sideways under it (a column's meta.pin). */
+  .dt th.pin, .dt td.pin { position: sticky; left: 0; z-index: 1; }
+  .dt td.pin { background: linear-gradient(var(--cell), var(--cell)), var(--panel); box-shadow: 4px 0 6px -4px rgba(0, 0, 0, .45); }
+  .dt th.pin { background: var(--panel); }
+  /* The pager scrolls with its table: a sticky one covered the table's top and its search box. */
+  .dt .pager { position: static; }
   /* The global site's note takes a row of its own, its status wrapping rather than cut off. */
 }
 

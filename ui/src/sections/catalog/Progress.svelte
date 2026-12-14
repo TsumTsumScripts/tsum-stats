@@ -64,7 +64,7 @@
       <p class="sub">Over {fmt(total.days)} days: {fmt(total.boxes)} boxes, {fmt(total.coins / total.days)} coins{total.medals ? ` and ${fmt(total.medals / total.days)} medals` : ''} a day on boxes. Cost to max above says what your rounds earn a day.</p>
     {/if}
     <div class="table-wrap">
-      <table class="breakdown">
+      <table class="breakdown bd">
         <thead>
           <tr>
             <th>List</th>
