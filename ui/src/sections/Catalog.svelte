@@ -5,7 +5,7 @@
      the last 30 days. A search also names the Tsums it finds that only the
      other build has, with a button to show that build. -->
 <script>
-  import {onMount} from 'svelte';
+  import {onMount, untrack} from 'svelte';
   import {everyoneApi, isGlobal} from '../lib/global/client.js';
   import {levelGains} from '../lib/skillCurve.js';
   import {isSnapshot} from '../lib/snapshot/client.js';
@@ -174,6 +174,16 @@
     set({build: best.build, device: best.device});
   });
 
+  // The cards are drawn PAGE at a time (690 of them made a page tens of thousands of pixels long);
+  // a new search, sort or list starts from the first page again.
+  const PAGE = 60;
+  let limit = $state(PAGE);
+  $effect(() => {
+    filter.q; filter.owned; filter.build; filter.device; JSON.stringify(prefs.sorts); prefs.view;
+    untrack(() => { limit = PAGE; });
+  });
+  const paged = $derived(view.shown.slice(0, limit));
+
   // This build's roster, plus anything owned that the roster has no name for.
   // Names: the page's language (falling back to the other); with both, the other under it.
   const view = $derived.by(() => {
@@ -271,6 +281,15 @@
   }
 </script>
 
+{#snippet more()}
+  {#if view.shown.length > limit}
+    <div class="cat-more" style="grid-column:1/-1">
+      <span class="sub">{fmt(limit)} of {fmt(view.shown.length)} shown</span>
+      <button type="button" class="btn" onclick={() => (limit += PAGE)}>Show {fmt(Math.min(PAGE, view.shown.length - limit))} more</button>
+      <button type="button" class="btn quiet" onclick={() => (limit = Infinity)}>Show all</button>
+    </div>
+  {/if}
+{/snippet}
 {#snippet meter(label, value, max, cls)}
   <div class="meter {cls}">
     <span>{label}</span>
@@ -387,7 +406,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each view.shown as e (e.id)}
+              {#each paged as e (e.id)}
                 <tr style:--tsum={e.color}>
                   <td class="who"><Avatar id={e.id} name={e.name} /><span class="names"><b>{#if played.has(e.id)}<a href={tsumPage(e.id)} title="{fmt(played.get(e.id))} rounds · its Tsum page">{e.name}</a>{:else}{e.name}{/if}</b>{#if e.alt}<span class="alt">{e.alt}</span>{/if}</span></td>
                   <td class="num">{played.has(e.id) ? fmt(played.get(e.id)) : '—'}</td>
@@ -397,7 +416,7 @@
           </table>
         </div>
       {:else}
-        {#each view.shown as e (e.id)}
+        {#each paged as e (e.id)}
           <div class="panel card" style:--tsum={e.color}>
             <span class="portrait"><Avatar id={e.id} name={e.name} large /></span>
             <div class="name">{e.name}</div>
@@ -406,6 +425,7 @@
           </div>
         {/each}
       {/if}
+      {@render more()}
     </div>
   {:else if loaded}
     <MaxOut build={filter.build} totals={view.totals} shown={view.shown.length} />
@@ -429,7 +449,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each view.shown as e (e.id)}
+              {#each paged as e (e.id)}
                 {@const o = e.own}
                 <tr class:missing={!o} class:maxed={isMaxed(o)} style:--tsum={e.color}>
                   <td class="who"><Avatar id={e.id} name={e.name} /><span class="names"><b>{#if played.has(e.id)}<a href={tsumPage(e.id)} title="{fmt(played.get(e.id))} rounds · its Tsum page">{e.name}</a>{:else}{e.name}{/if}{#if o?.favorite}<span class="fav-star" title="Favorite" role="img" aria-label="Favorite"></span>{/if}</b>{#if e.alt}<span class="alt">{e.alt}</span>{/if}</span>{#if isMaxed(o)}<span class="maxed-badge" title="Max level and skill" role="img" aria-label="Max level and skill"></span>{/if}</td>
@@ -444,7 +464,7 @@
           </table>
         </div>
       {:else}
-        {#each view.shown as e (e.id)}
+        {#each paged as e (e.id)}
           {@const o = e.own}
           <div class="panel card" class:missing={!o} class:maxed={isMaxed(o)} style:--tsum={e.color}>
             {#if isMaxed(o)}<span class="maxed-shine" aria-hidden="true"></span><span class="maxed-badge" title="Max level and skill" role="img" aria-label="Max level and skill"></span>{/if}
@@ -467,6 +487,7 @@
           </div>
         {/each}
       {/if}
+      {@render more()}
     </div>
   {/if}
 </section>

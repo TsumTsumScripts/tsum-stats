@@ -595,6 +595,9 @@ tr.fresh td { animation: fresh 2.4s ease-out; }
 .sort-btn.asc { color: var(--ink); border-color: var(--score); background: color-mix(in srgb, var(--score) 28%, var(--well)); }
 .sort-btn.desc { color: var(--ink); border-color: var(--coin); background: color-mix(in srgb, var(--coin) 28%, var(--well)); }
 .grid.list { display: block; }
+/* Under the cards drawn so far: the count and Show more (sections/Catalog.svelte, PAGE). */
+.cat-more { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; padding: 12px 0; }
+.grid.list .cat-more { margin-top: 12px; }
 .list-wrap { padding: 4px 8px; overflow-x: auto; container-type: inline-size; }
 .tsum-list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tsum-list th { text-align: left; font-size: 12px; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--panel-edge); }
