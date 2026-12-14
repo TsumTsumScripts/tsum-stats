@@ -372,7 +372,8 @@
 
   /** The fewest rounds a Tsum needs in the filter to be ranked: MIN_ROUNDS unless set, 0 for any. */
   const minRounds = $derived(filter.minRounds === '' ? MIN_ROUNDS : Math.max(0, Math.floor(Number(filter.minRounds)) || 0));
-  const ranked = t => t.rounds >= minRounds;
+  // By every level's rounds, whatever level a row shows (lib/topLevel.js: allRounds).
+  const ranked = t => (t.allRounds ?? t.rounds) >= minRounds;
   /**
    * Whether the per-Tsum figures (the Tsum table, the efficiency chart, Head to
    * head) show each Tsum at its highest skill level with MIN_ROUNDS rounds
@@ -392,11 +393,13 @@
   const tsumRows = $derived.by(() => {
     if (!summary) return [];
     const s = summary;
-    // Shares are of every round in the filter, whatever level a row shows.
+    // Shares are a Tsum's every round over every round in the filter, whatever level a row shows.
     const total = s.tsums.reduce((n, t) => n + (t.coins ?? 0), 0);
     const medalTotal = s.medals.tsums.reduce((n, t) => n + (t.coins ?? 0), 0);
-    const medalsOf = new Map(perTsum.medals.map(t => [t.tsum, {...t, share: medalTotal ? (t.coins ?? 0) / medalTotal : null}]));
-    return perTsum.tsums.map(t => ({...t, name: nameOf(t.tsum) || 'Not identified', share: total ? (t.coins ?? 0) / total : null,
+    const coinsOf = new Map(s.tsums.map(t => [t.tsum, t.coins ?? 0]));
+    const medalCoinsOf = new Map(s.medals.tsums.map(t => [t.tsum, t.coins ?? 0]));
+    const medalsOf = new Map(perTsum.medals.map(t => [t.tsum, {...t, share: medalTotal ? (medalCoinsOf.get(t.tsum) ?? 0) / medalTotal : null}]));
+    return perTsum.tsums.map(t => ({...t, name: nameOf(t.tsum) || 'Not identified', share: total ? (coinsOf.get(t.tsum) ?? 0) / total : null,
       m: medalsOf.get(t.tsum), players: playersOf.get(t.tsum) ?? null}));
   });
   /** Said under the per-Tsum figures: which level each Tsum's are of. */
@@ -674,7 +677,7 @@
         <HeadToHead rows={tsumRows} {picked} coins={filter.coins} nameOf={nameAtLevel} {colorOf} {focusOn} {dropTsum} approx={Boolean(summary.global)} />
       {/if}
       <div class="panel-head versus-head">
-        <div><h3>Per day</h3></div>
+        <div><h3>Per day</h3>{#if atTop}<div class="sub">every skill level together</div>{/if}</div>
         <Seg sm label="Measure" value={compareMv} onpick={v => setView('compare', v)}
           options={[...rateOpts(), ...(coinMode() && comparesMedals ? [['medals', 'Medals/h']] : []), ['avg', 'Average'], ['total', 'Total'], ['rounds', 'Rounds']]} />
       </div>

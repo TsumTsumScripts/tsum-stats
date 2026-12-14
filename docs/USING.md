@@ -393,8 +393,9 @@ row is of, the efficiency chart and Head to head name it (*Mickey · skill 7*),
 and a Tsum with no level at 50 rounds shows every level together (*All
 levels*). The table's *Skill level* switch, *Highest with 50+* or *All
 levels*, is kept per browser; with levels ticked in the rail, those levels
-are shown together instead. The KPI tiles, the shares and the per-day,
-items, chains and spread charts still count every round. The summary carries
+are shown together instead. The KPI tiles, the shares, *Min rounds per
+Tsum* (a Tsum's rounds over every level) and the per-day (Head to head's
+too), items, chains and spread charts still count every round. The summary carries
 the per-level rows as `tsumLevels` (and `medals.tsumLevels`), beside `tsums`;
 `ui/src/lib/topLevel.js` picks the level.
 
@@ -644,7 +645,10 @@ nothing is left out of them. Stats keeps every round.
   API) can pick one level 1 to 10 instead, or *All skill levels* (`all`) for
   every level together; with several levels mixed, each breakdown says so.
   *By skill level* and its chart always show every level, the one shown
-  marked *shown*, and the rank in the header is among the Tsums at that level.
+  marked *shown*. The rank in the header and the *vs all Tsums* beside it are
+  among the Tsums' rounds at that level (both say *at skill 7*); the share of
+  rounds is of every level's. *Open in Stats* carries a level only when one
+  is picked here, since Stats shows each Tsum at its highest by itself.
 - **Header:** where the Tsum ranks by expected coins an hour (medals an hour
   in Medals) among the Tsums in the same filter, that against all of them together, its share of your rounds, and, from the
   newest Tsum list for the build, its level, skill and boxes to max.

@@ -83,7 +83,10 @@
   let typeChoices = $state.raw([]);
   /** The Tsum's skill levels (1–10) in the filter, without one picked: the select's choices. */
   let skillChoices = $state.raw([]);
-  /** The level the default ('' picked) resolved to: the Tsum's highest with MIN_ROUNDS rounds; '' when none has them. */
+  /**
+   * The level the default ('' picked) is: the Tsum's highest with MIN_ROUNDS rounds; '' when none has them.
+   * Worked out whenever every level is loaded, and kept while one level is picked, for the picker's label.
+   */
   let autoSkill = $state('');
   /** With autoSkill, the Tsum's figures over every level, for By skill level and its chart; else null. */
   let allDetail = $state.raw(null);
@@ -152,6 +155,8 @@
 
   function set(patch) {
     const push = 'id' in patch && patch.id !== filter.id;
+    // Another Tsum's default level is its own: not known until its figures load.
+    if (push) autoSkill = '';
     Object.assign(filter, patch);
     onStateChange({...filter}, {push});
     load();
@@ -166,7 +171,7 @@
       return;
     }
     // The best rounds are of the level shown, which the detail works out.
-    loadDetail().then(loadBest);
+    loadDetail().then(current => { if (current) loadBest(); });
     loadOwned();
   }
 
@@ -182,19 +187,17 @@
       const params = {...filterParams(), id: filter.id, target: target ?? '', tz: -new Date().getTimezoneOffset()};
       const picked = filter.skill === 'all' ? '' : filter.skill;
       let d = await api('tsum', {...params, skill: picked});
-      if (mine !== seq.detail) return;
-      let all = null, auto = '';
+      if (mine !== seq.detail) return false;
+      let all = null, auto = autoSkill;
       if (!picked) {
         const known = d.settings.filter(r => r.setting === 'skillLevel' && /^([1-9]|10)$/.test(r.key));
         skillChoices = known.map(r => r.key).sort((a, b) => a - b);
-        if (!filter.skill) {
-          auto = topLevels(known.map(r => ({tsum: filter.id, skill: r.key, rounds: r.rounds}))).get(filter.id) ?? '';
-          // Every round at that level already: the figures are the same.
-          if (auto && known.find(r => r.key === auto).rounds !== d.summary.totals.rounds) {
-            all = d;
-            d = await api('tsum', {...params, skill: auto});
-            if (mine !== seq.detail) return;
-          }
+        auto = topLevels(known.map(r => ({tsum: filter.id, skill: r.key, rounds: r.rounds}))).get(filter.id) ?? '';
+        // Every round at that level already: the figures are the same.
+        if (!filter.skill && auto && known.find(r => r.key === auto).rounds !== d.summary.totals.rounds) {
+          all = d;
+          d = await api('tsum', {...params, skill: auto});
+          if (mine !== seq.detail) return false;
         }
       }
       detail = d;
@@ -203,6 +206,7 @@
       error = '';
       // The skill types to pick from are this Tsum's, kept while one is picked.
       if (!filter.skillType) typeChoices = d.skillTypes.map(r => r.key);
+      return true;
     } catch (e) {
       if (mine === seq.detail) error = `Could not load: ${e.message}`;
     } finally {
@@ -291,8 +295,11 @@
     const rated = detail.field.filter(t => t.tsum && rateOf(t) !== null && (t.rounds >= MIN_ROUNDS || t.tsum === filter.id))
       .sort((a, b) => rateOf(b) - rateOf(a));
     const i = rated.findIndex(t => t.tsum === filter.id);
-    const rounds = detail.field.reduce((n, t) => n + t.rounds, 0);
+    // Its share of the rounds is of every level's, when the figures are of its default level.
+    const field = (allDetail ?? detail).field;
+    const rounds = field.reduce((n, t) => n + t.rounds, 0);
     const mine = detail.field.find(t => t.tsum === filter.id);
+    const mineAll = field.find(t => t.tsum === filter.id);
     const coins = detail.field.reduce((n, t) => n + (t.rateCoins ?? 0), 0);
     const secs = detail.field.reduce((n, t) => n + (t.rateSeconds ?? 0), 0);
     const all = medals ? (secs ? coins / secs : null) : expRate(sumExp(detail.field));
@@ -300,7 +307,7 @@
     return {
       rank: i < 0 ? null : i + 1, of: rated.length, all, medals,
       vsAll: all && own != null ? own / all - 1 : null,
-      share: rounds && mine ? mine.rounds / rounds : null,
+      share: rounds && mineAll ? mineAll.rounds / rounds : null,
     };
   });
 
@@ -443,7 +450,9 @@
   let page = $state();
 
   const statsLink = $derived(`#/stats?${new URLSearchParams(Object.entries({tsum: filter.id, days: filter.days, coins: filter.coins, net: filter.net,
-    device: filter.device, skillType: filter.skillType, build: filter.build, skill: shownSkill}).filter(([, v]) => v))}`);
+    device: filter.device, skillType: filter.skillType, build: filter.build,
+    // Only a level picked here: the Stats page shows each Tsum at its highest by itself.
+    skill: /^\d+$/.test(filter.skill) ? filter.skill : ''}).filter(([, v]) => v))}`);
 
   onMount(() => {
     Object.assign(filter, blank(), initial);
@@ -496,7 +505,7 @@
           {#if standing?.vsAll !== null && standing?.vsAll !== undefined}
             <span class="fact" class:up={standing.vsAll > 0} class:down={standing.vsAll < 0}
               title="Against all {whose === 'your' ? 'your ' : ''}{standing.medals ? 'medal ' : ''}Tsums together, {standing.medals ? `${fmt(standing.all * 3600)} medals/h` : `${fmt(standing.all * 3600)} expected coins/h`}">
-              <b>{standing.vsAll > 0 ? '+' : ''}{pct(standing.vsAll)}</b> vs all {standing.medals ? 'medal ' : ''}Tsums
+              <b>{standing.vsAll > 0 ? '+' : ''}{pct(standing.vsAll)}</b> vs all {standing.medals ? 'medal ' : ''}Tsums{shownSkill ? ` at skill ${shownSkill}` : ''}
             </span>
           {/if}
           {#if standing?.share}<span class="fact"><b>{pct(standing.share)}</b> of {whose} {standing.medals ? "medal Tsums' " : ''}rounds</span>{/if}
@@ -543,8 +552,8 @@
         {/if}
         {#if skillOptions.length > 1 || filter.skill || autoSkill}
           <select class="search" aria-label="Skill level" title="The skill level the figures are of. By default the Tsum's highest with {MIN_ROUNDS}+ rounds in the filter, so a Tsum is shown as it plays now; one level compares the breakdowns like with like, so a level-up is not taken for a better setting" value={filter.skill} onchange={e => set({skill: e.target.value})}>
-            <option value="">{autoSkill ? `Skill ${autoSkill} (highest)` : `All levels (none ${fmt(MIN_ROUNDS)}+)`}</option>
-            {#if autoSkill || filter.skill === 'all'}<option value="all">All skill levels</option>{/if}
+            <option value="">{autoSkill ? `Skill ${autoSkill} (highest)` : filter.skill ? `Highest with ${fmt(MIN_ROUNDS)}+` : `All levels (none ${fmt(MIN_ROUNDS)}+)`}</option>
+            {#if autoSkill || filter.skill}<option value="all">All skill levels</option>{/if}
             {#each skillOptions as k (k)}<option value={k}>Skill {k}</option>{/each}
           </select>
         {/if}

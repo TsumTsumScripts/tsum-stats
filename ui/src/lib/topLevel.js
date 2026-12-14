@@ -25,7 +25,9 @@ export function topLevels(levels) {
 /**
  * A summary's stat set ({tsums, tsumLevels}) with each Tsum's row at the
  * level top gives it (topLevels), else its every-level row. Each row gets
- * `level`: the level it is of, or null for every level together. A set
+ * `level`: the level it is of, or null for every level together, and
+ * `allRounds`: the Tsum's rounds over every level, which a rounds cut and a
+ * share go by, so a row is kept or dropped whatever level it shows. A set
  * without tsumLevels (an older server) keeps its rows, each null.
  */
 export function atTopLevel(set, top) {
@@ -33,7 +35,7 @@ export function atTopLevel(set, top) {
   return (set?.tsums ?? []).map(t => {
     const level = top.get(t.tsum);
     const row = level === undefined ? undefined : byKey.get(`${t.tsum}\u001f${level}`);
-    return row ? {...row, level} : {...t, level: null};
+    return row ? {...row, level, allRounds: t.rounds} : {...t, level: null, allRounds: t.rounds};
   });
 }
 

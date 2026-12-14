@@ -1461,7 +1461,10 @@ cells' rounds.
   `daily`, `dailyTsums`, `mix` and `chains` (each by the cells' `skill` as
   text, `''` for -1; chains from the cells' `scan` and `chain`), and the
   `medals` set's totals, Tsums and `dailyTsums` (its medals per day and
-  Tsum, for Head to head). `refiled` (`skillfix.go: Refiled`): the kept
+  Tsum, for Head to head). `tsumLevels` (and `medals.tsumLevels`): the same
+  per-Tsum rows per Tsum and the cells' `skill` as text (`''` for -1), each
+  with its `skill`, its spreads from its own bins, so the page can show each
+  Tsum at its highest level with 50 rounds (`ui/src/lib/topLevel.js`). `refiled` (`skillfix.go: Refiled`): the kept
   cells whose `stated` is not their `skill`, as `{tsum, from, to, rounds}`
   with the levels as text, by Tsum, then `from`, then `to`; the same list
   with and without `levels=recorded`. Every group's expected net coins
