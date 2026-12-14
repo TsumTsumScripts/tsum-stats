@@ -509,7 +509,8 @@ How it is put together:
   with *Reset* beside it and the jump menu under it. A **Filters** button at
   the bottom right, with the number set, opens the filters as a sheet from the
   bottom; it ends in *Show N rounds*, which closes it (so does a tap on the
-  page above it, ✕ or Esc). On a phone the top bar is one row: EN/JP, the
+  page above it, ✕, Esc or the phone's Back, and the filters set in it
+  stay). On a phone the top bar is one row: EN/JP, the
   theme, Contribute and Website are in its **⋯** menu. The top bar is sticky
   everywhere but on a phone. Its device chip
   names the one device and what it is doing, or counts several (*2/3 online ·

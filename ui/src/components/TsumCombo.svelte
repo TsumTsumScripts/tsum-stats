@@ -38,6 +38,8 @@
     } else if (e.key === 'Enter') {
       if (!take(open && active >= 0 ? shown[active].value : text.trim())) open = false;
     } else if (e.key === 'Escape') {
+      // An open list takes the Esc: what it is in (the filters sheet) closes on the next one.
+      if (open && shown.length) e.preventDefault();
       open = false;
     }
   }

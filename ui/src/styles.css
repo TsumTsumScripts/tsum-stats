@@ -379,6 +379,7 @@ html.sheet-open { overflow: hidden; }
 .sheet-head { position: relative; display: flex; align-items: center; gap: 12px; padding: 18px 16px 8px; }
 .sheet-grip { position: absolute; top: 7px; left: 50%; width: 44px; height: 5px; margin-left: -22px; border-radius: 3px; background: var(--faint); opacity: .6; }
 .sheet-head h2 { flex: 1; margin: 0; font-size: 20px; }
+.sheet-head h2:focus:not(:focus-visible) { outline: none; }
 .sheet-reset { color: var(--link); font-weight: 800; text-decoration: underline; padding: 8px 4px; }
 .sheet-close { min-width: 40px; min-height: 36px; }
 .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 14px; }

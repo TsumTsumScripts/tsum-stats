@@ -9,7 +9,7 @@
      items (devices), primary stat, game; the script's settings and the rare
      ones (dates, min rounds, outliers) are folded, each fold saying what is set. -->
 <script>
-  import {tick} from 'svelte';
+  import {tick, untrack} from 'svelte';
   import {popup} from '../../lib/popup.js';
   import DaysBox from '../../components/DaysBox.svelte';
   import Seg from '../../components/Seg.svelte';
@@ -64,6 +64,17 @@
     customOpen = false;
     set({days: v, from: '', to: ''});
   }
+  // Back to a usual range from outside the custom box (Reset, a chip's ×, Back): the box closes.
+  // From inside it (its days box typed 30), it stays open.
+  let customEdit = false;
+  $effect(() => {
+    const {days, from, to} = filter;
+    const preset = TIMES.includes(days) && !from && !to;
+    untrack(() => {
+      if (preset && !customEdit) customOpen = false;
+      customEdit = false;
+    });
+  });
 
   // What the folds hold, said on them while they are closed.
   const scriptSet = $derived([
@@ -80,23 +91,26 @@
    * Opens the panel at one filter (a chip's key): its fold opened, scrolled into view and focused.
    */
   export async function openField(key) {
-    open = true;
+    // Wide, the fields are on screen already: nothing to open (an open flag there would outlive it).
+    if (!wide) open = true;
     await tick();
     const field = rail?.querySelector(`[data-f~="${key}"]`);
     if (!field) return;
     for (let d = field.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
     if (field.matches('details')) field.open = true;
     field.scrollIntoView({block: 'nearest'});
-    field.querySelector('input, select, summary, button')?.focus({preventScroll: true});
+    // The option in force first (a pressed one), else the field's first control.
+    (field.querySelector('[aria-pressed="true"]') ?? field.querySelector('input, select, summary, button'))?.focus({preventScroll: true});
   }
 
   // Editing a date turns the rolling range into fixed dates; clearing both is all time.
   function dates(from, to) {
+    customEdit = true;
     set(from || to ? {days: '', from, to} : {days: 'all', from: '', to: ''});
   }
   // A rolling range in place of the dates.
   function rolling(days) {
-    if (days !== filter.days || filter.from || filter.to) set({days, from: '', to: ''});
+    if (days !== filter.days || filter.from || filter.to) { customEdit = true; set({days, from: '', to: ''}); }
   }
   // Ticking devices narrows the stats to them; none ticked is every device. Skill types and item sets likewise.
   const toggleIn = (key, list, v, on) => set({[key]: (on ? [...list, v] : list.filter(x => x !== v)).join(',')});
@@ -149,6 +163,8 @@
     mq.addEventListener('change', update);
     return () => mq.removeEventListener('change', update);
   });
+  // Wide, there is no sheet: one open while narrowing closes (and gives its history entry back).
+  $effect(() => { if (wide) open = false; });
   $effect(() => {
     document.documentElement.style.setProperty('--rail-h', wide ? '0px' : `${railH}px`);
   });
@@ -158,6 +174,72 @@
     document.documentElement.classList.toggle('sheet-open', on);
     return () => document.documentElement.classList.remove('sheet-open');
   });
+
+  /*
+   * The sheet is a modal: open, focus goes into it and the page behind is inert; closed, focus goes back
+   * to what opened it (the Filters button). It is a history entry of its own, so a phone's Back closes
+   * it rather than leaving the page: opening pushes a marker (the same link); closing by its buttons,
+   * the backdrop, Esc or widening goes back over it, if it is still the current entry (picking a Tsum
+   * pushes an entry of its own, which then stays as Back's undo of the pick). The filters set in the
+   * sheet were written onto the marker's link (App.svelte's writeHash replaces the link and keeps the
+   * state), so on the way back that link is put on the entry under it: closing never undoes a filter.
+   */
+  const sheetOn = $derived(open && !wide);
+  let fab = $state();
+  let opener = null;
+  /** @type {{id: string, href: string} | null} the marker entry while it is in history above the page's. */
+  let mark = null;
+  function openSheet(e) {
+    opener = e?.currentTarget ?? null;
+    open = true;
+  }
+  $effect(() => {
+    if (!sheetOn) return;
+    untrack(() => {
+      const id = Math.random().toString(36).slice(2, 10);
+      history.pushState({...history.state, gapSheet: id}, '', location.href);
+      mark = {id, href: location.href};
+    });
+    return () => {
+      const m = mark;
+      mark = null;
+      if (m && history.state?.gapSheet === m.id) {
+        const href = location.href;
+        addEventListener('popstate', () => { if (location.href !== href) history.replaceState(history.state, '', href); }, {once: true});
+        history.back();
+      }
+      const back = opener?.isConnected && opener.offsetParent ? opener : null;
+      opener = null;
+      tick().then(() => {
+        const target = back ?? fab;
+        if (target && (document.activeElement === document.body || !document.activeElement)) target.focus();
+      });
+    };
+  });
+  // The marker's link follows the filters while it is the current entry.
+  $effect(() => {
+    JSON.stringify(filter);
+    if (mark && history.state?.gapSheet === mark.id) mark.href = location.href;
+  });
+  // Back (or a phone's Back) while the sheet is open closes it; off the marker, the page keeps the sheet's filters.
+  function onPop() {
+    const m = mark;
+    if (!m) return;
+    mark = null;
+    open = false;
+    if (history.state?.gapSheet !== m.id && location.href !== m.href) history.replaceState(history.state, '', m.href);
+  }
+  /** use:modal on the sheet: everything else on the page inert while it is open, and focus on its heading. */
+  function modal(node) {
+    const made = [];
+    for (let n = node; n.parentElement && n !== document.body; n = n.parentElement) {
+      for (const s of n.parentElement.children) {
+        if (s !== n && !s.inert) { s.inert = true; made.push(s); }
+      }
+    }
+    node.querySelector('h2')?.focus({preventScroll: true});
+    return {destroy() { for (const s of made) s.inert = false; }};
+  }
 
   /**
    * The bar's line: everything in force, in words; what differs from the default is marked (set).
@@ -178,7 +260,9 @@
   const itemsRest = $derived(itemChoices.filter(c => !itemsTop.includes(c)));
 </script>
 
-<svelte:document onkeydown={e => { if (e.key === 'Escape') open = false; }} />
+<!-- Esc closes the sheet, unless something in it used it first (the Tsums box closing its suggestions). -->
+<svelte:document onkeydown={e => { if (e.key === 'Escape' && !e.defaultPrevented) open = false; }} />
+<svelte:window onpopstate={onPop} />
 
 {#snippet checklist(summary, items)}
   <details class="devices">
@@ -336,13 +420,13 @@
   <div class="panel rail-panel">
     <div class="rail-head">
       <!-- Narrow: the filters in force as one line, a tap opens them. -->
-      <button type="button" class="rail-line" aria-haspopup="dialog" aria-expanded={String(open)} title="Change the filters" onclick={() => (open = true)}>
+      <button type="button" class="rail-line" aria-haspopup="dialog" aria-expanded={String(open)} title="Change the filters" onclick={openSheet}>
         <span class="sub">Showing</span>
         {#each line as part, i (i)}{#if i}<span class="sep" aria-hidden="true">{' · '}</span>{/if}<span class:set={part.set}>{part.text}</span>{/each}
       </button>
       <!-- Wide: the same as chips over the column. -->
       <div class="chips">
-        {#each chips as c (c.label)}
+        {#each chips as c (`${c.key}=${c.label}`)}
           <span class="chip" class:set={c.clear}>
             <button type="button" class="chip-open" title="Change this filter" onclick={() => openField(c.key)}>{c.label}</button>
             {#if c.clear}<button type="button" class="chip-x" title="Remove this filter" aria-label="Remove {c.label}" onclick={c.clear}>×</button>{/if}
@@ -354,9 +438,6 @@
     {#if wide}
       <div class="rail-body" id="rail-body">
         {@render fields()}
-        <div class="filter-actions">
-          <button type="button" class="btn" onclick={reset}>Reset</button>
-        </div>
       </div>
     {/if}
     <nav class="jump" aria-label="Stats sections" bind:this={nav}>
@@ -366,17 +447,17 @@
     </nav>
   </div>
   {#if !wide && !open}
-    <button type="button" class="btn primary filters-fab" aria-haspopup="dialog" onclick={() => (open = true)}>
+    <button type="button" class="btn primary filters-fab" aria-haspopup="dialog" bind:this={fab} onclick={openSheet}>
       Filters{#if setCount}<span class="count" aria-label="{setCount} set">{setCount}</span>{/if}</button>
   {/if}
   {#if !wide && open}
     <!-- The sheet: in the top layer (lib/popup.js), over a backdrop that closes it. -->
-    <div class="sheet-layer" use:popup role="presentation">
+    <div class="sheet-layer" use:popup use:modal role="presentation">
       <div class="sheet-backdrop" role="presentation" onclick={() => (open = false)}></div>
       <div class="rail-body sheet" id="rail-body" role="dialog" aria-modal="true" aria-label="Filters">
         <div class="sheet-head">
           <span class="sheet-grip" aria-hidden="true"></span>
-          <h2>Filters</h2>
+          <h2 tabindex="-1">Filters</h2>
           {#if resettable}<button type="button" class="linkish sheet-reset" title="Every filter back to its default (the primary stat stays)" onclick={reset}>Reset</button>{/if}
           <button type="button" class="btn quiet sheet-close" aria-label="Close" title="Close (Esc)" onclick={() => (open = false)}>✕</button>
         </div>
