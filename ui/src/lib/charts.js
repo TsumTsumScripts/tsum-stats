@@ -354,7 +354,15 @@ function tsumAxis(f, rows, y, ctx) {
   lab.each(function (t) { portrait(d3.select(this), t.tsum, ctx.nameOf(t.tsum), r, -r - 6, 0); });
   const maxChars = Math.max(6, Math.floor((f.margin - 2 * r - 20) / 7));
   lab.append('text').attr('x', -2 * r - 12).attr('dy', '0.35em').attr('text-anchor', 'end').attr('class', 'tick-label')
-    .text(t => { const n = ctx.nameOf(t.tsum) || 'Not identified'; return n.length > maxChars ? n.slice(0, maxChars - 1) + '…' : n; });
+    .text(t => shorten(ctx.nameOf(t.tsum) || 'Not identified', maxChars));
+}
+
+/** A name cut to max characters; a level it ends with (· SL6) stays whole and the name gives way. */
+function shorten(n, max) {
+  if (n.length <= max) return n;
+  const m = n.match(/^(.*?)( · SL\d+)$/);
+  if (!m || m[2].length + 4 > max) return n.slice(0, max - 1) + '…';
+  return m[1].slice(0, max - m[2].length - 1).trimEnd() + '…' + m[2];
 }
 
 function drawRate(container, tsums, ctx, metric) {
@@ -598,7 +606,9 @@ function drawRanked(container, data, keyOf, label, metric) {
   const h = groups.length * rowH;
   const y = d3.scaleBand().domain(groups.map(s => s.key)).range([0, h]).padding(stacked ? 0.1 : 0.2);
   const barH = y.bandwidth() - top;
-  const x = d3.scaleLinear().domain([0, d3.max(groups, m.get)]).nice().range([0, inner.w]);
+  // Expected coins an hour, item costs taken off, can be below nothing: those bars run left of 0.
+  const x = d3.scaleLinear().domain([Math.min(0, d3.min(groups, m.get)), Math.max(0, d3.max(groups, m.get))]).nice().range([0, inner.w]);
+  const x0 = x(0);
   g.append('g').attr('class', 'grid').attr('transform', `translate(0,${h})`).call(d3.axisBottom(x).ticks(5).tickSize(-h).tickFormat(''));
   g.append('g').attr('class', 'axis').attr('transform', `translate(0,${h})`)
     .call(d3.axisBottom(x).ticks(Math.max(2, Math.floor(inner.w / 80))).tickFormat(v => compact.format(v)).tickSizeOuter(0));
@@ -608,9 +618,11 @@ function drawRanked(container, data, keyOf, label, metric) {
     [b(fmtRate(s.secs ? s.rateCoins / s.secs : null)), ` ${U}/s`],
     ...(s.expSeconds ? [[b(fmt((s.expCoins / s.expSeconds) * 3600)), ' expected coins/h']] : [])]);
   rows.append('rect').attr('x', -left).attr('width', inner.w + left + 60).attr('height', y.bandwidth()).attr('fill', 'transparent');
-  rows.append('rect').attr('y', top).attr('height', barH).attr('width', s => Math.max(2, x(m.get(s))))
+  rows.append('rect').attr('y', top).attr('height', barH)
+    .attr('x', s => Math.min(x0, x(m.get(s)))).attr('width', s => Math.max(2, Math.abs(x(m.get(s)) - x0)))
     .attr('rx', Math.min(4, barH / 2)).attr('fill', css(U === 'medals' && metric !== 'exp' ? '--medal' : '--coin'));
-  rows.append('text').attr('x', s => x(m.get(s)) + 6).attr('y', top + barH / 2).attr('dy', '0.35em').attr('class', 'value-label')
+  // A figure goes right of its bar, or right of 0 for a bar below nothing, never into the names.
+  rows.append('text').attr('x', s => Math.max(x0, x(m.get(s))) + 6).attr('y', top + barH / 2).attr('dy', '0.35em').attr('class', 'value-label')
     .text(s => m.fmt(m.get(s)));
   const maxChars = Math.max(8, Math.floor(((stacked ? inner.w + 60 : left) - 12) / 7));
   rows.append('text').attr('x', stacked ? 0 : -8).attr('y', stacked ? 12 : y.bandwidth() / 2).attr('dy', stacked ? null : '0.35em')
@@ -885,6 +897,14 @@ function drawBonusTsums(container, bonus, ctx) {
  * the rest. Levels with fewer than few rounds are left out. Skill levels are
  * ordered, so they are one hue, lightest for the lowest.
  */
+/**
+ * One hue per skill level, cool to warm as the level rises, the same for a level
+ * on every Tsum and in every theme, and far enough apart to tell side by side
+ * on light and dark panels. A level past the list, or one not recorded, is grey.
+ */
+const LEVEL_COLORS = ['#3d7bff', '#17b6c9', '#3cb853', '#d9a400', '#ff7a1a', '#ec2f6c', '#a35bff', '#8d6e63', '#5d6bd6'];
+const levelColor = skill => LEVEL_COLORS[Number(skill) - 1] ?? '#8a8f98';
+
 export function drawSkillSpread(container, bins, hist, few = 20) {
   const f = frame(container, {top: 16, right: 16, bottom: 26, left: 44});
   const {g, inner} = f;
@@ -895,10 +915,7 @@ export function drawSkillSpread(container, bins, hist, few = 20) {
   if (skills.length < 2) return empty(f, 'Needs two skill levels with 20 rounds or more');
   const froms = [...new Set(bins.map(bn => bn.from))].sort((a, c) => a - c);
   const steps = d3.range(froms[0], froms.at(-1) + w, w);
-  const tone = css(U === 'medals' ? '--medal' : '--coin');
-  const shade = d3.interpolateLab(d3.interpolateLab(css('--chart-track'), tone)(0.35), tone);
-  const colorOf = (s, i) => shade(skills.length === 1 ? 1 : i / (skills.length - 1));
-  const lines = skills.map((s, i) => ({...s, color: colorOf(s, i), pts: steps.map(from => ({from, n: s.at.get(from) || 0, share: (s.at.get(from) || 0) / s.total}))}));
+  const lines = skills.map(s => ({...s, color: levelColor(s.skill), pts: steps.map(from => ({from, n: s.at.get(from) || 0, share: (s.at.get(from) || 0) / s.total}))}));
   const x = d3.scaleLinear().domain([steps[0], steps.at(-1) + w]).range([0, inner.w]);
   const y = d3.scaleLinear().domain([0, d3.max(lines, l => d3.max(l.pts, p => p.share))]).nice().range([inner.h, 0]);
   g.append('g').attr('class', 'grid').call(d3.axisLeft(y).ticks(5).tickSize(-inner.w).tickFormat(''));
@@ -907,7 +924,7 @@ export function drawSkillSpread(container, bins, hist, few = 20) {
   g.append('g').attr('class', 'axis').call(d3.axisLeft(y).ticks(5).tickFormat(v => pct(v)).tickSizeOuter(0));
   const mid = p => x(p.from + w / 2);
   for (const l of lines) {
-    g.append('path').datum(l.pts).attr('fill', 'none').attr('stroke', l.color).attr('stroke-width', 2)
+    g.append('path').datum(l.pts).attr('fill', 'none').attr('stroke', l.color).attr('stroke-width', 2.5)
       .attr('d', d3.line().x(mid).y(p => y(p.share)).curve(d3.curveMonotoneX));
   }
   // A label at each line's peak, when there are few enough lines to keep them apart.
@@ -920,7 +937,7 @@ export function drawSkillSpread(container, bins, hist, few = 20) {
       // Step up past any label already placed close by.
       while (placed.some(([px, py]) => Math.abs(px - lx) < 56 && Math.abs(py - ly) < 14)) ly -= 14;
       placed.push([lx, ly]);
-      g.append('text').attr('class', 'value-label').attr('x', lx).attr('y', ly).attr('text-anchor', 'middle').text(`Skill ${l.skill}`);
+      g.append('text').attr('class', 'value-label').attr('x', lx).attr('y', ly).attr('text-anchor', 'middle').text(`SL${l.skill}`);
     }
   }
   const range = from => (hist.cap !== null && from >= hist.cap ? `${fmt(hist.cap)} ${U} or more` : `${fmt(from)}–${fmt(from + w - 1)} ${U}`);
@@ -930,10 +947,10 @@ export function drawSkillSpread(container, bins, hist, few = 20) {
       const [mx] = d3.pointer(e);
       const i = Math.max(0, Math.min(steps.length - 1, Math.floor((x.invert(mx) - steps[0]) / w)));
       rule.attr('x1', mid({from: steps[i]})).attr('x2', mid({from: steps[i]})).style('display', null);
-      showTip([[b(range(steps[i]))], ...[...lines].reverse().map(l => [sw(l.color), `Skill ${l.skill} `, b(pct(l.pts[i].share)), ` · ${fmt(l.pts[i].n)} rounds`])], e);
+      showTip([[b(range(steps[i]))], ...[...lines].reverse().map(l => [sw(l.color), `SL${l.skill} `, b(pct(l.pts[i].share)), ` · ${fmt(l.pts[i].n)} rounds`])], e);
     })
     .on('pointerleave', () => { rule.style('display', 'none'); hideTip(); });
-  return lines.map(l => ({label: `Skill ${l.skill} · ${fmt(l.total)} rounds`, color: l.color}));
+  return lines.map(l => ({label: `SL${l.skill} · ${fmt(l.total)} rounds`, color: l.color}));
 }
 
 // ---- Catalog: how long until every Tsum is maxed, at the player's pace ----
