@@ -628,6 +628,9 @@ tr.fresh td { animation: fresh 2.4s ease-out; }
 /* The whole card is its Tsum page's link, not just the small "N rounds →" line. */
 .card { position: relative; }
 .card .played-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+/* Its titled parts (the portrait, the star, the maxed badge, cost to max) above that cover, so their tooltips show. */
+.card [title]:not(.played-link) { z-index: 1; }
+.card :is(.to-max, .next-skill) { position: relative; }
 .card:has(.played-link):hover { border-color: var(--accent-a); }
 .card .name { font-family: var(--font-display); font-weight: 800; font-size: 15px; line-height: 1.15; min-height: 2.3em;
   display: flex; align-items: center; overflow-wrap: anywhere; }
