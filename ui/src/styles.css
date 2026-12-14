@@ -365,6 +365,9 @@ section[hidden] { display: none !important; }
 :root .rail > .filters-fab.btn { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 35;
   display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; font-size: 16px; box-shadow: var(--float), var(--lift); }
 body.chart-open .rail > .filters-fab.btn { display: none; }
+/* Under the Filters button, a Stats table's pager scrolls with its table (as on phones): a sticky one
+   rode under the button, which covered Next and Last. The page's bottom padding (.page) clears the button. */
+@media (max-width: 1179px) { #stats .dt .pager { position: static; } }
 /* The sheet (in the top layer): a backdrop, and the filters rising from the bottom; its body is the one scroll. */
 html.sheet-open { overflow: hidden; }
 .sheet-layer { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0;
