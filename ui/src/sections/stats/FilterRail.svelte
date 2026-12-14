@@ -185,7 +185,9 @@
    * replaces where it would push a Tsum pick), so the marker stays the current entry. Its link follows
    * the filters set in the sheet (App.svelte's writeHash replaces the link and keeps the state), so
    * whichever way it closes, the base gets that link: closing never undoes a filter.
-   * - Closed by its buttons, the backdrop, Esc or widening: back over the marker, then the base is rewritten.
+   * - Closed by its buttons, the backdrop, Esc or widening: back over the marker, then the base is rewritten;
+   *   or, when a Tsum was picked in the sheet, the base keeps its link and the sheet's link is pushed over
+   *   it as a drill entry, so Back (and the focus bar's ←) undoes the pick as it does outside the sheet.
    * - Back while open: it closes, and the base is rewritten. Any other entry landed on (a link followed,
    *   history.go(-2)) is left as it is.
    * A marker left by a reload or a discarded tab is made a plain entry when the page loads.
@@ -193,9 +195,9 @@
   const sheetOn = $derived(open && !wide);
   let fab = $state();
   let opener = null;
-  /** @type {{id: string, href: string} | null} the marker while it is the current entry. */
+  /** @type {{id: string, href: string, tsum: string} | null} the marker while it is the current entry. */
   let mark = null;
-  /** @type {{id: string, href: string} | null} a close going back over the marker, until its popstate lands. */
+  /** @type {{id: string, href: string, picked: boolean} | null} a close going back over the marker, until its popstate lands. */
   let closing = null;
   let reopen = false;
   const plain = st => {
@@ -219,13 +221,13 @@
       const id = Math.random().toString(36).slice(2, 10);
       history.replaceState({...plain(history.state), gapSheetBase: id}, '', location.href);
       history.pushState({...plain(history.state), gapSheet: id}, '', location.href);
-      mark = {id, href: location.href};
+      mark = {id, href: location.href, tsum: JSON.stringify(filter.tsum ?? null)};
     });
     return () => {
       const m = mark;
       mark = null;
       if (m && history.state?.gapSheet === m.id) {
-        closing = {id: m.id, href: location.href};
+        closing = {id: m.id, href: location.href, picked: JSON.stringify(filter.tsum ?? null) !== m.tsum};
         history.back();
       }
       const back = opener?.isConnected && opener.offsetParent ? opener : null;
@@ -245,7 +247,12 @@
     if (closing) {
       const c = closing;
       closing = null;
-      if (history.state?.gapSheetBase === c.id) rewriteBase(c.href);
+      if (history.state?.gapSheetBase === c.id) {
+        if (c.picked && c.href !== location.href) {
+          history.replaceState(plain(history.state), '', location.href);
+          history.pushState({gapDrill: true}, '', c.href);
+        } else rewriteBase(c.href);
+      }
       if (reopen) { reopen = false; if (!wide) open = true; }
       return;
     }
