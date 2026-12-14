@@ -1,5 +1,8 @@
-<!-- The Stats rail: filters and the jump menu. Narrow, it is a bar under the
-     top bar whose filters drop down; wide, a sticky side column. On the global
+<!-- The Stats rail: filters and the jump menu. Wide (1180px and up), a sticky
+     side column. Narrower, a bar under the top bar: one line saying every filter
+     in force, and the jump menu; a Filters button in thumb reach opens the
+     filters as a sheet from the bottom (in the top layer, lib/popup.js), with
+     Reset at its top and "Show N rounds" at its foot. On the global
      site, skill levels and item sets take the place of devices, and the
      outlier ranges are coins and medals, one at a time.
      The filters are in the order they are used: Tsums, time range, skill level,
@@ -7,6 +10,7 @@
      ones (dates, min rounds, outliers) are folded, each fold saying what is set. -->
 <script>
   import {tick} from 'svelte';
+  import {popup} from '../../lib/popup.js';
   import DaysBox from '../../components/DaysBox.svelte';
   import Seg from '../../components/Seg.svelte';
   import TsumChip from '../../components/TsumChip.svelte';
@@ -97,7 +101,6 @@
   // Ticking devices narrows the stats to them; none ticked is every device. Skill types and item sets likewise.
   const toggleIn = (key, list, v, on) => set({[key]: (on ? [...list, v] : list.filter(x => x !== v)).join(',')});
   const toggleDevice = (d, on) => toggleIn('device', pickedDevices, d, on);
-  const itemsSummary = $derived(pickedItems.length > 1 ? `${pickedItems.length} item sets` : pickedItems.length ? itemsLabel(Number(pickedItems[0])) : 'Any items');
   // One debounced setter per outlier bound, so typing in two boxes keeps both.
   const setters = {};
   const setBound = k => (setters[k] ??= debounce(v => set({[k]: v}), 350));
@@ -149,29 +152,33 @@
   $effect(() => {
     document.documentElement.style.setProperty('--rail-h', wide ? '0px' : `${railH}px`);
   });
-  // Narrow, the open filters hang under the bar: --rail-room is the screen left below it, which they
-  // scroll within, so the fields past the screen's bottom stay reachable (the bar does not scroll away).
+  // The sheet holds the page still behind it: one scroll, the sheet's own.
   $effect(() => {
-    if (!open || wide || !rail) return;
-    const fit = () => {
-      const h = window.visualViewport?.height ?? innerHeight;
-      rail.style.setProperty('--rail-room', `${Math.max(200, Math.floor(h - rail.getBoundingClientRect().bottom - 12))}px`);
-    };
-    fit();
-    addEventListener('scroll', fit, {passive: true});
-    addEventListener('resize', fit);
-    window.visualViewport?.addEventListener('resize', fit);
-    return () => {
-      removeEventListener('scroll', fit);
-      removeEventListener('resize', fit);
-      window.visualViewport?.removeEventListener('resize', fit);
-    };
+    const on = open && !wide;
+    document.documentElement.classList.toggle('sheet-open', on);
+    return () => document.documentElement.classList.remove('sheet-open');
   });
+
+  /**
+   * The bar's line: everything in force, in words; what differs from the default is marked (set).
+   * Built from the same chips as the wide rail and the copied card's filter line.
+   */
+  const lower = t => (/^(Skill|Last|Tsums|Less|Incomplete|Base|Final|Net|Medals|All)\b/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+  const line = $derived([
+    {text: picked.length > 2 ? `${picked.length} Tsums` : picked.length ? picked.map(nameOf).join(' vs ') : 'all Tsums', set: picked.length > 0},
+    ...chips.filter(c => c.kind === 'time').map(c => ({text: lower(c.label), set: Boolean(c.clear)})),
+    ...(chips.some(c => c.key === 'skill') ? [] : [{text: 'highest skill level', set: false}]),
+    ...chips.filter(c => !c.kind).map(c => ({text: lower(c.label), set: true})),
+    ...(chips.some(c => c.kind === 'basis') ? chips.filter(c => c.kind === 'basis').map(c => ({text: lower(c.label), set: true})) : [{text: 'base coins', set: false}]),
+  ]);
+
+  // The item sets as toggles: the most played few, the rest behind More.
+  const ITEMS_SHOWN = 4;
+  const itemsTop = $derived(itemChoices.filter((c, i) => i < ITEMS_SHOWN || pickedItems.includes(String(c.items))));
+  const itemsRest = $derived(itemChoices.filter(c => !itemsTop.includes(c)));
 </script>
 
-<svelte:document
-  onclick={e => { if (rail && !rail.contains(e.target) && !e.target.closest?.('[popover]')) open = false; }}
-  onkeydown={e => { if (e.key === 'Escape') open = false; }} />
+<svelte:document onkeydown={e => { if (e.key === 'Escape') open = false; }} />
 
 {#snippet checklist(summary, items)}
   <details class="devices">
@@ -180,22 +187,7 @@
   </details>
 {/snippet}
 
-<aside class="rail" class:open aria-label="Filters and sections" bind:this={rail} bind:offsetHeight={railH}>
-  <div class="panel rail-panel">
-    <div class="rail-head">
-      <button type="button" class="btn rail-toggle" aria-expanded={String(open)} aria-controls="rail-body" onclick={() => (open = !open)}>
-        Filters{#if setCount}<span class="count" aria-label="{setCount} set">{setCount}</span>{/if}</button>
-      <div class="chips">
-        {#each chips as c (c.label)}
-          <span class="chip" class:set={c.clear}>
-            <button type="button" class="chip-open" title="Change this filter" onclick={() => openField(c.key)}>{c.label}</button>
-            {#if c.clear}<button type="button" class="chip-x" title="Remove this filter" aria-label="Remove {c.label}" onclick={c.clear}>×</button>{/if}
-          </span>
-        {/each}
-      </div>
-      {#if resettable}<button type="button" class="linkish rail-reset" title="Every filter back to its default (the primary stat stays)" onclick={reset}>Reset</button>{/if}
-    </div>
-    <div class="rail-body" id="rail-body">
+{#snippet fields()}
       <div class="filters">
         <div class="field span-all" data-f="tsum">
           <label for="f-tsum" title="Pick one Tsum to focus on it, or several to compare them head to head">Tsums</label>
@@ -229,25 +221,31 @@
         {/if}
         {#if globalSite}
           {#if itemChoices.length}
-            <div class="field devices-field span-all" data-f="items" title="Tick one or more item sets to count only rounds played with them">Items used
-              {#snippet itemItems()}
-                {#each itemChoices as c (c.items)}
-                  <label title={itemsLabel(c.items)}><input type="checkbox" checked={pickedItems.includes(String(c.items))}
-                    onchange={e => toggleIn('items', pickedItems, String(c.items), e.target.checked)}><span class="device-name">{itemsLabel(c.items)}</span><span class="sub">{c.rounds === null ? '' : fmt(c.rounds)}</span></label>
-                {/each}
+            <!-- Toggles, no list to scroll: the most played sets, the rest under More. -->
+            <div class="field span-all" data-f="items" title="Pick one or more item sets to count only rounds played with them; none is any">Items used
+              {#snippet itemToggle(c)}
+                <button type="button" class="pick" aria-pressed={String(pickedItems.includes(String(c.items)))} title={c.rounds === null ? '' : `${fmt(c.rounds)} rounds`}
+                  onclick={() => toggleIn('items', pickedItems, String(c.items), !pickedItems.includes(String(c.items)))}>{itemsLabel(c.items)}</button>
               {/snippet}
-              {@render checklist(itemsSummary, itemItems)}
+              <div class="picks">
+                {#each itemsTop as c (c.items)}{@render itemToggle(c)}{/each}
+              </div>
+              {#if itemsRest.length}
+                <details class="picks-more">
+                  <summary>{itemsRest.length} more</summary>
+                  <div class="picks">{#each itemsRest as c (c.items)}{@render itemToggle(c)}{/each}</div>
+                </details>
+              {/if}
             </div>
           {/if}
         {:else if playedDevices.length}
-          <div class="field devices-field span-all" data-f="device" title="Tick one or more devices to count only their rounds">Devices
-            {#snippet deviceItems()}
+          <div class="field span-all" data-f="device" title="Pick one or more devices to count only their rounds; none is every device">Devices
+            <div class="picks">
               {#each playedDevices as d (d.device)}
-                <label title={d.device}><input type="checkbox" checked={pickedDevices.includes(d.device)}
-                  onchange={e => toggleDevice(d.device, e.target.checked)}><span class="device-name">{d.device}</span><span class="sub">{fmt(d.rounds)}</span></label>
+                <button type="button" class="pick" aria-pressed={String(pickedDevices.includes(d.device))} title="{d.device}: {fmt(d.rounds)} rounds"
+                  onclick={() => toggleDevice(d.device, !pickedDevices.includes(d.device))}>{d.device}</button>
               {/each}
-            {/snippet}
-            {@render checklist(pickedDevices.length ? `${pickedDevices.length} selected` : 'All devices', deviceItems)}
+            </div>
           </div>
         {/if}
         <!-- The two toggles share a row when there is room and stack when not. -->
@@ -332,16 +330,61 @@
           </div>
         </details>
       </div>
-      <div class="filter-actions">
-        <button type="button" class="btn" onclick={reset}>Reset</button>
-        <!-- Narrow: the panel hides the figures, so its foot says what the filter matched and closes it. -->
-        <button type="button" class="btn primary rail-done" onclick={() => (open = false)}>{rounds === null ? 'Show the figures' : `Show ${fmt(rounds)} ${rounds === 1 ? 'round' : 'rounds'}`}</button>
+{/snippet}
+
+<aside class="rail" class:open aria-label="Filters and sections" bind:this={rail} bind:offsetHeight={railH}>
+  <div class="panel rail-panel">
+    <div class="rail-head">
+      <!-- Narrow: the filters in force as one line, a tap opens them. -->
+      <button type="button" class="rail-line" aria-haspopup="dialog" aria-expanded={String(open)} title="Change the filters" onclick={() => (open = true)}>
+        <span class="sub">Showing</span>
+        {#each line as part, i (i)}{#if i}<span class="sep" aria-hidden="true">{' · '}</span>{/if}<span class:set={part.set}>{part.text}</span>{/each}
+      </button>
+      <!-- Wide: the same as chips over the column. -->
+      <div class="chips">
+        {#each chips as c (c.label)}
+          <span class="chip" class:set={c.clear}>
+            <button type="button" class="chip-open" title="Change this filter" onclick={() => openField(c.key)}>{c.label}</button>
+            {#if c.clear}<button type="button" class="chip-x" title="Remove this filter" aria-label="Remove {c.label}" onclick={c.clear}>×</button>{/if}
+          </span>
+        {/each}
       </div>
+      {#if resettable}<button type="button" class="linkish rail-reset" title="Every filter back to its default (the primary stat stays)" onclick={reset}>Reset</button>{/if}
     </div>
+    {#if wide}
+      <div class="rail-body" id="rail-body">
+        {@render fields()}
+        <div class="filter-actions">
+          <button type="button" class="btn" onclick={reset}>Reset</button>
+        </div>
+      </div>
+    {/if}
     <nav class="jump" aria-label="Stats sections" bind:this={nav}>
       {#each jumps as [id, label] (id)}
         <button type="button" aria-current={String(id === current)} onclick={() => jump(id)}>{label}</button>
       {/each}
     </nav>
   </div>
+  {#if !wide && !open}
+    <button type="button" class="btn primary filters-fab" aria-haspopup="dialog" onclick={() => (open = true)}>
+      Filters{#if setCount}<span class="count" aria-label="{setCount} set">{setCount}</span>{/if}</button>
+  {/if}
+  {#if !wide && open}
+    <!-- The sheet: in the top layer (lib/popup.js), over a backdrop that closes it. -->
+    <div class="sheet-layer" use:popup role="presentation">
+      <div class="sheet-backdrop" role="presentation" onclick={() => (open = false)}></div>
+      <div class="rail-body sheet" id="rail-body" role="dialog" aria-modal="true" aria-label="Filters">
+        <div class="sheet-head">
+          <span class="sheet-grip" aria-hidden="true"></span>
+          <h2>Filters</h2>
+          {#if resettable}<button type="button" class="linkish sheet-reset" title="Every filter back to its default (the primary stat stays)" onclick={reset}>Reset</button>{/if}
+          <button type="button" class="btn quiet sheet-close" aria-label="Close" title="Close (Esc)" onclick={() => (open = false)}>✕</button>
+        </div>
+        <div class="sheet-body">{@render fields()}</div>
+        <div class="sheet-foot">
+          <button type="button" class="btn primary rail-done" onclick={() => (open = false)}>{rounds === null ? 'Show the figures' : `Show ${fmt(rounds)} ${rounds === 1 ? 'round' : 'rounds'}`}</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 </aside>

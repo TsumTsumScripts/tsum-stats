@@ -329,11 +329,8 @@ section[hidden] { display: none !important; }
 .chip-x { color: var(--faint); font-size: 15px; line-height: 1; padding: 0 2px; }
 .chip-x:hover { color: var(--ink); }
 .chip.set { border-color: var(--accent-a); }
-/* The chips scroll sideways: a fade at the edge says there are more. */
-.rail-head .chips { mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); padding-right: 18px; }
-.rail-toggle { display: inline-flex; align-items: center; gap: 6px; }
 /* How many filters are set, on the Filters button. */
-.rail-toggle .count, .filters-fab .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+.filters-fab .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
   font: 800 12px var(--font-body); background: var(--accent-ink, #000); color: var(--accent-a, #fff); }
 .rail-reset { color: var(--link); font-weight: 800; font-size: 13px; text-decoration: underline; padding: 4px 2px; white-space: nowrap; flex: none; }
 /* The folded filters: a row that says what is set, opening on the fields. */
@@ -354,10 +351,45 @@ section[hidden] { display: none !important; }
 .chip { max-width: 100%; }
 .chip .tsum-cell { min-width: 0; }
 .chip-name { min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
-.rail-body { display: none; gap: 12px; }
-.rail.open .rail-body { display: grid; position: absolute; left: 0; right: 0; top: calc(100% + 6px); padding: 16px; border-radius: var(--radius);
-  max-height: var(--rail-room, calc(100dvh - var(--sticky-top) - var(--rail-h, 0px) - 18px)); overflow-y: auto; overscroll-behavior: contain;
-  background: linear-gradient(180deg, var(--panel-hi), var(--panel)); border: 2px solid var(--panel-edge); box-shadow: var(--float); }
+.rail-body { display: grid; gap: 12px; }
+/* Narrow: the bar's line of every filter in force (FilterRail.svelte), two lines at most; what is set away from its default in --link. */
+.rail-line { all: unset; cursor: pointer; flex: 1; min-width: 0; font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rail-line:focus-visible { outline: 3px solid var(--accent-a); border-radius: 6px; }
+.rail-line > .sub { font-weight: 700; margin-right: 4px; }
+.rail-line > .set { color: var(--link); font-weight: 800; }
+.rail-line > .sep { color: var(--faint); }
+.rail-head .chips { display: none; }
+/* Narrow: the Filters button, in thumb reach, over the page (not over an expanded chart). */
+.filters-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 35;
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; font-size: 16px; box-shadow: var(--float), var(--lift); }
+body.chart-open .filters-fab { display: none; }
+/* The sheet (in the top layer): a backdrop, and the filters rising from the bottom; its body is the one scroll. */
+html.sheet-open { overflow: hidden; }
+.sheet-layer { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0;
+  border: 0; background: transparent; overflow: hidden; color: var(--ink); }
+.sheet-backdrop { position: absolute; inset: 0; background: var(--backdrop); }
+.rail.open .rail-body.sheet { position: absolute; left: 0; right: 0; bottom: 0; top: auto; max-width: 640px; margin: 0 auto; max-height: 88dvh;
+  display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; border-radius: 22px 22px 0 0;
+  background: linear-gradient(180deg, var(--panel-hi), var(--panel)); border: 2px solid var(--panel-edge); border-bottom: 0; box-shadow: var(--float); }
+.sheet-head { position: relative; display: flex; align-items: center; gap: 12px; padding: 18px 16px 8px; }
+.sheet-grip { position: absolute; top: 7px; left: 50%; width: 44px; height: 5px; margin-left: -22px; border-radius: 3px; background: var(--faint); opacity: .6; }
+.sheet-head h2 { flex: 1; margin: 0; font-size: 20px; }
+.sheet-reset { color: var(--link); font-weight: 800; text-decoration: underline; padding: 8px 4px; }
+.sheet-close { min-width: 40px; min-height: 36px; }
+.sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 14px; }
+.sheet-foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--hairline); }
+.sheet-foot .rail-done { width: 100%; padding: 12px; font-size: 16px; }
+.sheet .filters { grid-template-columns: minmax(0, 1fr); }
+.sheet .device-list { max-height: none; }
+.sheet .seg button, .sheet .pick, .sheet .fold > summary { min-height: 42px; }
+/* Item sets and devices as toggles (FilterRail.svelte): no list to scroll. */
+.picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick { border: 1px solid var(--panel-edge); background: var(--well); color: var(--ink); border-radius: 999px; padding: 5px 12px;
+  font: 700 13px var(--font-body); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick:hover { border-color: var(--accent-a); }
+.pick[aria-pressed="true"] { background: linear-gradient(180deg, var(--accent-a), var(--accent-b)); color: var(--accent-ink); border-color: var(--accent-edge); }
+.picks-more > summary { cursor: pointer; width: fit-content; padding: 6px 0; font-size: 13px; font-weight: 800; color: var(--link); }
 .jump { display: flex; gap: 4px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; }
 .jump button { all: unset; cursor: pointer; white-space: nowrap; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; color: var(--faint); }
 .jump button:hover { color: var(--ink); }
@@ -367,9 +399,11 @@ section[hidden] { display: none !important; }
   .stats-layout { grid-template-columns: 260px minmax(0, 1fr); }
   .rail { top: calc(var(--sticky-top) + 16px); max-height: calc(100vh - var(--sticky-top) - 32px); overflow: hidden auto; scrollbar-width: none; border-radius: var(--radius); }
   .rail-panel { padding: 16px; }
-  .rail-toggle { display: none; }
+  .rail-line, .filters-fab { display: none; }
   .rail-head { flex-direction: column; align-items: stretch; }
+  .rail-head .chips { display: flex; }
   .chips { flex-wrap: wrap; overflow: visible; }
+  .rail-head .chips { mask-image: none; padding-right: 0; }
   .rail-body, .rail.open .rail-body { display: grid; position: static; padding: 0; background: none; border: 0; box-shadow: none; margin-top: 14px; max-height: none; overflow: visible; }
   /* One column: the rail is too narrow for a date box beside another field. */
   .rail .filters { grid-template-columns: minmax(0, 1fr); gap: 10px; }
