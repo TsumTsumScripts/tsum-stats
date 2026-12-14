@@ -21,14 +21,41 @@ let U = 'coins';
 const cap = w => w[0].toUpperCase() + w.slice(1);
 export function setUnit(unit) { U = unit; }
 
-/** minHeight makes the svg taller than the box, which then scrolls. */
-function frame(container, margin, minHeight = 0) {
+/**
+ * Whether a list chart (a row per Tsum, item set, pair) is drawn for a phone: there it shows its
+ * first rows only, sized to them, so it never scrolls inside the page's own scroll. The big view
+ * (.expanded) and a copied card (.cc-body) are not, and show every row.
+ */
+const phoneList = container => container.clientWidth < 560 && !container.closest('.expanded, .cc-body');
+const PHONE_ROWS = 12;
+/** The rows a list chart draws: on a phone the first PHONE_ROWS, unless only a few more would be left out. */
+const shownRows = (container, rows) => (phoneList(container) && rows.length > PHONE_ROWS + 3 ? rows.slice(0, PHONE_ROWS) : rows);
+
+/**
+ * minHeight makes the svg taller than the box, which then scrolls. With list (a list chart's rows,
+ * all of them, and those drawn), the box is sized to its rows instead: on a phone exactly, wider
+ * never past its CSS height (a long list scrolls) and never leaving a one-bar chart in a tall box;
+ * rows cut on a phone are counted under the axis.
+ */
+function frame(container, margin, minHeight = 0, list = null) {
   d3.select(container).selectAll('*').remove();
+  const more = list ? list.all - list.shown : 0;
+  if (more) { margin = {...margin, bottom: margin.bottom + 20}; minHeight += 20; }
+  if (list) {
+    container.style.height = '';
+    const css = container.clientHeight;
+    const want = phoneList(container) ? minHeight : Math.min(css, Math.max(minHeight, 140));
+    if (!container.closest('.expanded, .cc-body') && want !== css) container.style.height = `${want}px`;
+  }
   const width = container.clientWidth, height = Math.max(container.clientHeight, minHeight);
   const svg = d3.select(container).append('svg').attr('viewBox', `0 0 ${width} ${height}`);
   if (minHeight > container.clientHeight) svg.style('height', `${height}px`);
   const inner = {w: Math.max(10, width - margin.left - margin.right), h: Math.max(10, height - margin.top - margin.bottom)};
   const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+  if (more) {
+    svg.append('text').attr('class', 'axis-title').attr('x', width / 2).attr('y', height - 4).attr('text-anchor', 'middle')
+      .text(`the first ${fmt(list.shown)} of ${fmt(list.all)} · ⤢ expand for every one`);
+  }
   return {svg, g, width, height, inner};
 }
 
@@ -326,9 +353,10 @@ function tsumAxis(f, rows, y, ctx) {
 
 function drawRate(container, tsums, ctx, metric) {
   const m = METRICS[metric] || METRICS.rate;
-  const rows = tsums.filter(t => m.get(t) !== null).sort((a, c) => m.get(c) - m.get(a));
+  const all = tsums.filter(t => m.get(t) !== null).sort((a, c) => m.get(c) - m.get(a));
+  const rows = shownRows(container, all);
   const left = Math.min(200, container.clientWidth * 0.42);
-  const f = frame(container, {top: 4, right: 52, bottom: 24, left}, rows.length * ROW_H + 28);
+  const f = frame(container, {top: 4, right: 52, bottom: 24, left}, rows.length * ROW_H + 28, {all: all.length, shown: rows.length});
   f.margin = left;
   const {g, inner} = f;
   if (!rows.length) return empty(f, (metric === 'median' && ctx.noSpreads) || undefined);
@@ -350,9 +378,10 @@ function drawRate(container, tsums, ctx, metric) {
 }
 
 function drawBox(container, tsums, ctx) {
-  const rows = tsums.filter(t => t.medianCoins !== null);
+  const all = tsums.filter(t => t.medianCoins !== null);
+  const rows = shownRows(container, all);
   const left = Math.min(200, container.clientWidth * 0.42);
-  const f = frame(container, {top: 4, right: 16, bottom: 24, left}, rows.length * ROW_H + 28);
+  const f = frame(container, {top: 4, right: 16, bottom: 24, left}, rows.length * ROW_H + 28, {all: all.length, shown: rows.length});
   f.margin = left;
   const {g, inner} = f;
   if (!rows.length) return empty(f, ctx.noSpreads || undefined);
@@ -544,18 +573,25 @@ export function drawChains(container, chains, metric) {
 /** One bar per key of rows (summed over the rest: Tsums, builds), best by the metric first; label names a key. */
 function drawRanked(container, data, keyOf, label, metric) {
   const m = ITEM_METRIC[metric] || ITEM_METRIC.rate;
-  const groups = [...d3.rollup(data, rs => ({
+  let groups = [...d3.rollup(data, rs => ({
     rounds: d3.sum(rs, r => r.rounds), coins: d3.sum(rs, r => r.coins ?? 0), coinRounds: d3.sum(rs, r => r.coinRounds),
     rateCoins: d3.sum(rs, r => r.rateCoins ?? 0), secs: d3.sum(rs, r => r.rateSeconds ?? 0), tsums: new Set(rs.map(r => r.tsum)).size,
     expCoins: d3.sum(rs, r => r.expCoins ?? 0), expSeconds: d3.sum(rs, r => r.expSeconds ?? 0),
   }), keyOf)].map(([key, s]) => ({key, ...s})).filter(s => m.get(s) !== null)
     .sort((a, c) => m.get(c) - m.get(a));
-  const left = Math.min(240, container.clientWidth * 0.45);
-  const f = frame(container, {top: 4, right: 64, bottom: 24, left}, groups.length * ROW_H + 28);
+  const every = groups.length;
+  groups = shownRows(container, groups);
+  // A phone puts each label on its own line over its bar: in a gutter, item sets that differ only
+  // at their end were cut to the same words.
+  const stacked = phoneList(container);
+  const rowH = stacked ? 46 : ROW_H, top = stacked ? 16 : 0;
+  const left = stacked ? 4 : Math.min(240, container.clientWidth * 0.45);
+  const f = frame(container, {top: 4, right: 64, bottom: 24, left}, groups.length * rowH + 28, {all: every, shown: groups.length});
   const {g, inner} = f;
   if (!groups.length) return empty(f);
-  const h = groups.length * ROW_H;
-  const y = d3.scaleBand().domain(groups.map(s => s.key)).range([0, h]).padding(0.2);
+  const h = groups.length * rowH;
+  const y = d3.scaleBand().domain(groups.map(s => s.key)).range([0, h]).padding(stacked ? 0.1 : 0.2);
+  const barH = y.bandwidth() - top;
   const x = d3.scaleLinear().domain([0, d3.max(groups, m.get)]).nice().range([0, inner.w]);
   g.append('g').attr('class', 'grid').attr('transform', `translate(0,${h})`).call(d3.axisBottom(x).ticks(5).tickSize(-h).tickFormat(''));
   g.append('g').attr('class', 'axis').attr('transform', `translate(0,${h})`)
@@ -566,12 +602,13 @@ function drawRanked(container, data, keyOf, label, metric) {
     [b(fmtRate(s.secs ? s.rateCoins / s.secs : null)), ` ${U}/s`],
     ...(s.expSeconds ? [[b(fmt((s.expCoins / s.expSeconds) * 3600)), ' expected coins/h']] : [])]);
   rows.append('rect').attr('x', -left).attr('width', inner.w + left + 60).attr('height', y.bandwidth()).attr('fill', 'transparent');
-  rows.append('rect').attr('height', y.bandwidth()).attr('width', s => Math.max(2, x(m.get(s))))
-    .attr('rx', Math.min(4, y.bandwidth() / 2)).attr('fill', css(U === 'medals' && metric !== 'exp' ? '--medal' : '--coin'));
-  rows.append('text').attr('x', s => x(m.get(s)) + 6).attr('y', y.bandwidth() / 2).attr('dy', '0.35em').attr('class', 'value-label')
+  rows.append('rect').attr('y', top).attr('height', barH).attr('width', s => Math.max(2, x(m.get(s))))
+    .attr('rx', Math.min(4, barH / 2)).attr('fill', css(U === 'medals' && metric !== 'exp' ? '--medal' : '--coin'));
+  rows.append('text').attr('x', s => x(m.get(s)) + 6).attr('y', top + barH / 2).attr('dy', '0.35em').attr('class', 'value-label')
     .text(s => m.fmt(m.get(s)));
-  const maxChars = Math.max(8, Math.floor((left - 12) / 7));
-  rows.append('text').attr('x', -8).attr('y', y.bandwidth() / 2).attr('dy', '0.35em').attr('text-anchor', 'end').attr('class', 'tick-label')
+  const maxChars = Math.max(8, Math.floor(((stacked ? inner.w + 60 : left) - 12) / 7));
+  rows.append('text').attr('x', stacked ? 0 : -8).attr('y', stacked ? 12 : y.bandwidth() / 2).attr('dy', stacked ? null : '0.35em')
+    .attr('text-anchor', stacked ? 'start' : 'end').attr('class', 'tick-label')
     .text(s => { const n = label(s.key); return n.length > maxChars ? n.slice(0, maxChars - 1) + '…' : n; });
   return [];
 }
@@ -796,9 +833,10 @@ function drawBonusTsums(container, bonus, ctx) {
     shares: BONUS_GROUPS.map(([, has]) => d3.sum([...BONUS_ODDS].filter(([t]) => has(t)), ([, p]) => p) / oddsTotal)};
   const tsums = [...d3.group(bonus.tsums, r => r.tsum)].map(([id, rs]) => rowOf(id, ctx.nameOf(id) || 'Not identified', rs, id))
     .filter(r => r.rounds >= BONUS_TSUM_ROUNDS).sort((a, c) => c.rounds - a.rounds);
-  const rows = [odds, rowOf('all', 'All time', bonus.all), ...tsums];
+  const every = [odds, rowOf('all', 'All time', bonus.all), ...tsums];
+  const rows = shownRows(container, every);
   const left = Math.min(200, container.clientWidth * 0.38);
-  const f = frame(container, {top: 4, right: 56, bottom: 8, left}, rows.length * ROW_H + 12);
+  const f = frame(container, {top: 4, right: 56, bottom: 8, left}, rows.length * ROW_H + 12, {all: every.length, shown: rows.length});
   const {g, inner} = f;
   if (!tsums.length) return empty(f, `No Tsum has ${BONUS_TSUM_ROUNDS} +Coin rounds in these filters`);
   const y = d3.scaleBand().domain(rows.map(r => r.key)).range([0, rows.length * ROW_H]).padding(0.22);
