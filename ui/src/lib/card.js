@@ -17,7 +17,7 @@ const CARD_W = 620;
 /** Table rows and columns a card keeps. */
 const MAX_ROWS = 10, MAX_COLS = 5;
 /** Controls that do nothing in a picture. */
-const DROP = '.copy-btn, .toggles, .seg, .table-tools, .pager, .col-menu, .expand-btn, .linkish.dim, .target, input, select, textarea';
+const DROP = '.copy-btn, .toggles, .seg, .table-tools, .pager, .col-menu, .expand-btn, .linkish.dim, .target, .refiled-switch, details:not([open]), input, select, textarea';
 
 /**
  * Sets what a page's cards say: get() returns {tsum, build, unit, filters: [text], rounds}.
@@ -192,7 +192,8 @@ function el(tag, cls, text) {
 }
 
 function avatar(id, name) {
-  const a = el('span', 'avatar lg', initials(name));
+  const a = el('span', 'avatar lg');
+  a.append(el('span', 'ini', initials(name)));
   const img = el('img');
   img.alt = '';
   img.src = IMAGE_URL(id);
@@ -319,6 +320,57 @@ async function icons() {
   return iconStyle;
 }
 
+/**
+ * The page's web fonts as @font-face rules with the files inline, for the picture.
+ * The picture library finds fonts itself, but it cannot follow a theme's
+ * @import of its fonts (a relative URL: "Invalid base URL"), so a theme with
+ * fonts of its own was drawn in a fallback font, wider than the one its rows
+ * were measured in, and figures ran into each other. Only the faces the page
+ * has loaded and the card uses go in. Kept per face, so a theme switch fetches
+ * only its own files.
+ */
+const faceCache = new Map();
+function fontFaces(sheets, out = []) {
+  for (const s of sheets) {
+    let rules;
+    try {
+      rules = s.cssRules;
+    } catch {
+      continue;
+    }
+    for (const r of rules) {
+      if (r.type === CSSRule.IMPORT_RULE && r.styleSheet) fontFaces([r.styleSheet], out);
+      else if (r.type === CSSRule.FONT_FACE_RULE) out.push(r);
+    }
+  }
+  return out;
+}
+const unquote = f => f.trim().replace(/["']/g, '');
+async function fontCSS(card) {
+  const used = new Set();
+  for (const n of [card, ...card.querySelectorAll('*')]) getComputedStyle(n).fontFamily.split(',').forEach(f => used.add(unquote(f)));
+  const loaded = [...document.fonts].filter(f => f.status === 'loaded');
+  const isLoaded = st => loaded.some(f => unquote(f.family) === unquote(st.fontFamily)
+    && (f.unicodeRange || 'U+0-10FFFF').replace(/\s/g, '').toUpperCase() === (st.getPropertyValue('unicode-range') || 'U+0-10FFFF').replace(/\s/g, '').toUpperCase()
+    && (f.style || 'normal') === (st.fontStyle || 'normal')
+    && (f.weight || 'normal') === (st.fontWeight || 'normal'));
+  const faces = fontFaces(document.styleSheets).filter(r => used.has(unquote(r.style.fontFamily)) && isLoaded(r.style));
+  const texts = await Promise.all(faces.map(async r => {
+    const base = r.parentStyleSheet?.href || document.baseURI;
+    let text = r.cssText;
+    for (const [whole, , src] of r.cssText.matchAll(/url\((["']?)([^"')]+)\1\)/g)) {
+      if (src.startsWith('data:')) continue;
+      const abs = new URL(src, base).href;
+      if (!faceCache.has(abs)) faceCache.set(abs, dataURL(abs).catch(() => null));
+      const data = await faceCache.get(abs);
+      if (!data) return '';
+      text = text.replace(whole, `url("${data}")`);
+    }
+    return text;
+  }));
+  return texts.filter(Boolean).join('\n');
+}
+
 /** A host off screen, in the page so the theme's tokens and fonts apply. */
 async function host() {
   const h = el('div', 'cc-host');
@@ -342,7 +394,7 @@ async function render(opts) {
     }
     await inlineImages(card);
     inlineSvgStyles(card);
-    const blob = await toBlob(card, {pixelRatio: 2});
+    const blob = await toBlob(card, {pixelRatio: 2, fontEmbedCSS: await fontCSS(card)});
     if (!blob) throw new Error('nothing drawn');
     return blob;
   } finally {

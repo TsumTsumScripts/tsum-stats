@@ -7,7 +7,7 @@
 </script>
 
 <span class={large ? 'avatar lg' : 'avatar'} title={name}>
-  {initials(name)}
+  <span class="ini">{initials(name)}</span>
   {#if failed !== id}
     <img loading="lazy" decoding="async" alt="" src={IMAGE_URL(id)} onerror={() => (failed = id)}>
   {/if}
