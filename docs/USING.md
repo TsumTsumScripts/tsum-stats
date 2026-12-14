@@ -348,28 +348,30 @@ but only for a medal Tsum: one that has earned medals in any round
 (`medalTsumsSQL` in `queries.go`; a snapshot lists them as the manifest's
 `medalTsums`). The script writes 0 for a round without medals, so a blank is
 an unread figure, but older rows left it blank for Tsums that never earn any.
-The rail's **Include incomplete rounds** box (`incomplete=1`) keeps them.
+The **Include incomplete rounds** box under *Advanced* (`incomplete=1`) keeps them.
 
-**Outliers.** The rail's Outliers box sets a lowest and highest score
+**Outliers.** The Outliers ranges under *Advanced* set a lowest and highest score
 (`minScore`/`maxScore`), coins (`minCoins`/`maxCoins`) and medals
 (`minMedals`/`maxMedals`); rounds outside a set bound are left out. The coin
 range is base or final coins even in Medals mode, and the medal range only
 judges medal Tsums' rounds, so it does not drop other Tsums' 0-medal rounds.
 
-**Skill level.** The rail's Skill level list (`skill` in the link, a comma
-list; `-1` is the rounds that recorded none) keeps the rounds played at the
-levels ticked (1 to 10, as the global site reads them), so Tsums, items and
-chain pairs compare at one level. Opening the Tsum page carries one picked
-level across.
+**Skill level.** One level, as on the Tsum page. *Highest*, the default,
+shows each Tsum at its own highest level with 50 rounds (below); a level
+(1 to 10, as the global site reads them; `skill` in the link) keeps only the
+rounds played at it, so Tsums, items and chain pairs compare at one level;
+*Not recorded* (`-1`) is the rounds that recorded none. A link from before,
+when several levels could be ticked (`skill=4,6`), opens at the highest one
+listed. Opening the Tsum page carries the level across.
 
-**Skill type.** The rail's Skill type list (`skillType` in the link, a comma
+**Skill type.** The Skill type list, under *Script settings* (`skillType` in the link, a comma
 list) keeps the rounds the script played with the skill types ticked: the
 script's way of playing the skill, such as `burst` or a Tsum's own
 (`beastda`). *Not recorded* (`-`) is the rounds that came without one. It
 shows when the rounds have more than one.
 
 **Chains per scan, max chain length, bubble strategy.** Three of the script's
-settings have lists of their own on the rail, the same way (`scan`, `chain`
+settings have lists of their own under *Script settings*, the same way (`scan`, `chain`
 and `bubble` in the link): how many chains the script takes from one look at
 the board (*Chains per board scan*), the longest chain it draws (*Maximum
 Chain Number*) and how it spends bubbles (*One Bubble Mid Chain*, *All
@@ -377,7 +379,7 @@ Bubbles Mid Chain* and so on). *Not recorded* (`-`) is the rounds without
 the setting, or with a value that is not a whole number up to 999 (a strategy:
 not a plain name). Each shows when the rounds have more than one value.
 
-**Min rounds per Tsum.** The rail's box (`minRounds` in the link) leaves
+**Min rounds per Tsum.** The box under *Advanced* (`minRounds` in the link) leaves
 Tsums with fewer rounds in the filter out of the Tsum table and the efficiency
 chart, so a Tsum played a handful of times does not top the rankings. It is
 50 unless set (`MIN_ROUNDS` in `ui/src/lib/util.js`); `0` shows every Tsum. It
@@ -392,8 +394,8 @@ level-up do not drag it down. The table's *Skill* column says which level a
 row is of, the efficiency chart and Head to head name it (*Mickey · skill 7*),
 and a Tsum with no level at 50 rounds shows every level together (*All
 levels*). The table's *Skill level* switch, *Highest with 50+* or *All
-levels*, is kept per browser; with levels ticked in the rail, those levels
-are shown together instead. The KPI tiles, the shares, *Min rounds per
+levels*, is kept per browser; with a level picked in the filters, every Tsum
+is shown at that level instead. The KPI tiles, the shares, *Min rounds per
 Tsum* (a Tsum's rounds over every level) and the per-day (Head to head's
 too), items, chains and spread charts still count every round. The summary carries
 the per-level rows as `tsumLevels` (and `medals.tsumLevels`), beside `tsums`,
@@ -406,10 +408,11 @@ totals and per-Tsum figures for medals, over the same medal Tsums' rounds,
 fill the medal KPI tiles and the Tsum table's medal columns, which drop out in
 Medals mode because the coin columns already show medals.
 
-**The time range** opens on the last 7 days. *Time range* in the rail has
-7 days, 30 days and All time, and a *Last N days* box for any number of days
-up to 3650 (1 is today alone); typing takes a moment to apply, or press Enter.
-Editing From or To turns it into fixed dates. `days` in the link is that
+**The time range** opens on the last 7 days. *Time range* has 7 days, 30
+days, 90 days, All and *Custom…*; Custom opens a *Last N days* box for any
+number of days up to 3650 (1 is today alone; typing takes a moment to apply,
+or press Enter) and the From and To dates. Editing From or To turns it into
+fixed dates. `days` in the link is that
 number (a rolling window that ends today), `all`, or absent when fixed From/To
 dates are set. A link with dates but no `days` keeps its dates; one whose
 `days` is not a number of days opens on the last 7.
@@ -489,10 +492,26 @@ How it is put together:
 - **Outliers:** the box plot's scale stops past the highest P90 (the highest
   round is marked). The histogram's last bucket gathers every round from
   Q3 + 1.5 × IQR up (`cap` in the summary).
+- **The filters** are in the order they are used: Tsums, time range, skill
+  level, items used (devices on your own site), primary stat, game. The
+  script's settings (skill type, chains per scan, max chain length, bubble
+  strategy) fold under *Script settings*, and the rare ones (min rounds per
+  Tsum, outliers, incomplete rounds) under *Advanced*; each fold says what
+  is set in it while closed. Items and devices are toggles: the four most
+  played item sets, the rest under *N more*.
 - **Filters and navigation stay on screen.** At 1180 px and wider they are a
-  sticky side column with a jump menu. Narrower, they are a bar under the top
-  bar: chips for the active filters, a *Filters* button that drops the form
-  down, and the jump menu. The top bar is sticky everywhere. Its device chip
+  sticky side column with a jump menu, the filters in force as chips at its
+  top: a chip opens its filter, and one set away from its default has a × that
+  puts the default back (the time range's goes back to 7 days); *Reset* puts
+  every filter back but the primary stat. Narrower, the bar under the top bar
+  is one line saying every filter in force (*all Tsums · last 7 days ·
+  highest skill level · base coins*, what differs from the default marked),
+  with *Reset* beside it and the jump menu under it. A **Filters** button at
+  the bottom right, with the number set, opens the filters as a sheet from the
+  bottom; it ends in *Show N rounds*, which closes it (so does a tap on the
+  page above it, ✕ or Esc). On a phone the top bar is one row: EN/JP, the
+  theme, Contribute and Website are in its **⋯** menu. The top bar is sticky
+  everywhere but on a phone. Its device chip
   names the one device and what it is doing, or counts several (*2/3 online ·
   1 playing*); click it for each device's status, script and when an offline
   one was last seen. **Share a snapshot**, the theme and the service starter
@@ -621,9 +640,10 @@ On the global site a Tsum too few players sent rounds of over the range is
 marked *few players*, as on Stats. On a Tsum's page, **← All Tsums** goes back
 to the list, keeping the filters. It has its own time range
 (7, 30 or 90 days, any number in its *Last N days* box, or all time, the
-default), the same primary stat and *Less
-item costs* switches, and game, skill type and device pickers when there is more
-than one.
+default: Stats opens on 7 days), the same primary stat and *Less
+item costs* switches, and game (*All*, INTL, JP), skill type and device pickers when there is more
+than one. Once the header has scrolled away, a line under the top bar names
+the Tsum and the filters its figures are of; a tap on it goes back to the top.
 Incomplete rounds are left out, as on Stats.
 
 **Coin-bonus jackpots are left out in final coins.** The +Coin item adds a
@@ -641,7 +661,7 @@ nothing is left out of them. Stats keeps every round.
 
 - **Skill level:** the page's figures are of the Tsum's highest skill level
   with 50 rounds or more in the filter by default, and the header's picker
-  says which (*Skill 7 (highest)*, and the rank beside it *at skill 7*); with no level at 50 rounds
+  says which (*Highest (skill 7)*, and the rank beside it *at skill 7*); with no level at 50 rounds
   they are of every level together. The picker (`skill` in the link and the
   API) can pick one level 1 to 10 instead, or *All skill levels* (`all`) for
   every level together; with several levels mixed, each breakdown says so.
@@ -723,7 +743,7 @@ Each breakdown ranks by expected coins an hour with its ± (medals an hour in
 Medals): a row not yet
 known within ± 5 % (in Medals, under 20 rounds) is dimmed and never marked
 best, and a change is coloured only when it is more than luck explains. Catalog cards
-of Tsums you have played link to their page. The page reads
+of Tsums you have played link to their page (the whole card). The page reads
 `/api/stats/tsum?id=…` with the Stats filter parameters (`tsum.go`).
 
 ## The catalog
@@ -731,6 +751,9 @@ of Tsums you have played link to their page. The page reads
 `ui/public/data/catalog.json` lists every Tsum with its global and its JP name. It is
 generated from the Tsum script's portrait library (a tool that lives with the
 scripts, not here) and committed, so building the site needs nothing else.
+
+The catalog draws 60 Tsums at a time: *Show 60 more* or *Show all* under
+them; a new search, sort or filter starts from the first 60 again.
 
 A blank name means that build does not have the Tsum. The INTL/JP toggle
 filters on this. A search names what it finds that only the other build has
