@@ -611,10 +611,12 @@ func statSet(db dbx.Builder, f Filter) (StatSet, error) {
 			return db.NewQuery(`SELECT tsum, ` + f.skill() + ` AS skill, ` + tsumCols(c) + ` FROM ts_rounds` + where +
 				` GROUP BY tsum, skill ORDER BY rounds DESC, tsum, skill`).Bind(p).All(&set.TsumLevels)
 		},
-		func() (err error) { tsums, err = groupExtrasOf(db, f, "tsum"); return err },
+		// With the levels asked for, the time between rounds is scanned once,
+		// by level, and each Tsum's is the sum of its levels'.
+		func() (err error) { tsums, err = groupExtrasOf(db, f, "tsum", !f.TsumLevels); return err },
 		func() (err error) {
 			if f.TsumLevels {
-				levels, err = groupExtrasOf(db, f, levelKey)
+				levels, err = groupExtrasOf(db, f, levelKey, true)
 			}
 			return err
 		},
@@ -624,6 +626,17 @@ func statSet(db dbx.Builder, f Filter) (StatSet, error) {
 		return set, err
 	}
 	set.Totals.StdCoins = stddev(set.Totals.VarCoins)
+	if f.TsumLevels {
+		tsums.between = map[string]gapSums{}
+		for k, l := range levels.between {
+			id, _, _ := strings.Cut(k, "\x1f")
+			t := tsums.between[id]
+			t.G = id
+			addSecs(&t.Exp, l.Exp)
+			addSecs(&t.Rate, l.Rate)
+			tsums.between[id] = t
+		}
+	}
 	for _, g := range tsums.between {
 		addSecs(&set.Totals.BetweenSecs, g.Exp)
 		addSecs(&set.Totals.RateBetweenSecs, g.Rate)
@@ -661,10 +674,16 @@ type groupExtras struct {
 }
 
 // groupExtrasOf is groupExtras per group, an SQL expression.
-func groupExtrasOf(db dbx.Builder, f Filter, group string) (groupExtras, error) {
+// The time between rounds it scans only when between is set.
+func groupExtrasOf(db dbx.Builder, f Filter, group string, between bool) (groupExtras, error) {
 	g := groupExtras{extras: !f.onlyMedals}
 	err := runAll([]func() error{
-		func() (err error) { g.between, err = betweenSecs(db, f, group); return err },
+		func() (err error) {
+			if between {
+				g.between, err = betweenSecs(db, f, group)
+			}
+			return err
+		},
 		func() (err error) {
 			if g.extras {
 				g.robust, err = robustRates(db, f, group)
