@@ -211,6 +211,18 @@
           <a class="btn primary" id="contribute-link" href={CONTRIBUTE} title="How to add your rounds from tsum-stats">Contribute</a>
           <a class="btn" id="site-btn" href={WEBSITE} title="The Tsum Tsum script's website">Website</a>
         {/if}
+        <!-- A phone keeps the top bar to one row: the names, the theme and the links go in this menu. -->
+        <div class="phone-more">
+          <Dropdown title="Names, theme{globalSite ? ', Contribute, Website' : ''}">
+            {#snippet label()}<span aria-label="More">⋯</span>{/snippet}
+            <Seg sm label="Tsum names" value={names.lang} onpick={setNames} options={[['en', 'EN'], ['jp', 'JP']]} />
+            <ThemePicker />
+            {#if globalSite}
+              <a class="btn primary" href={CONTRIBUTE} title="How to add your rounds from tsum-stats">Contribute</a>
+              <a class="btn" href={WEBSITE} title="The Tsum Tsum script's website">Website</a>
+            {/if}
+          </Dropdown>
+        </div>
       {:else if local}
         <div class="topbar-actions">
           <button type="button" class="btn primary" id="contribute-btn" title="Add your rounds to the global stats" onclick={() => contributeDialog.open()}>Contribute</button>
@@ -221,6 +233,8 @@
             <button type="button" class="btn" id="share-btn" onclick={() => { moreMenu.close(); publishDialog.open(); }}>Share a snapshot</button>
             <button type="button" class="btn" id="companion-btn" title="A copy of your stats in GAP Companion, to open there or share with a link" onclick={() => { moreMenu.close(); companionDialog.open(); }}>GAP Companion</button>
             {#if starter}<a class="btn" id="starter-btn" href="/starter/">Service starter</a>{/if}
+            <!-- A phone has no room for the names toggle in the bar: it is here. -->
+            <div class="phone-only"><Seg sm label="Tsum names" value={names.lang} onpick={setNames} options={[['en', 'EN'], ['jp', 'JP']]} /></div>
             <ThemePicker />
           </Dropdown>
         </div>

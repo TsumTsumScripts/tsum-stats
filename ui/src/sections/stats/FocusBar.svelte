@@ -18,10 +18,8 @@
   }
 </script>
 
+<!-- The Tsums first, so a phone can read which are in view; the ways out after them. -->
 <div class="panel focus-bar">
-  {#if canBack}
-    <button type="button" class="btn back" title="The Tsums you had before (the browser's Back does the same)" onclick={() => history.back()}>← Back</button>
-  {/if}
   <span class="sub focus-label">{picked.length > 1 ? `Comparing ${picked.length}` : 'Focused on'}</span>
   <span class="focus-tsums">
     {#each picked as id (id)}
@@ -30,6 +28,9 @@
   </span>
   <TsumCombo {options} onpick={add} wrapClass="focus-add" placeholder="+ Compare with…" label="Add a Tsum to compare" />
   <span class="spacer"></span>
+  {#if canBack}
+    <button type="button" class="btn back" title="The Tsums you had before (the browser's Back does the same)" aria-label="Back" onclick={() => history.back()}>←</button>
+  {/if}
   {#if pageLink}<a class="btn go" href={pageLink} title="Skill levels, settings, rank and best rounds for this Tsum">Tsum page →</a>{/if}
-  <button type="button" class="btn primary" title="Show every Tsum again (Esc)" onclick={clear}>✕ All Tsums</button>
+  <button type="button" class="btn primary" title="Show every Tsum again (Esc)" aria-label="All Tsums" onclick={clear}>✕<span class="focus-wide"> All Tsums</span></button>
 </div>

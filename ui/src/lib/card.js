@@ -284,7 +284,7 @@ function buildFullCard({root, info, nameOf}) {
   }
 
   const sections = [];
-  for (const from of root.querySelectorAll(':scope > .tsum-overview, :scope > .panel:not(.tsum-head), :scope > .charts > .panel')) {
+  for (const from of root.querySelectorAll(':scope > .tsum-overview, :scope > .panel:not(.tsum-head):not(.tsum-sticky), :scope > .charts > .panel')) {
     if (from.hidden || from.classList.contains('empty-state')) continue;
     const title = from.querySelector(':scope > .panel-head h2')?.textContent ?? '';
     const sub = from.querySelector(':scope > .panel-head .sub')?.textContent ?? '';

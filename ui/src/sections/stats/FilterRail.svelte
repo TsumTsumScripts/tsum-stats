@@ -1,8 +1,12 @@
 <!-- The Stats rail: filters and the jump menu. Narrow, it is a bar under the
      top bar whose filters drop down; wide, a sticky side column. On the global
      site, skill levels and item sets take the place of devices, and the
-     outlier ranges are coins and medals, one at a time. -->
+     outlier ranges are coins and medals, one at a time.
+     The filters are in the order they are used: Tsums, time range, skill level,
+     items (devices), primary stat, game; the script's settings and the rare
+     ones (dates, min rounds, outliers) are folded, each fold saying what is set. -->
 <script>
+  import {tick} from 'svelte';
   import DaysBox from '../../components/DaysBox.svelte';
   import Seg from '../../components/Seg.svelte';
   import TsumChip from '../../components/TsumChip.svelte';
@@ -17,8 +21,15 @@
     filter, range, outliers, chips, picked, played, playedDevices, pickedDevices, skillTypes = [], pickedTypes = [],
     playChoices = {}, pickedPlay = {}, comparing,
     skills = [], pickedSkills = [], itemChoices = [], pickedItems = [],
-    set, reset, addTsum, dropTsum, matchTsum, nameOf, colorOf, open = $bindable(false),
+    set, reset, addTsum, dropTsum, matchTsum, nameOf, colorOf, open = $bindable(false), rounds = null,
   } = $props();
+  // chips: [{key, label, clear?}]: the filters in force; a chip with clear is one set away from its default.
+  // rounds: the rounds the filter matches (the summary's), for the open panel's foot.
+
+  /** The filters set away from their defaults (the Tsums picked count as one). */
+  const setCount = $derived(chips.filter(c => c.clear).length + (picked.length ? 1 : 0));
+  /** Whether Reset changes anything: it keeps the primary stat. */
+  const resettable = $derived(picked.length > 0 || chips.some(c => c.clear && c.kind !== 'basis'));
   const globalSite = isGlobal();
 
   const JUMPS = [
@@ -38,6 +49,41 @@
     if (!id) return false;
     addTsum(id);
     return true;
+  }
+
+  // The time range: the usual ones, or Custom: any number of days, or From and To dates.
+  const TIMES = ['7', '30', '90', 'all'];
+  let customOpen = $state(false);
+  const custom = $derived(customOpen || !TIMES.includes(filter.days));
+  function pickTime(v) {
+    if (v === 'custom') { customOpen = true; return; }
+    customOpen = false;
+    set({days: v, from: '', to: ''});
+  }
+
+  // What the folds hold, said on them while they are closed.
+  const scriptSet = $derived([
+    pickedTypes.length ? (pickedTypes.length > 1 ? `${pickedTypes.length} skill types` : skillTypeName(pickedTypes[0])) : '',
+    ...PLAY.map(p => ((pickedPlay[p.param] ?? []).length ? `${p.short}: ${pickedPlay[p.param].map(v => playValueName(p.param, v)).join(', ')}` : '')),
+  ].filter(Boolean).join(' · '));
+  const advancedSet = $derived([
+    filter.minRounds !== '' ? `min rounds ${filter.minRounds}` : '',
+    boundsSet ? `${boundsSet} ${boundsSet > 1 ? 'ranges' : 'range'}` : '',
+    filter.incomplete ? 'incomplete kept' : '',
+  ].filter(Boolean).join(' · '));
+
+  /**
+   * Opens the panel at one filter (a chip's key): its fold opened, scrolled into view and focused.
+   */
+  export async function openField(key) {
+    open = true;
+    await tick();
+    const field = rail?.querySelector(`[data-f~="${key}"]`);
+    if (!field) return;
+    for (let d = field.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+    if (field.matches('details')) field.open = true;
+    field.scrollIntoView({block: 'nearest'});
+    field.querySelector('input, select, summary, button')?.focus({preventScroll: true});
   }
 
   // Editing a date turns the rolling range into fixed dates; clearing both is all time.
@@ -125,24 +171,34 @@
 </script>
 
 <svelte:document
-  onclick={e => { if (rail && !rail.contains(e.target)) open = false; }}
+  onclick={e => { if (rail && !rail.contains(e.target) && !e.target.closest?.('[popover]')) open = false; }}
   onkeydown={e => { if (e.key === 'Escape') open = false; }} />
+
+{#snippet checklist(summary, items)}
+  <details class="devices">
+    <summary>{summary}</summary>
+    <div class="device-list">{@render items()}</div>
+  </details>
+{/snippet}
 
 <aside class="rail" class:open aria-label="Filters and sections" bind:this={rail} bind:offsetHeight={railH}>
   <div class="panel rail-panel">
     <div class="rail-head">
-      <button type="button" class="btn rail-toggle" aria-expanded={String(open)} aria-controls="rail-body" onclick={() => (open = !open)}>Filters</button>
+      <button type="button" class="btn rail-toggle" aria-expanded={String(open)} aria-controls="rail-body" onclick={() => (open = !open)}>
+        Filters{#if setCount}<span class="count" aria-label="{setCount} set">{setCount}</span>{/if}</button>
       <div class="chips">
         {#each chips as c (c.label)}
-          <button type="button" class="chip" title="Remove this filter" onclick={c.clear}>{c.label}<span aria-hidden="true">×</span></button>
-        {:else}
-          <span class="sub">All rounds</span>
+          <span class="chip" class:set={c.clear}>
+            <button type="button" class="chip-open" title="Change this filter" onclick={() => openField(c.key)}>{c.label}</button>
+            {#if c.clear}<button type="button" class="chip-x" title="Remove this filter" aria-label="Remove {c.label}" onclick={c.clear}>×</button>{/if}
+          </span>
         {/each}
       </div>
+      {#if resettable}<button type="button" class="linkish rail-reset" title="Every filter back to its default (the primary stat stays)" onclick={reset}>Reset</button>{/if}
     </div>
     <div class="rail-body" id="rail-body">
       <div class="filters">
-        <div class="field span-all">
+        <div class="field span-all" data-f="tsum">
           <label for="f-tsum" title="Pick one Tsum to focus on it, or several to compare them head to head">Tsums</label>
           <TsumCombo id="f-tsum" options={played.map(t => ({value: nameOf(t.tsum), sub: `${fmt(t.rounds)} rounds`}))}
             onpick={pickTsum} placeholder="All Tsums · type to add" />
@@ -152,134 +208,139 @@
             </div>
           {/if}
         </div>
-        {#if skillTypes.length > 1 || pickedTypes.length}
-          <div class="field devices-field" title="Tick one or more of the script's skill types to count only rounds played with them">Skill type
-            <details class="devices">
-              <summary>{pickedTypes.length > 1 ? `${pickedTypes.length} skill types` : pickedTypes.length ? skillTypeName(pickedTypes[0]) : 'All skill types'}</summary>
-              <div class="device-list">
-                {#each skillTypes as t (t.skillType)}
-                  <label title={skillTypeName(t.skillType)}><input type="checkbox" checked={pickedTypes.includes(skillTypeValue(t.skillType))}
-                    onchange={e => toggleIn('skillType', pickedTypes, skillTypeValue(t.skillType), e.target.checked)}><span class="device-name">{skillTypeName(t.skillType)}</span><span class="sub">{fmt(t.rounds)}</span></label>
-                {/each}
-              </div>
-            </details>
-          </div>
-        {/if}
-        {#each PLAY as p (p.param)}
-          {@const choices = [...(playChoices[p.param] ?? [])].sort(byPlayValue)}
-          {@const on = pickedPlay[p.param] ?? []}
-          {#if choices.length > 1 || on.length}
-            <div class="field devices-field" title="Tick one or more values of the script's {p.name.toLowerCase()} setting to count only rounds played with them">{p.name}
-              <details class="devices">
-                <summary>{on.length > 2 ? `${on.length} values` : on.length ? on.map(v => playValueName(p.param, v)).join(', ') : 'Any'}</summary>
-                <div class="device-list">
-                  {#each choices as c (c.value)}
-                    <label title={playValueName(p.param, c.value)}><input type="checkbox" checked={on.includes(playValue(c.value))}
-                      onchange={e => toggleIn(p.param, on, playValue(c.value), e.target.checked)}><span class="device-name">{playValueName(p.param, c.value)}</span><span class="sub">{fmt(c.rounds)}</span></label>
-                  {/each}
-                </div>
-              </details>
+        <!-- The time range: the usual ones, or Custom: any number of days up to today, or From and To dates (fixed). -->
+        <div class="field span-all days-field" data-f="time">Time range{globalSite ? ' (UTC)' : ''}
+          <Seg label="Time range" value={custom ? 'custom' : filter.days} onpick={pickTime} wrap
+            options={[['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['all', 'All'], ['custom', 'Custom…']]} />
+          {#if custom}
+            <div class="custom-range">
+              <DaysBox days={filter.days} onpick={rolling} />
+              <!-- On the global site a round counts on the UTC day it began, however long it lasted. -->
+              <label class="field" title={globalSite ? 'A round counts on the UTC day it began' : undefined}>From <input type="date" value={range.from} onchange={e => dates(e.target.value, range.to)}></label>
+              <label class="field" title={globalSite ? 'A round counts on the UTC day it began' : undefined}>To <input type="date" value={range.to} onchange={e => dates(range.from, e.target.value)}></label>
             </div>
           {/if}
-        {/each}
+        </div>
         {#if skills.length}
-          <div class="field devices-field" title="Tick one or more skill levels to count only rounds played at them">Skill level
-            <details class="devices">
-              <summary>{pickedSkills.length ? `Level ${pickedSkills.map(s => (Number(s) < 0 ? '?' : s)).join(', ')}` : 'All levels'}</summary>
-              <div class="device-list">
-                {#each [...skills, -1] as s (s)}
-                  <label><input type="checkbox" checked={pickedSkills.includes(String(s))}
-                    onchange={e => toggleIn('skill', pickedSkills, String(s), e.target.checked)}><span class="device-name">{skillName(s)}</span></label>
-                {/each}
-              </div>
-            </details>
+          <div class="field devices-field span-all" data-f="skill" title="Tick one or more skill levels to count only rounds played at them; none ticked shows each Tsum at its highest level with {MIN_ROUNDS}+ rounds">Skill level
+            {#snippet skillItems()}
+              {#each [...skills, -1] as s (s)}
+                <label><input type="checkbox" checked={pickedSkills.includes(String(s))}
+                  onchange={e => toggleIn('skill', pickedSkills, String(s), e.target.checked)}><span class="device-name">{skillName(s)}</span></label>
+              {/each}
+            {/snippet}
+            {@render checklist(pickedSkills.length ? `Level ${pickedSkills.map(s => (Number(s) < 0 ? '?' : s)).join(', ')}` : 'Highest (each Tsum at its own)', skillItems)}
           </div>
         {/if}
         {#if globalSite}
           {#if itemChoices.length}
-            <div class="field devices-field" title="Tick one or more item sets to count only rounds played with them">Items used
-              <details class="devices">
-                <summary>{itemsSummary}</summary>
-                <div class="device-list">
-                  {#each itemChoices as c (c.items)}
-                    <label title={itemsLabel(c.items)}><input type="checkbox" checked={pickedItems.includes(String(c.items))}
-                      onchange={e => toggleIn('items', pickedItems, String(c.items), e.target.checked)}><span class="device-name">{itemsLabel(c.items)}</span><span class="sub">{c.rounds === null ? '' : fmt(c.rounds)}</span></label>
-                  {/each}
-                </div>
-              </details>
+            <div class="field devices-field span-all" data-f="items" title="Tick one or more item sets to count only rounds played with them">Items used
+              {#snippet itemItems()}
+                {#each itemChoices as c (c.items)}
+                  <label title={itemsLabel(c.items)}><input type="checkbox" checked={pickedItems.includes(String(c.items))}
+                    onchange={e => toggleIn('items', pickedItems, String(c.items), e.target.checked)}><span class="device-name">{itemsLabel(c.items)}</span><span class="sub">{c.rounds === null ? '' : fmt(c.rounds)}</span></label>
+                {/each}
+              {/snippet}
+              {@render checklist(itemsSummary, itemItems)}
             </div>
           {/if}
         {:else if playedDevices.length}
-          <div class="field devices-field" title="Tick one or more devices to count only their rounds">Devices
-            <details class="devices">
-              <summary>{pickedDevices.length ? `${pickedDevices.length} selected` : 'All devices'}</summary>
-              <div class="device-list">
-                {#each playedDevices as d (d.device)}
-                  <label title={d.device}><input type="checkbox" checked={pickedDevices.includes(d.device)}
-                    onchange={e => toggleDevice(d.device, e.target.checked)}><span class="device-name">{d.device}</span><span class="sub">{fmt(d.rounds)}</span></label>
-                {/each}
-              </div>
-            </details>
+          <div class="field devices-field span-all" data-f="device" title="Tick one or more devices to count only their rounds">Devices
+            {#snippet deviceItems()}
+              {#each playedDevices as d (d.device)}
+                <label title={d.device}><input type="checkbox" checked={pickedDevices.includes(d.device)}
+                  onchange={e => toggleDevice(d.device, e.target.checked)}><span class="device-name">{d.device}</span><span class="sub">{fmt(d.rounds)}</span></label>
+              {/each}
+            {/snippet}
+            {@render checklist(pickedDevices.length ? `${pickedDevices.length} selected` : 'All devices', deviceItems)}
           </div>
         {/if}
-        <!-- The time range: the usual ones, or any number of days up to today; editing From or To makes it fixed dates. -->
-        <div class="field span-all days-field">Time range{globalSite ? ' (UTC)' : ''}
-          <div class="days-row">
-            <Seg label="Time range" value={filter.days} onpick={days => set({days, from: '', to: ''})}
-              options={[['7', '7 days'], ['30', '30 days'], ['all', 'All time']]} />
-            <DaysBox days={filter.days} onpick={rolling} />
-          </div>
-        </div>
-        <!-- On the global site a round counts on the UTC day it began, however long it lasted. -->
-        <label class="field" title={globalSite ? 'A round counts on the UTC day it began' : undefined}>From{globalSite ? ' (UTC)' : ''} <input type="date" value={range.from} onchange={e => dates(e.target.value, range.to)}></label>
-        <label class="field" title={globalSite ? 'A round counts on the UTC day it began' : undefined}>To{globalSite ? ' (UTC)' : ''} <input type="date" value={range.to} onchange={e => dates(range.from, e.target.value)}></label>
-        <label class="field" title="Leave Tsums with fewer rounds in the filter out of the Tsum table and the efficiency chart ({MIN_ROUNDS} unless set; 0 for any). Every total still counts their rounds.">Min rounds per Tsum
-          <input type="number" min="0" step="10" inputmode="numeric" placeholder={String(MIN_ROUNDS)} value={filter.minRounds} oninput={e => setBound('minRounds')(e.target.value)}></label>
-        <!-- Global rounds are kept as their sums per day and 2 % bins: a range keeps or leaves out whole bins. -->
-        <div class="field outliers" title="Leave out rounds whose {globalSite ? '' : 'score, '}coins or medals fall outside these ranges">Outliers
-          <details class="devices">
-            <summary>{boundsSet ? `${boundsSet} ${boundsSet > 1 ? 'ranges' : 'range'} set` : 'None omitted'}{filter.incomplete ? ' · incomplete kept' : ''}</summary>
-            <div class="outlier-grid">
-              <span></span><span class="sub">Lowest</span><span class="sub">Highest</span>
-              {#each outliers as [stat, label, lo, hi, step] (stat)}
-                <span>{label}</span>
-                {#each [lo, hi] as k (k)}
-                  <input type="number" min="0" {step} inputmode="numeric" placeholder="Any" aria-label="{k.startsWith('min') ? 'Lowest' : 'Highest'} {stat}"
-                    disabled={otherSet(stat)} title={otherSet(stat) ? 'One range at a time on the global site: clear the other first' : undefined}
-                    value={filter[k]} oninput={e => setBound(k)(e.target.value)}>
-                {/each}
-              {/each}
-            </div>
-            <p class="sub outlier-note">Rounds outside a range are left out. Coins are {filter.net === '1' && filter.coins !== 'medals' ? 'net ' : ''}{filter.coins === 'final' ? 'final' : 'base'} coins;
-              the medal range only judges Tsums that earn medals.</p>
-            {#if globalSite}
-              <p class="sub outlier-note">Rounds are kept in 2 % wide bins, so a range keeps or leaves out whole bins, by their rounds' average.
-                The lowest, highest and spread are then estimates. One range at a time.</p>
-            {:else}
-              <label class="outlier-check"><input type="checkbox" checked={filter.incomplete === '1'}
-                onchange={e => set({incomplete: e.target.checked ? '1' : ''})}> Include incomplete rounds</label>
-              <p class="sub outlier-note">Incomplete rounds have no Tsum, or a score, coins, time or (for a Tsum that earns medals) medals that could not be read.</p>
-            {/if}
-            {#if boundsSet}<button type="button" class="btn" onclick={clearOutliers}>Clear ranges</button>{/if}
-          </details>
-        </div>
         <!-- The two toggles share a row when there is room and stack when not. -->
         <div class="seg-fields span-all">
-          <div class="field">Game
-            <Seg label="Game build" value={filter.build} onpick={v => set({build: v})} options={[['', 'All'], ['global', 'INTL'], ['jp', 'JP']]} />
-          </div>
-          <div class="field" title="Base coins are before the coin bonus; final coins are what the round paid; medals counts the rounds of Tsums that earn them, a round that earned none as 0">Primary stat
+          <div class="field" data-f="coins net" title="Base coins are before the coin bonus; final coins are what the round paid; medals counts the rounds of Tsums that earn them, a round that earned none as 0">Primary stat
             <Seg label="Primary stat" value={filter.coins} onpick={v => set({coins: v})}
-              options={[['', 'Base', 'coin'], ['final', 'Final', 'coin'], ['medals', '', 'medal', 'Medals']]} />
+              options={[['', 'Base', 'coin'], ['final', 'Final', 'coin'], ['medals', 'Medals', 'medal']]} />
             {#if filter.coins !== 'medals'}
               <label class="outlier-check" title="Subtract what each round's boost items cost. Rounds recorded before items were have no net coins.">
                 <input type="checkbox" checked={filter.net === '1'} onchange={e => set({net: e.target.checked ? '1' : ''})}> Less item costs</label>
             {/if}
           </div>
+          <div class="field" data-f="build">Game
+            <Seg label="Game build" value={filter.build} onpick={v => set({build: v})} options={[['', 'All'], ['global', 'INTL'], ['jp', 'JP']]} />
+          </div>
         </div>
+        <!-- The script's settings: for tuning the script, so folded. -->
+        {#if skillTypes.length > 1 || pickedTypes.length || PLAY.some(p => (playChoices[p.param] ?? []).length > 1 || (pickedPlay[p.param] ?? []).length)}
+          <details class="fold span-all" data-f="skillType {PLAY.map(p => p.param).join(' ')}">
+            <summary><span>Script settings</span><span class="sub">{scriptSet || 'skill type, chains, bubbles · any'}</span></summary>
+            <div class="fold-body">
+              {#if skillTypes.length > 1 || pickedTypes.length}
+                <div class="field devices-field" title="Tick one or more of the script's skill types to count only rounds played with them">Skill type
+                  {#snippet typeItems()}
+                    {#each skillTypes as t (t.skillType)}
+                      <label title={skillTypeName(t.skillType)}><input type="checkbox" checked={pickedTypes.includes(skillTypeValue(t.skillType))}
+                        onchange={e => toggleIn('skillType', pickedTypes, skillTypeValue(t.skillType), e.target.checked)}><span class="device-name">{skillTypeName(t.skillType)}</span><span class="sub">{fmt(t.rounds)}</span></label>
+                    {/each}
+                  {/snippet}
+                  {@render checklist(pickedTypes.length > 1 ? `${pickedTypes.length} skill types` : pickedTypes.length ? skillTypeName(pickedTypes[0]) : 'All skill types', typeItems)}
+                </div>
+              {/if}
+              {#each PLAY as p (p.param)}
+                {@const choices = [...(playChoices[p.param] ?? [])].sort(byPlayValue)}
+                {@const on = pickedPlay[p.param] ?? []}
+                {#if choices.length > 1 || on.length}
+                  <div class="field devices-field" title="Tick one or more values of the script's {p.name.toLowerCase()} setting to count only rounds played with them">{p.name}
+                    {#snippet playItems()}
+                      {#each choices as c (c.value)}
+                        <label title={playValueName(p.param, c.value)}><input type="checkbox" checked={on.includes(playValue(c.value))}
+                          onchange={e => toggleIn(p.param, on, playValue(c.value), e.target.checked)}><span class="device-name">{playValueName(p.param, c.value)}</span><span class="sub">{fmt(c.rounds)}</span></label>
+                      {/each}
+                    {/snippet}
+                    {@render checklist(on.length > 2 ? `${on.length} values` : on.length ? on.map(v => playValueName(p.param, v)).join(', ') : 'Any', playItems)}
+                  </div>
+                {/if}
+              {/each}
+            </div>
+          </details>
+        {/if}
+        <!-- The rare ones: who to rank, and rounds to leave out. -->
+        <details class="fold span-all" data-f="minRounds incomplete {outliers.map(([s]) => s).join(' ')}">
+          <summary><span>Advanced</span><span class="sub">{advancedSet || `min rounds ${MIN_ROUNDS} · no outliers left out`}</span></summary>
+          <div class="fold-body">
+            <label class="field" title="Leave Tsums with fewer rounds in the filter out of the Tsum table and the efficiency chart ({MIN_ROUNDS} unless set; 0 for any). Every total still counts their rounds.">Min rounds per Tsum
+              <input type="number" min="0" step="10" inputmode="numeric" placeholder={String(MIN_ROUNDS)} value={filter.minRounds} oninput={e => setBound('minRounds')(e.target.value)}></label>
+            <!-- Global rounds are kept as their sums per day and 2 % bins: a range keeps or leaves out whole bins. -->
+            <div class="field outliers" title="Leave out rounds whose {globalSite ? '' : 'score, '}coins or medals fall outside these ranges">Outliers
+              <div class="outlier-grid">
+                <span></span><span class="sub">Lowest</span><span class="sub">Highest</span>
+                {#each outliers as [stat, label, lo, hi, step] (stat)}
+                  <span>{label}</span>
+                  {#each [lo, hi] as k (k)}
+                    <input type="number" min="0" {step} inputmode="numeric" placeholder="Any" aria-label="{k.startsWith('min') ? 'Lowest' : 'Highest'} {stat}"
+                      disabled={otherSet(stat)} title={otherSet(stat) ? 'One range at a time on the global site: clear the other first' : undefined}
+                      value={filter[k]} oninput={e => setBound(k)(e.target.value)}>
+                  {/each}
+                {/each}
+              </div>
+              <p class="sub outlier-note">Rounds outside a range are left out. Coins are {filter.net === '1' && filter.coins !== 'medals' ? 'net ' : ''}{filter.coins === 'final' ? 'final' : 'base'} coins;
+                the medal range only judges Tsums that earn medals.</p>
+              {#if globalSite}
+                <p class="sub outlier-note">Rounds are kept in 2 % wide bins, so a range keeps or leaves out whole bins, by their rounds' average.
+                  The lowest, highest and spread are then estimates. One range at a time.</p>
+              {:else}
+                <label class="outlier-check"><input type="checkbox" checked={filter.incomplete === '1'}
+                  onchange={e => set({incomplete: e.target.checked ? '1' : ''})}> Include incomplete rounds</label>
+                <p class="sub outlier-note">Incomplete rounds have no Tsum, or a score, coins, time or (for a Tsum that earns medals) medals that could not be read.</p>
+              {/if}
+              {#if boundsSet}<button type="button" class="btn" onclick={clearOutliers}>Clear ranges</button>{/if}
+            </div>
+          </div>
+        </details>
       </div>
       <div class="filter-actions">
         <button type="button" class="btn" onclick={reset}>Reset</button>
+        <!-- Narrow: the panel hides the figures, so its foot says what the filter matched and closes it. -->
+        <button type="button" class="btn primary rail-done" onclick={() => (open = false)}>{rounds === null ? 'Show the figures' : `Show ${fmt(rounds)} ${rounds === 1 ? 'round' : 'rounds'}`}</button>
       </div>
     </div>
     <nav class="jump" aria-label="Stats sections" bind:this={nav}>

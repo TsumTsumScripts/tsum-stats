@@ -441,6 +441,19 @@
   let overview = $state();
   let page = $state();
 
+  // Once the header has scrolled away, a line under the top bar says what the figures are of.
+  let head = $state();
+  let headGone = $state(false);
+  $effect(() => {
+    if (!head) return;
+    const io = new IntersectionObserver(([e]) => { headGone = !e.isIntersecting && e.boundingClientRect.top < 0; });
+    io.observe(head);
+    return () => io.disconnect();
+  });
+  const summaryLine = $derived([daysLabel(filter.days) + (globalSite && filter.days !== 'all' ? ' UTC' : ''), basis,
+    shownSkill ? `skill ${shownSkill}` : filter.skill === 'all' ? 'every skill level' : '',
+    filter.build ? buildLabel(filter.build) : '', filter.skillType ? skillTypeName(filter.skillType) : '', filter.device].filter(Boolean).join(' · '));
+
   const statsLink = $derived(`#/stats?${new URLSearchParams(Object.entries({tsum: filter.id, days: filter.days, coins: filter.coins, net: filter.net,
     device: filter.device, skillType: filter.skillType, build: filter.build,
     // Only a level picked here: the Stats page shows each Tsum at its highest by itself.
@@ -482,7 +495,13 @@
 </script>
 
 <section id="tsum" class="stack" class:loading {hidden} bind:this={page}>
-  <div class="panel tsum-head" style:--tsum={filter.id ? colorOf(filter.id) : null}>
+  {#if filter.id && headGone && !hidden}
+    <button type="button" class="panel tsum-sticky" title="Back to the top, to change these" style:--tsum={colorOf(filter.id)}
+      onclick={() => scrollTo({top: 0, behavior: 'smooth'})}>
+      <Avatar id={filter.id} {name} /><b>{name}</b><span class="sub">{summaryLine}</span><span class="tsum-sticky-up" aria-hidden="true">↑</span>
+    </button>
+  {/if}
+  <div class="panel tsum-head" style:--tsum={filter.id ? colorOf(filter.id) : null} bind:this={head}>
     {#if filter.id}
       <Avatar id={filter.id} {name} large />
       <div class="tsum-title">
@@ -535,12 +554,12 @@
           options={[['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['all', 'All time']]} />
         <DaysBox sm days={filter.days} onpick={v => { if (v !== filter.days) set({days: v}); }} />
         <Seg sm label="Primary stat" value={filter.coins} onpick={v => set({coins: v})}
-          options={[['', 'Base', 'coin'], ['final', 'Final', 'coin'], ['medals', '', 'medal', 'Medals']]} />
+          options={[['', 'Base', 'coin'], ['final', 'Final', 'coin'], ['medals', 'Medals', 'medal']]} />
         {#if filter.coins !== 'medals'}
           <label class="check" title="Subtract what each round's boost items cost. Rounds recorded before items were have no net coins."><input type="checkbox" checked={filter.net === '1'} onchange={e => set({net: e.target.checked ? '1' : ''})}> Less item costs</label>
         {/if}
         {#if builds}
-          <Seg sm label="Game" value={filter.build} onpick={v => set({build: v})} options={[['', 'Both'], ['global', 'INTL'], ['jp', 'JP']]} />
+          <Seg sm label="Game" value={filter.build} onpick={v => set({build: v})} options={[['', 'All'], ['global', 'INTL'], ['jp', 'JP']]} />
         {/if}
         {#if skillOptions.length > 1 || filter.skill || autoSkill}
           <select class="search" aria-label="Skill level" title="The skill level the figures are of. By default the Tsum's highest with {MIN_ROUNDS}+ rounds in the filter, so a Tsum is shown as it plays now; one level compares the breakdowns like with like, so a level-up is not taken for a better setting" value={filter.skill} onchange={e => set({skill: e.target.value})}>
@@ -569,7 +588,7 @@
           options={[['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['all', 'All time']]} />
         <DaysBox sm days={filter.days} onpick={v => { if (v !== filter.days) set({days: v}); }} />
         {#if listBuilds}
-          <Seg sm label="Game" value={filter.build} onpick={v => set({build: v})} options={[['', 'Both'], ['global', 'INTL'], ['jp', 'JP']]} />
+          <Seg sm label="Game" value={filter.build} onpick={v => set({build: v})} options={[['', 'All'], ['global', 'INTL'], ['jp', 'JP']]} />
         {/if}
         {#if devices.length > 1}
           <select class="search" aria-label="Device" value={filter.device} onchange={e => set({device: e.target.value})}>

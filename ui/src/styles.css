@@ -241,6 +241,15 @@ html { overflow-x: clip; }
   :root { --sticky-top: 0px; }
   .topbar { position: relative; }
 }
+/* The phone's menu of what the bar has no room for (App.svelte): only on a phone. */
+.topbar > .phone-more, .phone-only { display: none; }
+#more-btn span, .phone-more .btn span[aria-label] { display: block; font-size: 18px; letter-spacing: 1px; line-height: 1; }
+@media (max-width: 719px) {
+  .topbar > .phone-more { display: flex; flex: none; order: 3; }
+  .phone-only { display: block; }
+  .topbar > .names-pick, .topbar > .theme-pick, .topbar > #site-btn, .topbar > #contribute-link { display: none; }
+  .phone-more .btn { padding: 5px 10px; }
+}
 /* Small phones: the badge gives its room to the sections, so all of them show. */
 @media (max-width: 369px) { .topbar > .brand { display: none; } }
 .theme-pick { display: inline-flex; align-items: center; gap: 6px; }
@@ -314,6 +323,33 @@ section[hidden] { display: none !important; }
   font-weight: 800; background: var(--well); border: 1px solid var(--panel-edge); color: var(--ink); cursor: pointer; }
 .chip:hover { border-color: var(--accent-a); }
 .chip > span[aria-hidden] { color: var(--faint); font-size: 14px; }
+/* A rail chip: its label opens its filter, its × (only when set away from the default) removes it. */
+.chip-open, .chip-x { all: unset; cursor: pointer; }
+.chip-open:focus-visible, .chip-x:focus-visible { outline: 3px solid var(--accent-a); border-radius: 6px; }
+.chip-x { color: var(--faint); font-size: 15px; line-height: 1; padding: 0 2px; }
+.chip-x:hover { color: var(--ink); }
+.chip.set { border-color: var(--accent-a); }
+/* The chips scroll sideways: a fade at the edge says there are more. */
+.rail-head .chips { mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); padding-right: 18px; }
+.rail-toggle { display: inline-flex; align-items: center; gap: 6px; }
+/* How many filters are set, on the Filters button. */
+.rail-toggle .count, .filters-fab .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+  font: 800 12px var(--font-body); background: var(--accent-ink, #000); color: var(--accent-a, #fff); }
+.rail-reset { color: var(--link); font-weight: 800; font-size: 13px; text-decoration: underline; padding: 4px 2px; white-space: nowrap; flex: none; }
+/* The folded filters: a row that says what is set, opening on the fields. */
+.fold { border: 2px solid var(--panel-edge); border-radius: 12px; background: var(--well); }
+.fold > summary { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 12px; cursor: pointer;
+  font-weight: 800; color: var(--ink); list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary > span:first-child { flex: none; }
+.fold > summary .sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.fold > summary .sub::after { content: ' ▸'; }
+.fold[open] > summary .sub::after { content: ' ▾'; }
+.fold-body { display: grid; gap: 10px; padding: 0 12px 12px; }
+/* Custom time range: N days, or From and To. */
+.custom-range { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; align-items: end; margin-top: 4px; }
+.custom-range .days-box { grid-column: 1 / -1; }
+.filters .seg.wrap { flex-wrap: wrap; }
 /* A long Tsum name is cut with an ellipsis; the chip's title has it whole. */
 .chip { max-width: 100%; }
 .chip .tsum-cell { min-width: 0; }
@@ -341,6 +377,7 @@ section[hidden] { display: none !important; }
   .rail .seg-fields { flex-direction: column; gap: 10px; }
   .rail .filters .seg button { padding: 4px 6px; font-size: 14px; }
   .rail .filter-actions .btn { padding: 4px 8px; font-size: 14px; }
+  .rail-done { display: none; }
   .jump { flex-direction: column; margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--panel-edge); overflow: visible; }
   .jump button { padding: 6px 12px; }
 }
@@ -370,12 +407,8 @@ section[hidden] { display: none !important; }
   .rail .filter-actions .btn { flex: 1 1 auto; text-align: center; }
   .rail .filter-actions .btn:last-child { flex-basis: 100%; }
 }
-/* Phone: Devices takes its own row so From and To pair up. */
-@media (max-width: 559px) { .filters .devices-field { grid-column: 1 / -1; } }
 .filter-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 /* The time range: the usual ranges and a box for any number of days, side by side while they fit. */
-.days-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
-.days-row > .seg { flex: 1 1 auto; }
 .days-box { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 700; }
 .days-box input { width: 4.6em; padding: 5px 8px; text-align: center; }
 .days-box.sm { font-size: 13px; color: var(--muted); }
@@ -744,6 +777,8 @@ td.pick input { width: 16px; height: 16px; accent-color: var(--accent-b); cursor
   .focus-bar .focus-label, .focus-bar .spacer, .focus-add { display: none; }
   .focus-tsums { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .focus-bar .btn { padding: 4px 10px; font-size: 13px; flex: none; }
+  .focus-bar .focus-wide { display: none; }
+  .focus-bar .btn { min-height: 36px; }
 }
 @media (max-width: 700px) {
   .versus-name { display: none; }
@@ -811,6 +846,15 @@ td.pick input { width: 16px; height: 16px; accent-color: var(--accent-b); cursor
 .tsum-bar .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .tsum-bar .check input { accent-color: var(--accent-b); }
 .tsum-bar select.search { width: auto; max-width: 220px; }
+/* The Tsum page's line once its header has scrolled away (Tsum.svelte): the Tsum and its filters, a tap back to the top. */
+.tsum-sticky { position: fixed; z-index: 25; top: calc(var(--sticky-top) + 8px); left: 50%; transform: translateX(-50%);
+  width: min(100% - 32px, 1424px); display: flex; align-items: center; gap: 10px; padding: 6px 14px; text-align: left;
+  font: inherit; color: var(--ink); cursor: pointer; border-top: 3px solid var(--tsum, var(--panel-edge)); }
+.tsum-sticky .avatar { width: 26px; height: 26px; }
+.tsum-sticky b { font-family: var(--font-display); white-space: nowrap; }
+.tsum-sticky .sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsum-sticky-up { color: var(--faint); font-weight: 800; }
+@media (max-width: 719px) { .tsum-sticky { top: 6px; width: calc(100% - 20px); } .tsum-sticky .sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
 .tsum-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .tsum-tile { display: flex; align-items: center; gap: 8px; text-align: left; min-width: 0; }
 .tsum-tile .tile-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -933,6 +977,9 @@ td.medal .bd-bar > span.best { background: var(--medal); }
   .chip { min-height: 36px; padding: 3px 12px; }
   .col-list label { min-height: 40px; }
   td.pick input { width: 22px; height: 22px; }
+  .device-list label { min-height: 40px; }
+  .field .device-list input { width: 20px; height: 20px; }
+  .device-list label { grid-template-columns: 20px minmax(0, 1fr) auto; }
   .pager-nav .btn, .pager select { min-height: 36px; }
   /* The global site's note takes a row of its own, its status wrapping rather than cut off. */
 }

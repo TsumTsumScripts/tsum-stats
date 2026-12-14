@@ -212,41 +212,46 @@
     loadRounds();
   }
 
-  /** The active filters as removable chips; on narrow screens they are all the rail shows. */
+  /**
+   * The filters in force as chips: {key: the rail field it opens, label, kind?, clear?}. A chip
+   * with clear is set away from its default (its × puts the default back); the time range is
+   * always one, so a copied card and the bar always say it.
+   */
   const chips = $derived.by(() => {
     const out = [];
     // Picked Tsums are in the focus bar and under the rail's Tsums box.
-    if (pickedDevices.length) {
-      out.push({label: pickedDevices.length > 2 ? `${pickedDevices.length} devices` : pickedDevices.join(', '), clear: () => set({device: ''})});
+    const time = Number(filter.days) ? `${daysLabel(filter.days)}${utc}`
+      : filter.days !== 'all' && (filter.from || filter.to) ? `${filter.from || '…'} → ${filter.to || 'today'}${utc}` : 'All time';
+    const timeDefault = filter.days === blank().days;
+    out.push({key: 'time', label: time, kind: 'time', clear: timeDefault ? null : () => set({days: blank().days, from: '', to: ''})});
+    if (pickedSkills.length) out.push({key: 'skill', label: `Skill ${pickedSkills.map(skillName).join(', ')}`, clear: () => set({skill: ''})});
+    if (pickedItems.length) {
+      out.push({key: 'items', label: pickedItems.length > 2 ? `${pickedItems.length} item sets` : pickedItems.map(m => itemsLabel(Number(m))).join(', '), clear: () => set({items: ''})});
     }
+    if (pickedDevices.length) {
+      out.push({key: 'device', label: pickedDevices.length > 2 ? `${pickedDevices.length} devices` : pickedDevices.join(', '), clear: () => set({device: ''})});
+    }
+    if (filter.coins) out.push({key: 'coins', label: cap(basisName(filter.coins)), kind: 'basis', clear: () => set({coins: ''})});
+    if (net) out.push({key: 'net', label: 'Less item costs', kind: 'basis', clear: () => set({net: ''})});
+    if (filter.build) out.push({key: 'build', label: buildLabel(filter.build), clear: () => set({build: ''})});
     if (pickedTypes.length) {
-      out.push({label: pickedTypes.length > 2 ? `${pickedTypes.length} skill types` : pickedTypes.map(skillTypeName).join(', '), clear: () => set({skillType: ''})});
+      out.push({key: 'skillType', label: pickedTypes.length > 2 ? `${pickedTypes.length} skill types` : pickedTypes.map(skillTypeName).join(', '), clear: () => set({skillType: ''})});
     }
     for (const p of PLAY) {
       const on = pickedPlay[p.param];
-      if (on.length) out.push({label: `${p.short}: ${on.length > 2 ? `${on.length} values` : on.map(v => playValueName(p.param, v)).join(', ')}`, clear: () => set({[p.param]: ''})});
+      if (on.length) out.push({key: p.param, label: `${p.short}: ${on.length > 2 ? `${on.length} values` : on.map(v => playValueName(p.param, v)).join(', ')}`, clear: () => set({[p.param]: ''})});
     }
-    if (filter.build) out.push({label: buildLabel(filter.build), clear: () => set({build: ''})});
-    if (pickedSkills.length) out.push({label: `Skill ${pickedSkills.map(skillName).join(', ')}`, clear: () => set({skill: ''})});
-    if (pickedItems.length) {
-      out.push({label: pickedItems.length > 2 ? `${pickedItems.length} item sets` : pickedItems.map(m => itemsLabel(Number(m))).join(', '), clear: () => set({items: ''})});
-    }
-    if (Number(filter.days)) out.push({label: `${daysLabel(filter.days)}${utc}`, kind: 'time', clear: () => set({days: 'all'})});
-    else if (filter.days !== 'all' && (filter.from || filter.to)) {
-      out.push({label: `${filter.from || '…'} → ${filter.to || 'today'}${utc}`, kind: 'time', clear: () => set({days: 'all', from: '', to: ''})});
-    }
-    if (filter.coins) out.push({label: cap(basisName(filter.coins)), kind: 'basis', clear: () => set({coins: ''})});
-    if (net) out.push({label: 'Less item costs', kind: 'basis', clear: () => set({net: ''})});
     // The coin range is base or final coins, even in Medals mode.
     const rangeName = {coins: basisName(filter.coins === 'final' ? 'final' : '', net), score: 'score', medals: 'medals'};
     for (const [stat, , lo, hi] of OUTLIERS) {
       const a = filter[lo], b = filter[hi];
       if (a === '' && b === '') continue;
       const label = a !== '' && b !== '' ? `${fmt(Number(a))}–${fmt(Number(b))}` : a !== '' ? `≥ ${fmt(Number(a))}` : `≤ ${fmt(Number(b))}`;
-      out.push({label: `${label} ${rangeName[stat]}`, clear: () => set({[lo]: '', [hi]: ''})});
+      out.push({key: stat, label: `${label} ${rangeName[stat]}`, clear: () => set({[lo]: '', [hi]: ''})});
     }
-    if (filter.incomplete) out.push({label: 'Incomplete rounds', clear: () => set({incomplete: ''})});
-    if (minRounds) out.push({label: `Tsums with ${fmt(minRounds)}+ rounds`, clear: () => set({minRounds: '0'})});
+    if (filter.incomplete) out.push({key: 'incomplete', label: 'Incomplete rounds', clear: () => set({incomplete: ''})});
+    // The rankings' minimum is a chip only when set: its default is no filter.
+    if (filter.minRounds !== '') out.push({key: 'minRounds', label: `Tsums with ${fmt(minRounds)}+ rounds`, clear: () => set({minRounds: ''})});
     return out;
   });
 
@@ -257,7 +262,7 @@
     unit,
     filters: [
       picked.length > 1 ? picked.map(nameOf).join(' vs ') : '',
-      chips.find(c => c.kind === 'time')?.label ?? 'All time',
+      chips.find(c => c.kind === 'time').label,
       cap(basis),
       ...chips.filter(c => !c.kind).map(c => c.label),
     ],
@@ -659,7 +664,8 @@
 <section id="stats" class="stats-layout" class:loading {hidden}>
   <FilterRail {filter} {range} {chips} outliers={RANGES} {picked} {played} {playedDevices} {pickedDevices} {skillTypes} {pickedTypes} {playChoices} {pickedPlay} comparing={picked.length > 1}
     skills={globalSite ? status?.skills ?? [] : localSkills} {pickedSkills} {itemChoices} {pickedItems}
-    {set} reset={() => set({...blank(), coins: filter.coins, net: filter.net})} {addTsum} {dropTsum} {matchTsum} {nameOf} {colorOf} bind:open={railOpen} />
+    {set} reset={() => set({...blank(), coins: filter.coins, net: filter.net})} {addTsum} {dropTsum} {matchTsum} {nameOf} {colorOf} bind:open={railOpen}
+    rounds={summary?.totals.rounds ?? null} />
 
   <div class="stack stats-main">
     {#if picked.length}
