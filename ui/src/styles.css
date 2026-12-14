@@ -706,7 +706,8 @@ a.pill:hover { color: var(--ink); }
 .focus-tsums { display: flex; flex-wrap: wrap; gap: 6px; }
 .focus-bar .chip { cursor: default; font-size: 13px; }
 .focus-bar button.chip { cursor: pointer; }
-.focus-add { flex: 0 1 180px; min-width: 120px; padding: 4px 10px; font-size: 13px; }
+.focus-add { flex: 0 1 180px; min-width: 120px; }
+.focus-add > input { padding: 4px 10px; font-size: 13px; }
 .stats-main:has(.focus-bar:not([hidden])) .anchor { scroll-margin-top: calc(var(--sticky-top) + var(--rail-h, 0px) + 80px); }
 
 /* Head to head: a column per Tsum; a bar under each figure scaled to the row's largest. */

@@ -1,19 +1,21 @@
 <!-- The bar over the charts while Tsums are picked: who is in view, and the ways back out. -->
 <script>
   import TsumChip from '../../components/TsumChip.svelte';
-  import {debounce} from '../../lib/util.js';
+  import TsumCombo from '../../components/TsumCombo.svelte';
+  import {fmt} from '../../lib/util.js';
 
+  // played: [{tsum, rounds}], the Tsums the box suggests (those not in view yet).
   // pageLink: the Tsum page for the one picked Tsum, or null while comparing.
-  let {picked, canBack, nameOf, colorOf, addTsum, dropTsum, matchTsum, clear, pageLink = null} = $props();
+  let {picked, played, canBack, nameOf, colorOf, addTsum, dropTsum, matchTsum, clear, pageLink = null} = $props();
 
-  let box;
-  function tryAdd() {
-    const id = matchTsum(box.value);
-    if (!id) return;
-    box.value = '';
+  const options = $derived(played.filter(t => !picked.includes(t.tsum))
+    .map(t => ({value: nameOf(t.tsum), sub: `${fmt(t.rounds)} rounds`})));
+  function add(typed) {
+    const id = matchTsum(typed);
+    if (!id) return false;
     addTsum(id);
+    return true;
   }
-  const addSoon = debounce(tryAdd, 250);
 </script>
 
 <div class="panel focus-bar">
@@ -26,8 +28,7 @@
       <TsumChip {id} name={nameOf(id)} color={colorOf(id)} onremove={picked.length > 1 ? () => dropTsum(id) : null} />
     {/each}
   </span>
-  <input class="search focus-add" list="tsum-options" placeholder="+ Compare with…" autocomplete="off" aria-label="Add a Tsum to compare"
-    bind:this={box} onchange={tryAdd} oninput={addSoon}>
+  <TsumCombo {options} onpick={add} wrapClass="focus-add" placeholder="+ Compare with…" label="Add a Tsum to compare" />
   <span class="spacer"></span>
   {#if pageLink}<a class="btn go" href={pageLink} title="Skill levels, settings, rank and best rounds for this Tsum">Tsum page →</a>{/if}
   <button type="button" class="btn primary" title="Show every Tsum again (Esc)" onclick={clear}>✕ All Tsums</button>

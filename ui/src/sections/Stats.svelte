@@ -663,7 +663,7 @@
 
   <div class="stack stats-main">
     {#if picked.length}
-      <FocusBar {picked} {canBack} {nameOf} {colorOf} {addTsum} {dropTsum} {matchTsum} clear={() => set({tsum: ''})} {pageLink} />
+      <FocusBar {picked} {played} {canBack} {nameOf} {colorOf} {addTsum} {dropTsum} {matchTsum} clear={() => set({tsum: ''})} {pageLink} />
     {/if}
 
     <div id="s-overview" class="anchor">
