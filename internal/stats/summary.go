@@ -16,13 +16,15 @@ import (
 // Summary is everything the Stats page draws above the tables. It is all
 // GROUP BY results, so its size depends on days and Tsums, not rounds.
 type Summary struct {
-	Totals     Totals        `json:"totals"`
-	Daily      []DayStat     `json:"daily"`
-	Tsums      []TsumStat    `json:"tsums"`
-	DailyTsums []DayTsumStat `json:"dailyTsums"`
-	Mix        []MixStat     `json:"mix"`
-	Chains     []ChainStat   `json:"chains"`
-	Histogram  CoinHistogram `json:"histogram"`
+	Totals Totals     `json:"totals"`
+	Daily  []DayStat  `json:"daily"`
+	Tsums  []TsumStat `json:"tsums"`
+	// TsumLevels is Tsums per skill level too (StatSet.TsumLevels).
+	TsumLevels []TsumLevelStat `json:"tsumLevels"`
+	DailyTsums []DayTsumStat   `json:"dailyTsums"`
+	Mix        []MixStat       `json:"mix"`
+	Chains     []ChainStat     `json:"chains"`
+	Histogram  CoinHistogram   `json:"histogram"`
 	// Bonus is the +Coin item's coin bonus: its rounds per multiplier.
 	Bonus CoinBonus `json:"bonus"`
 	// Medals are the same totals and per-Tsum figures for medals, over the
@@ -41,6 +43,10 @@ type Summary struct {
 type StatSet struct {
 	Totals Totals     `json:"totals"`
 	Tsums  []TsumStat `json:"tsums"`
+	// TsumLevels is the same per Tsum and skill level (Filter.skill), so the
+	// page can show each Tsum at its highest level with enough rounds
+	// (ui/src/lib/topLevel.js) instead of every level together.
+	TsumLevels []TsumLevelStat `json:"tsumLevels"`
 	// DailyTsums is the stat per day and Tsum: Head to head's medals an hour
 	// per day. Only the medal set's is sent (the primary stat's is
 	// Summary.DailyTsums); statSet leaves it nil.
@@ -122,24 +128,25 @@ type Between struct {
 	RateBetweenSecs *float64 `db:"-" json:"rateBetweenSeconds"`
 }
 
-// gapSums are one Tsum's time between rounds: of its rounds with expected
+// gapSums are one group's time between rounds: of its rounds with expected
 // coins, and of its rounds the rate of column c counts.
 type gapSums struct {
-	Tsum string   `db:"tsum"`
+	G    string   `db:"grp"`
 	Exp  *float64 `db:"exp"`
 	Rate *float64 `db:"rate"`
 }
 
-// betweenSecs is Between's sums per Tsum, for f.col().
-func betweenSecs(db dbx.Builder, f Filter) (map[string]gapSums, error) {
+// betweenSecs is Between's sums per group (an SQL expression), for f.col().
+// The group is named grp: gapsSQL's g is the gap itself.
+func betweenSecs(db dbx.Builder, f Filter, group string) (map[string]gapSums, error) {
 	where, p := f.where()
 	c := f.col()
 	var rows []gapSums
-	err := db.NewQuery(`SELECT tsum, SUM(CASE WHEN ` + expCondSQL + ` THEN ov END) AS exp,
-		SUM(CASE WHEN ` + c + ` IS NOT NULL AND duration_seconds > 0 THEN ov END) AS rate FROM ` + gapsSQL + where + ` GROUP BY tsum`).Bind(p).All(&rows)
+	err := db.NewQuery(`SELECT ` + group + ` AS grp, SUM(CASE WHEN ` + expCondSQL + ` THEN ov END) AS exp,
+		SUM(CASE WHEN ` + c + ` IS NOT NULL AND duration_seconds > 0 THEN ov END) AS rate FROM ` + gapsSQL + where + ` GROUP BY grp`).Bind(p).All(&rows)
 	out := map[string]gapSums{}
 	for _, r := range rows {
-		out[r.Tsum] = r
+		out[r.G] = r
 	}
 	return out, err
 }
@@ -199,6 +206,13 @@ type TsumStat struct {
 	Expected
 	Robust
 	Between
+}
+
+// TsumLevelStat is one Tsum at one skill level: the level its rounds count at
+// (Filter.skill), empty for the rounds without one.
+type TsumLevelStat struct {
+	Skill string `db:"skill" json:"skill"`
+	TsumStat
 }
 
 // DayTsumStat is one Tsum on one day, for the per-day charts split by Tsum.
@@ -469,7 +483,7 @@ func Summarize(db dbx.Builder, f Filter, tzMinutes int) (Summary, error) {
 	if err := runAll(steps); err != nil {
 		return s, err
 	}
-	s.Totals, s.Tsums = main.Totals, main.Tsums
+	s.Totals, s.Tsums, s.TsumLevels = main.Totals, main.Tsums, main.TsumLevels
 	if f.Medals {
 		s.Medals, medalDays = main, s.DailyTsums
 	}
@@ -569,25 +583,17 @@ func bonusStats(db dbx.Builder, f Filter, group string, tzMinutes int) ([]bonusG
 	return out, err
 }
 
-// statSet is the totals and per-Tsum figures, with their spreads, of f.col().
+// statSet is the totals and per-Tsum figures, with their spreads, of f.col(),
+// and the same per Tsum and skill level.
 func statSet(db dbx.Builder, f Filter) (StatSet, error) {
-	set := StatSet{Tsums: []TsumStat{}}
+	set := StatSet{Tsums: []TsumStat{}, TsumLevels: []TsumLevelStat{}}
 	c := f.col()
 	where, p := f.where()
-	var spreads, all map[string]Spread
-	var robust map[string]Robust
-	var between map[string]gapSums
-	// The medal set shows neither the typical round's pace nor the time between
-	// rounds of expected coins: they are left nil. Its rate's time between rounds it has.
-	extras := !f.onlyMedals
+	var all map[string]Spread
+	var tsums, levels groupExtras
+	// A level's group: its Tsum and level, which a Tsum id never holds char(31) of.
+	levelKey := "tsum || char(31) || " + f.skill()
 	err := runAll([]func() error{
-		func() (err error) { between, err = betweenSecs(db, f); return err },
-		func() (err error) {
-			if extras {
-				robust, err = robustRates(db, f, "tsum")
-			}
-			return err
-		},
 		func() error {
 			return db.NewQuery(`SELECT COUNT(*) AS rounds, AVG(score) AS avg_score, MAX(score) AS max_score, ` + coinStats(c) + `,
 				COUNT(` + c + `) AS coin_rounds, SUM(` + c + `) AS total_coins, SUM(duration_seconds) AS total_secs,
@@ -595,42 +601,88 @@ func statSet(db dbx.Builder, f Filter) (StatSet, error) {
 				` + rateSecs(c) + ` AS rate_secs FROM ts_rounds` + where).Bind(p).One(&set.Totals)
 		},
 		func() error {
-			return db.NewQuery(`SELECT tsum, COUNT(*) AS rounds, AVG(score) AS avg_score, MAX(score) AS max_score, ` + coinStats(c) + `,
-				SUM(` + c + `) AS coins, SUM(duration_seconds) AS total_secs, AVG(duration_seconds) AS avg_secs, ` + earnedSQL + `, ` + expCols + `,
-				` + rateSecs(c) + ` AS rate_secs FROM ts_rounds` + where + ` GROUP BY tsum ORDER BY rounds DESC`).Bind(p).All(&set.Tsums)
+			return db.NewQuery(`SELECT tsum, ` + tsumCols(c) + ` FROM ts_rounds` + where + ` GROUP BY tsum ORDER BY rounds DESC`).Bind(p).All(&set.Tsums)
 		},
-		func() (err error) { spreads, err = coinSpreads(db, f, "tsum"); return err },
+		func() error {
+			return db.NewQuery(`SELECT tsum, ` + f.skill() + ` AS skill, ` + tsumCols(c) + ` FROM ts_rounds` + where +
+				` GROUP BY tsum, skill ORDER BY rounds DESC, tsum, skill`).Bind(p).All(&set.TsumLevels)
+		},
+		func() (err error) { tsums, err = groupExtrasOf(db, f, "tsum"); return err },
+		func() (err error) { levels, err = groupExtrasOf(db, f, levelKey); return err },
 		func() (err error) { all, err = coinSpreads(db, f, "''"); return err },
 	})
 	if err != nil {
 		return set, err
 	}
 	set.Totals.StdCoins = stddev(set.Totals.VarCoins)
-	if !extras {
-		for k, g := range between {
-			g.Exp = nil
-			between[k] = g
-		}
-	}
-	for _, g := range between {
+	for _, g := range tsums.between {
 		addSecs(&set.Totals.BetweenSecs, g.Exp)
 		addSecs(&set.Totals.RateBetweenSecs, g.Rate)
 	}
 	for i := range set.Tsums {
-		g := between[set.Tsums[i].Tsum]
-		set.Tsums[i].BetweenSecs, set.Tsums[i].RateBetweenSecs = g.Exp, g.Rate
-		set.Tsums[i].Robust = robust[set.Tsums[i].Tsum]
-		set.Tsums[i].StdCoins = stddev(set.Tsums[i].VarCoins)
-		if sp, ok := spreads[set.Tsums[i].Tsum]; ok {
-			sp.StdCoins = set.Tsums[i].StdCoins
-			set.Tsums[i].Spread = sp
-		}
+		tsums.fill(&set.Tsums[i], set.Tsums[i].Tsum)
+	}
+	for i := range set.TsumLevels {
+		l := &set.TsumLevels[i]
+		levels.fill(&l.TsumStat, l.Tsum+"\x1f"+l.Skill)
 	}
 	if sp, ok := all[""]; ok {
 		sp.StdCoins = set.Totals.StdCoins
 		set.Totals.Spread = sp
 	}
 	return set, nil
+}
+
+// tsumCols are TsumStat's columns of column c, for a query grouped by Tsum.
+func tsumCols(c string) string {
+	return `COUNT(*) AS rounds, AVG(score) AS avg_score, MAX(score) AS max_score, ` + coinStats(c) + `,
+		SUM(` + c + `) AS coins, SUM(duration_seconds) AS total_secs, AVG(duration_seconds) AS avg_secs, ` + earnedSQL + `, ` + expCols + `,
+		` + rateSecs(c) + ` AS rate_secs`
+}
+
+// groupExtras are the figures of a per-group TsumStat its own query cannot
+// give: the time between rounds, the typical round's pace and the spreads.
+type groupExtras struct {
+	between map[string]gapSums
+	robust  map[string]Robust
+	spreads map[string]Spread
+	// extras: the typical round's pace and the time between rounds of expected
+	// coins, which the medal set leaves nil. Its rate's time between rounds it has.
+	extras bool
+}
+
+// groupExtrasOf is groupExtras per group, an SQL expression.
+func groupExtrasOf(db dbx.Builder, f Filter, group string) (groupExtras, error) {
+	g := groupExtras{extras: !f.onlyMedals}
+	err := runAll([]func() error{
+		func() (err error) { g.between, err = betweenSecs(db, f, group); return err },
+		func() (err error) {
+			if g.extras {
+				g.robust, err = robustRates(db, f, group)
+			}
+			return err
+		},
+		func() (err error) { g.spreads, err = coinSpreads(db, f, group); return err },
+	})
+	if !g.extras {
+		for k, b := range g.between {
+			b.Exp = nil
+			g.between[k] = b
+		}
+	}
+	return g, err
+}
+
+// fill completes t, the row of group key, from g.
+func (g groupExtras) fill(t *TsumStat, key string) {
+	b := g.between[key]
+	t.BetweenSecs, t.RateBetweenSecs = b.Exp, b.Rate
+	t.Robust = g.robust[key]
+	t.StdCoins = stddev(t.VarCoins)
+	if sp, ok := g.spreads[key]; ok {
+		sp.StdCoins = t.StdCoins
+		t.Spread = sp
+	}
 }
 
 // earnedSQL counts the rounds that earned medals.

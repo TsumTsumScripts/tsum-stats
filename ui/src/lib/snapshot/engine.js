@@ -457,34 +457,47 @@ export function createEngine(loader) {
     return out;
   }
 
-  /** The KPI totals and per-Tsum figures, with spreads, of column c (summary.go: statSet). */
+  /**
+   * The KPI totals and per-Tsum figures, with spreads, of column c, and the
+   * same per Tsum and skill level, levelOf(sh, i) (summary.go: statSet).
+   */
   // extras: the typical round's pace and the time between rounds of expected coins, which the medal set leaves out (summary.go: statSet).
-  function statSet(sel, c, extras = true) {
+  function statSet(sel, c, levelOf, extras = true) {
     const total = acc();
-    const byTsum = new Map();
+    const tsumOfRow = (sh, i) => sh.dict.tsum[sh.tsum[i]];
+    // A level's group: its Tsum and level (summary.go: levelKey).
+    const levelKey = (sh, i) => `${tsumOfRow(sh, i)}\u001f${levelOf(sh, i)}`;
+    const byTsum = new Map(), byLevel = new Map();
     each(sel, (sh, i) => {
       add(total, sh, i, c);
-      const t = sh.dict.tsum[sh.tsum[i]];
+      const t = tsumOfRow(sh, i), l = levelKey(sh, i);
       if (!byTsum.has(t)) byTsum.set(t, acc());
       add(byTsum.get(t), sh, i, c);
+      if (!byLevel.has(l)) byLevel.set(l, {tsum: t, skill: levelOf(sh, i), a: acc()});
+      add(byLevel.get(l).a, sh, i, c);
     });
-    const perTsum = spreads(sel, c, (sh, i) => sh.dict.tsum[sh.tsum[i]]);
     const all = spreads(sel, c, () => '');
-    const robustTsum = extras ? robustRates(sel, (sh, i) => sh.dict.tsum[sh.tsum[i]]) : new Map();
 
     const totals = totalsOf(total);
     totals.stdCoins = std(variance(total));
     Object.assign(totals, all.get('') ?? {q1Coins: null, medianCoins: null, q3Coins: null, p90Coins: null});
     if (!extras) totals.expBetweenSeconds = null;
 
-    const tsums = [...byTsum].map(([t, a]) => {
-      const row = tsumOf(t, a);
-      row.stdCoins = std(variance(a));
-      Object.assign(row, perTsum.get(t) ?? {q1Coins: null, medianCoins: null, q3Coins: null, p90Coins: null}, robustTsum.get(t) ?? noRobust);
-      if (!extras) row.expBetweenSeconds = null;
-      return row;
-    }).sort((a, b) => b.rounds - a.rounds);
-    return {totals, tsums};
+    /** The rows of groups (key → [tsum, acc, extra fields]) with their spreads and pace, by groupOf (summary.go: groupExtras). */
+    const rowsOf = (groups, groupOf) => {
+      const spread = spreads(sel, c, groupOf);
+      const robust = extras ? robustRates(sel, groupOf) : new Map();
+      return [...groups].map(([g, [t, a, extra]]) => {
+        const row = {...extra, ...tsumOf(t, a)};
+        row.stdCoins = std(variance(a));
+        Object.assign(row, spread.get(g) ?? {q1Coins: null, medianCoins: null, q3Coins: null, p90Coins: null}, robust.get(g) ?? noRobust);
+        if (!extras) row.expBetweenSeconds = null;
+        return row;
+      }).sort((a, b) => b.rounds - a.rounds);
+    };
+    const tsums = rowsOf(new Map([...byTsum].map(([t, a]) => [t, [t, a, {}]])), tsumOfRow);
+    const tsumLevels = rowsOf(new Map([...byLevel].map(([k, l]) => [k, [l.tsum, l.a, {skill: l.skill}]])), levelKey);
+    return {totals, tsums, tsumLevels};
   }
 
   // ---- Boost items ----
@@ -566,11 +579,12 @@ export function createEngine(loader) {
     const sel = await select(f);
 
     const dayOf = at => sqlTime(at + shift).slice(0, 10);
-    const main = statSet(sel, c);
+    const levelOfRow = (sh, i) => levelOf(sh, i, f);
+    const main = statSet(sel, c, levelOfRow);
     const dailyTsums = dayTsums(sel, c, dayOf);
     // With medals as the primary stat the two sets are the same rounds and column.
     const medalSel = f.medals ? null : await select(f, {onlyMedals: true});
-    const medals = f.medals ? {...main, dailyTsums} : {...statSet(medalSel, 'medals', false), dailyTsums: dayTsums(medalSel, 'medals', dayOf)};
+    const medals = f.medals ? {...main, dailyTsums} : {...statSet(medalSel, 'medals', levelOfRow, false), dailyTsums: dayTsums(medalSel, 'medals', dayOf)};
 
     const daily = new Map(), mix = new Map(), chains = new Map();
     const [SCAN, CHAIN] = PLAY_SETTINGS;
@@ -600,6 +614,7 @@ export function createEngine(loader) {
         coins: a.n ? a.sum : null, avgCoins: avg(a.sum, a.n), minCoins: a.min, maxCoins: a.max, coinsPerSec: rate(a), ...expectedOf(a),
       })),
       tsums: main.tsums,
+      tsumLevels: main.tsumLevels,
       dailyTsums,
       mix: [...mix.values()].sort((a, b) => b.a.rounds - a.a.rounds).map(({a, build, tsum, skill, items}) => ({
         build, tsum, skill, items, rounds: a.rounds, coins: a.n ? a.sum : null, coinRounds: a.n,

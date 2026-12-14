@@ -431,3 +431,38 @@ func TestTsumListHistory(t *testing.T) {
 		t.Fatalf("jp: %+v", none)
 	}
 }
+
+// TsumLevels is the per-Tsum table split by skill level, each row with its own spreads.
+func TestTsumLevels(t *testing.T) {
+	app := testApp(t)
+	add := func(id, tsum string, coins int64, settings string) {
+		c, d := coins, 60.0
+		if err := upsertRound(app.DB(), Round{ID: id, PlayedAt: "2026-09-01 10:00:00", Tsum: tsum, Build: "global",
+			BaseCoins: &c, Duration: &d, Settings: settings, Source: SourceCSV}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("1", "mickey", 100, `{"skillLevel":3}`)
+	add("2", "mickey", 300, `{"skillLevel":3}`)
+	add("3", "mickey", 900, `{"skillLevel":5}`)
+	add("4", "mickey", 500, `{}`)
+	add("5", "abu", 700, `{"skillLevel":5}`)
+	s, err := Summarize(app.DB(), Filter{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]TsumLevelStat{}
+	for _, l := range s.TsumLevels {
+		got[l.Tsum+"/"+l.Skill] = l
+	}
+	if len(got) != 4 || got["mickey/3"].Rounds != 2 || *got["mickey/3"].AvgCoins != 200 || *got["mickey/3"].Median != 100 ||
+		got["mickey/5"].Rounds != 1 || got["mickey/"].Rounds != 1 || got["abu/5"].Rounds != 1 {
+		t.Fatalf("levels: %+v", s.TsumLevels)
+	}
+	if l := got["mickey/3"]; l.StdCoins == nil || *l.StdCoins != 100 || l.RateSecs == nil || *l.RateSecs != 120 {
+		t.Fatalf("mickey/3 extras: %+v", l)
+	}
+	if len(s.Tsums) != 2 || s.Tsums[0].Tsum != "mickey" || s.Tsums[0].Rounds != 4 {
+		t.Fatalf("tsums: %+v", s.Tsums)
+	}
+}

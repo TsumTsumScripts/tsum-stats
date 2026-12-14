@@ -32,6 +32,7 @@
   import Refiled from '../components/Refiled.svelte';
   import {levels, levelsParam, refiledTotals} from '../lib/levels.svelte.js';
   import Versions from './stats/Versions.svelte';
+  import {atTopLevel, levelLabel, topLevels} from '../lib/topLevel.js';
   import {EXP_WHAT, RUN_WHAT, expErr, expHour, oneLongRound, runHour, runRateHour} from '../lib/expected.js';
 
   // initial: the link's params; onStateChange(filter, {push}) writes the link.
@@ -94,7 +95,7 @@
 
   // Chart views are a per-browser preference, not part of the link.
   const VIEW_KEY = 'tsum-stats.views';
-  const defaultViews = {compare: 'exp', eff: 'rate', effMetric: 'exp', daily: 'stack', items: 'exp', chains: 'exp', chainsView: 'all', bonus: 'rounds', bonusView: 'tiers'};
+  const defaultViews = {compare: 'exp', eff: 'rate', effMetric: 'exp', daily: 'stack', items: 'exp', chains: 'exp', chainsView: 'all', bonus: 'rounds', bonusView: 'tiers', tsumLevel: 'top'};
   const views = $state({...defaultViews, ...loadPref(VIEW_KEY, {})});
   function setView(key, v) {
     views[key] = v;
@@ -357,6 +358,8 @@
   const noSpreadsWhy = 'a range keeps whole bins of its own figure, and the other figures\' bins cannot be cut by it';
   // The charts mark the global site's spreads as estimates, or say why they are missing.
   const spreadCtx = $derived(summary?.global ? {...ctx, approx: true, noSpreads: noSpreads && `No spreads ${noSpreads}: ${noSpreadsWhy}`} : ctx);
+  // The efficiency chart names each Tsum with the level its figures are of.
+  const effCtx = $derived(atTop ? {...spreadCtx, nameOf: nameAtLevel} : spreadCtx);
 
   /** The played Tsum whose English or JP name (or id) is text, or ''. */
   function matchTsum(text) {
@@ -370,22 +373,40 @@
   /** The fewest rounds a Tsum needs in the filter to be ranked: MIN_ROUNDS unless set, 0 for any. */
   const minRounds = $derived(filter.minRounds === '' ? MIN_ROUNDS : Math.max(0, Math.floor(Number(filter.minRounds)) || 0));
   const ranked = t => t.rounds >= minRounds;
+  /**
+   * Whether the per-Tsum figures (the Tsum table, the efficiency chart, Head to
+   * head) show each Tsum at its highest skill level with MIN_ROUNDS rounds
+   * (lib/topLevel.js): by default, unless the filter picks skill levels (then
+   * those together) or the Tsum table's switch says every level.
+   */
+  const atTop = $derived(!pickedSkills.length && views.tsumLevel !== 'all');
+  /** Each Tsum's highest level with MIN_ROUNDS rounds, by the primary stat's rounds: Map(tsum → level). */
+  const top = $derived(atTop && summary ? topLevels(summary.tsumLevels) : new Map());
+  /** The per-Tsum rows of the primary stat and of medals, each with its level (null: every level together). */
+  const perTsum = $derived(summary && (atTop
+    ? {tsums: atTopLevel(summary, top), medals: atTopLevel(summary.medals, top)}
+    : {tsums: summary.tsums.map(t => ({...t, level: null})), medals: summary.medals.tsums}));
+  /** A Tsum's name with the level its figures are of, for the efficiency chart's labels. */
+  const nameAtLevel = id => (top.has(id) ? `${nameOf(id) || 'Not identified'} · skill ${top.get(id)}` : nameOf(id));
   /** The Tsum table's rows: each with its name, share of the primary stat, and medal figures (m). */
   const tsumRows = $derived.by(() => {
     if (!summary) return [];
     const s = summary;
+    // Shares are of every round in the filter, whatever level a row shows.
     const total = s.tsums.reduce((n, t) => n + (t.coins ?? 0), 0);
     const medalTotal = s.medals.tsums.reduce((n, t) => n + (t.coins ?? 0), 0);
-    const medalsOf = new Map(s.medals.tsums.map(t => [t.tsum, {...t, share: medalTotal ? (t.coins ?? 0) / medalTotal : null}]));
-    return s.tsums.map(t => ({...t, name: nameOf(t.tsum) || 'Not identified', share: total ? (t.coins ?? 0) / total : null,
+    const medalsOf = new Map(perTsum.medals.map(t => [t.tsum, {...t, share: medalTotal ? (t.coins ?? 0) / medalTotal : null}]));
+    return perTsum.tsums.map(t => ({...t, name: nameOf(t.tsum) || 'Not identified', share: total ? (t.coins ?? 0) / total : null,
       m: medalsOf.get(t.tsum), players: playersOf.get(t.tsum) ?? null}));
   });
+  /** Said under the per-Tsum figures: which level each Tsum's are of. */
+  const levelNote = $derived(atTop ? ` · each Tsum at its highest skill level with ${fmt(MIN_ROUNDS)}+ rounds, every level together where none has them` : '');
 
   const effSub = $derived(summary && {
     rate: `${fmt(byRounds.length)} Tsums · click one to focus, Ctrl/⌘-click to compare${mv('effMetric') === 'exp' ? ` · expected: ${EXP_WHAT}` : ''}`,
     box: 'the 12 most played · box: middle half · bar: median · dot: average · whiskers: lowest to 90th percentile · ring: highest',
     bubble: 'every Tsum · across: average coins · up: coins per second · size: rounds',
-  }[views.eff] + (minRounds ? ` · Tsums with ${fmt(minRounds)} rounds or more` : ''));
+  }[views.eff] + (minRounds ? ` · Tsums with ${fmt(minRounds)} rounds or more` : '') + levelNote);
   const dailySub = $derived(summary && {
     stack: `total ${basis}, top 7 Tsums`, rate: `${basis} per second of play`, hour: `${basis} an hour of play`, avg: `average ${basis} per round`,
     exp: `expected net coins an hour of play · band: where the day's true figure most likely is (two standard errors)`,
@@ -410,7 +431,7 @@
   }[views.bonusView]);
 
   // Each chart's draw arguments; null until there is a summary.
-  const byRounds = $derived(summary ? summary.tsums.filter(ranked).sort((a, c) => c.rounds - a.rounds) : []);
+  const byRounds = $derived(perTsum ? perTsum.tsums.filter(ranked).sort((a, c) => c.rounds - a.rounds) : []);
   // Shares are of every Tsum in the filter, ranked or not; the table lists the ranked ones.
   const tableRows = $derived(tsumRows.filter(ranked));
   // A card's efficiency chart keeps the 10 best by its measure.
@@ -426,7 +447,7 @@
   const compareMv = $derived(mv('compare') === 'medals' && !comparesMedals ? 'exp' : mv('compare'));
   const args = $derived(summary && {
     compare: picked.length > 1 ? [compareMv === 'medals' ? summary.medals.dailyTsums : summary.dailyTsums, picked, ctx, compareMv] : null,
-    eff: [views.eff, byRounds, spreadCtx, mv('effMetric')],
+    eff: [views.eff, byRounds, effCtx, mv('effMetric')],
     daily: [summary.daily, summary.dailyTsums, ctx, mv('daily')],
     items: [summary.mix, mv('items')],
     chains: [summary.chains, mv('chains')],
@@ -459,6 +480,9 @@
   const tsumColumns = [
     {id: 'pick', header: '', enableSorting: false, enableHiding: false, meta: {cls: 'pick'}, snippet: pickCell},
     {id: 'tsum', header: 'Tsum', accessorFn: r => r.name, snippet: tsumCell, sortDescFirst: false, enableHiding: false, meta: {search: true}},
+    {id: 'level', header: 'Skill', accessorFn: r => (r.level ? Number(r.level) : undefined), cell: r => levelLabel(r.level).replace('Skill ', ''),
+      sortUndefined: 'last', sortDescFirst: true, meta: {num: true, cls: 'dim', show: () => atTop,
+        title: `The skill level the row's figures are of: the Tsum's highest with ${MIN_ROUNDS}+ rounds in the filter, or all levels together where none has them`}},
     num('rounds', 'Rounds', r => r.rounds),
     num('players', 'Players', r => r.players, fmt, {meta: {show: () => globalSite, title: 'Contributors who sent rounds of this Tsum over the time range; over every day when the range ends before today'}}),
     num('share', () => `${U.slice(0, -1)} share`, r => r.share, pct, {meta: {title: "This Tsum's part of the primary stat in the filter"}}),
@@ -647,7 +671,7 @@
     <Panel id="s-compare" class="anchor" title="Head to head" sub="the Tsums in the filter side by side · the best is marked where there is one, expected coins only when the gap is more than luck explains"
       hidden={picked.length < 2}>
       {#if summary && picked.length > 1}
-        <HeadToHead rows={tsumRows} {picked} coins={filter.coins} {nameOf} {colorOf} {focusOn} {dropTsum} approx={Boolean(summary.global)} />
+        <HeadToHead rows={tsumRows} {picked} coins={filter.coins} nameOf={nameAtLevel} {colorOf} {focusOn} {dropTsum} approx={Boolean(summary.global)} />
       {/if}
       <div class="panel-head versus-head">
         <div><h3>Per day</h3></div>
@@ -664,7 +688,7 @@
         <Seg sm label="Measure" value={mv('effMetric')} onpick={v => setView('effMetric', v)} hidden={views.eff !== 'rate'}
           options={[...rateOpts(), ['avg', 'Average'], ['median', 'Median'], ['max', 'Best']]} />
       {/snippet}
-      <Chart draw={drawEfficiency} args={args?.eff} cardArgs={args && [views.eff, effTop, spreadCtx, mv('effMetric')]} {unit} size="tall" />
+      <Chart draw={drawEfficiency} args={args?.eff} cardArgs={args && [views.eff, effTop, effCtx, mv('effMetric')]} {unit} size="tall" />
     </Panel>
 
     <div class="charts anchor" id="s-time">
@@ -730,8 +754,12 @@
       </Panel>
     {/if}
 
-    <Panel id="s-tsums" class="anchor" title="Tsums" sub="click a name to focus on it · tick several to compare them">
+    <Panel id="s-tsums" class="anchor" title="Tsums" sub="click a name to focus on it · tick several to compare them{levelNote}{pickedSkills.length ? ' · the skill levels picked in the filter, together' : ''}">
       {#snippet tools()}
+        {#if !pickedSkills.length}
+          <Seg sm label="Skill level" value={views.tsumLevel} onpick={v => setView('tsumLevel', v)}
+            options={[['top', `Highest with ${fmt(MIN_ROUNDS)}+`], ['all', 'All levels']]} />
+        {/if}
         <button type="button" class="btn" disabled={ticked.size < 2} onclick={compareTicked}>
           {ticked.size ? `Compare ${ticked.size} ticked` : 'Compare ticked'}
         </button>

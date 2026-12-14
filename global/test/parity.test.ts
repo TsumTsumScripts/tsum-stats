@@ -120,10 +120,13 @@ function compareSummary(c: Case, want: any, got: any): string[] {
   if (primary ? rounds(got.histogram) !== want.totals.coinRounds : got.histogram.bins.length > 0) {
     out.push(`.histogram: ${rounds(got.histogram)} rounds, the server counts ${want.totals.coinRounds}`);
   }
-  // A case over every Tsum may leave the item sets and chain pairs out of the fixture (global_parity_test.go): not compared.
-  for (const k of ["mix", "chains"]) if (!(k in want)) delete got[k];
+  // A case over every Tsum may leave the item sets, chain pairs and per-Tsum skill levels out of the fixture (global_parity_test.go): not compared.
+  for (const k of ["mix", "chains", "tsumLevels"]) if (!(k in want)) delete got[k];
+  if (!("tsumLevels" in want.medals)) delete got.medals.tsumLevels;
+  // Where a case leaves the per-Tsum skill levels out, they are compared as none.
+  for (const v of [want, got]) for (const set of [v, v.medals]) set.tsumLevels ??= [];
   // The typical round's pace needs each round's figures: the server's only (summary.go: Robust).
-  for (const v of [want, got]) for (const r of [v.totals, ...v.tsums, v.medals.totals, ...v.medals.tsums]) ROBUST.forEach(k => delete r[k]);
+  for (const v of [want, got]) for (const r of [v.totals, ...v.tsums, ...v.tsumLevels, v.medals.totals, ...v.medals.tsums, ...v.medals.tsumLevels]) ROBUST.forEach(k => delete r[k]);
   for (const v of [want, got]) {
     delete v.global;
     delete v.histogram;
@@ -131,13 +134,15 @@ function compareSummary(c: Case, want: any, got: any): string[] {
     delete v.bonus;
     v.tsums = sortTsums(v.tsums);
     v.medals.tsums = sortTsums(v.medals.tsums);
+    v.tsumLevels = [...v.tsumLevels].sort(by("tsum", "skill"));
+    v.medals.tsumLevels = [...v.medals.tsumLevels].sort(by("tsum", "skill"));
     v.dailyTsums = [...v.dailyTsums].sort(by("day", "tsum"));
     v.medals.dailyTsums = [...v.medals.dailyTsums].sort(by("day", "tsum"));
     if (v.mix) v.mix = [...v.mix].sort(by("build", "tsum", "skill", "items"));
     if (v.chains) v.chains = [...v.chains].sort(by("build", "tsum", "skill", "scan", "chain"));
-    if (c.cut) dropAbout([v.totals, ...v.tsums, ...v.daily, v.medals.totals, ...v.medals.tsums]);
+    if (c.cut) dropAbout([v.totals, ...v.tsums, ...v.tsumLevels, ...v.daily, v.medals.totals, ...v.medals.tsums, ...v.medals.tsumLevels]);
     // Expected coins' sum of squares comes from base coins' (unknown in a cut cell), in every group.
-    if (c.cut) for (const r of [v.totals, ...v.tsums, ...v.daily, ...v.dailyTsums, ...(v.mix ?? []), ...(v.chains ?? []), v.medals.totals, ...v.medals.tsums, ...v.medals.dailyTsums]) delete r.expSq;
+    if (c.cut) for (const r of [v.totals, ...v.tsums, ...v.tsumLevels, ...v.daily, ...v.dailyTsums, ...(v.mix ?? []), ...(v.chains ?? []), v.medals.totals, ...v.medals.tsums, ...v.medals.tsumLevels, ...v.medals.dailyTsums]) delete r.expSq;
   }
   for (const [set, on] of [["", primary], [".medals", medals]] as const) {
     const w = set ? want.medals : want, g = set ? got.medals : got;
@@ -146,6 +151,8 @@ function compareSummary(c: Case, want: any, got: any): string[] {
     out.push(...takeSpreads(w.totals, g.totals, on, net, `${set}.totals`));
     if (w.tsums.length !== g.tsums.length) continue; // diff says so
     w.tsums.forEach((t: any, i: number) => out.push(...takeSpreads(t, g.tsums[i], on, net, `${set}.tsums[${t.tsum}]`)));
+    if (w.tsumLevels.length !== g.tsumLevels.length) continue; // diff says so
+    w.tsumLevels.forEach((t: any, i: number) => out.push(...takeSpreads(t, g.tsumLevels[i], on, net, `${set}.tsumLevels[${t.tsum}/${t.skill}]`)));
   }
   return [...out, ...diff(want, got)];
 }

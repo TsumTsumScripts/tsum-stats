@@ -384,6 +384,20 @@ chart, so a Tsum played a handful of times does not top the rankings. It is
 is the page's alone: every total, share and other chart still counts their
 rounds. The Tsum page ranks among the Tsums with 50 rounds or more too.
 
+**Each Tsum at its highest skill level.** By default the Tsum table, the
+efficiency chart and Head to head show each Tsum's figures at its highest
+skill level with 50 rounds or more in the filter, not every level averaged
+together, so a Tsum is ranked as it plays now and its rounds from before a
+level-up do not drag it down. The table's *Skill* column says which level a
+row is of, the efficiency chart and Head to head name it (*Mickey · skill 7*),
+and a Tsum with no level at 50 rounds shows every level together (*All
+levels*). The table's *Skill level* switch, *Highest with 50+* or *All
+levels*, is kept per browser; with levels ticked in the rail, those levels
+are shown together instead. The KPI tiles, the shares and the per-day,
+items, chains and spread charts still count every round. The summary carries
+the per-level rows as `tsumLevels` (and `medals.tsumLevels`), beside `tsums`;
+`ui/src/lib/topLevel.js` picks the level.
+
 With coins as the primary stat, the summary also carries `medals`: the same
 totals and per-Tsum figures for medals, over the same medal Tsums' rounds,
 0s included, with `earnedRounds` the rounds that earned any. They
@@ -584,8 +598,9 @@ device, with more than one), a click each to its page:
 
 - **Best coin earners:** the ten Tsums earning the most expected net coins an
   hour of play (base coins with +Coin's bonus at its average, less what the
-  items cost), of those with 50 rounds or more in the range, at whatever skill
-  levels they were played at.
+  items cost), of those with 50 rounds or more in the range, each at its
+  highest skill level with 50 rounds or more (said under its name), every
+  level together where none has them.
 - **Best medal earners:** the same for the medal Tsums, by medals an hour, a
   round that earned none counting as 0.
 - **Most played:** by rounds in the range.
@@ -622,9 +637,14 @@ charts and *Do the items pay?* (a jackpot is what +Coin pays out), the best roun
 second that box times are worked out from. Base coins and medals never take the bonus, so
 nothing is left out of them. Stats keeps every round.
 
-- **Skill level:** the header's picker (`skill` in the link and the API, a
-  skill level 1 to 10) keeps one level's rounds, so the breakdowns compare like
-  with like. With several levels mixed, each breakdown says so.
+- **Skill level:** the page's figures are of the Tsum's highest skill level
+  with 50 rounds or more in the filter by default, and the header's picker
+  says which (*Skill 7 (highest)*, and the rank beside it *at skill 7*); with no level at 50 rounds
+  they are of every level together. The picker (`skill` in the link and the
+  API) can pick one level 1 to 10 instead, or *All skill levels* (`all`) for
+  every level together; with several levels mixed, each breakdown says so.
+  *By skill level* and its chart always show every level, the one shown
+  marked *shown*, and the rank in the header is among the Tsums at that level.
 - **Header:** where the Tsum ranks by expected coins an hour (medals an hour
   in Medals) among the Tsums in the same filter, that against all of them together, its share of your rounds, and, from the
   newest Tsum list for the build, its level, skill and boxes to max.

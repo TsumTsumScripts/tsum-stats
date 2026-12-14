@@ -22,9 +22,11 @@ function normalize(route, v) {
   if (route === 'tsum') return {...v, summary: normalize('summary', v.summary)};
   if (route === 'summary') {
     const sortTsums = t => [...t].sort(by('tsum'));
+    const sortLevels = t => [...t].sort(by('tsum', 'skill'));
     return {
       ...v,
-      tsums: sortTsums(v.tsums), medals: {...v.medals, tsums: sortTsums(v.medals.tsums), dailyTsums: [...v.medals.dailyTsums].sort(by('day', 'tsum'))},
+      tsums: sortTsums(v.tsums), tsumLevels: sortLevels(v.tsumLevels),
+      medals: {...v.medals, tsums: sortTsums(v.medals.tsums), tsumLevels: sortLevels(v.medals.tsumLevels), dailyTsums: [...v.medals.dailyTsums].sort(by('day', 'tsum'))},
       dailyTsums: [...v.dailyTsums].sort(by('day', 'tsum')),
       mix: [...v.mix].sort(by('build', 'tsum', 'skill', 'items')),
       chains: [...v.chains].sort(by('build', 'tsum', 'skill', 'scan', 'chain')),

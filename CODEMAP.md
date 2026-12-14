@@ -200,6 +200,7 @@ allows it).
 | `ui/src/lib/headToHead.js` | The head-to-head card's figures (`headToHeadRows`, `headToHead`): rows, best cell, bars, leaders. Shared by `HeadToHead.svelte` and the Discord app |
 | `ui/src/lib/names.svelte.js` | The page-wide Tsum name language (`names.lang`: `en`, English else JP; `jp`), set from the top bar's EN/JP toggle, a per-browser preference |
 | `ui/src/lib/levels.svelte.js` | Skill levels as recorded or corrected, page-wide (`levels.recorded`, a per-browser preference; `levelsParam`, the `levels` parameter of every stats route), and a summary's re-filed rounds added up (`refiledTotals`, `refiledInLevel`) |
+| `ui/src/lib/topLevel.js` | Each Tsum at its highest skill level with `MIN_ROUNDS` rounds (`topLevels`, `atTopLevel`): what the Stats page's per-Tsum figures and the Tsum page's rankings show by default, from a summary's `tsumLevels` |
 | `ui/src/lib/expected.js` | Expected net coins (`EXPECTED_BONUS`, `expRate`, `expHour`, `sumExp`): the page's side of `summary.go`'s `Expected` sums |
 | `ui/src/lib/skillCurve.js` | `levelGains`: each Tsum's gain from one skill level to the next, within item sets (the Catalog's what to max next) |
 | `ui/src/lib/accounts.js` | **Game accounts from Tsum Lists, and a list's bounds on a round's level** (`groupAccounts`, `ACCOUNT` its thresholds, `boundAt`, `clamp`, `segmentsOf`). The Worker runs it (`global/src/lists.ts`); the server's port is `internal/stats/accounts.go` |

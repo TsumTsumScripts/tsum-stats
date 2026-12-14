@@ -41,6 +41,7 @@
   import Refiled from '../components/Refiled.svelte';
   import {levels, levelsParam, refiledInLevel} from '../lib/levels.svelte.js';
   import Earners from './tsum/Earners.svelte';
+  import {atTopLevel, topLevels} from '../lib/topLevel.js';
   import Insights from './tsum/Insights.svelte';
   import ItemPayback from './tsum/ItemPayback.svelte';
 
@@ -52,7 +53,8 @@
 
   // id is the Tsum. days, coins, net, device and build mean what they do on the Stats page;
   // skillType is one of the script's skill types ('-' for none), or '' for every one.
-  // skill is one skill level ('5'), or '' for every one: the breakdowns then compare like with like.
+  // skill is one skill level ('5'); '' (the default) the Tsum's highest with MIN_ROUNDS rounds in the filter
+  // (autoSkill), every level where none has them; 'all' every level together.
   const blank = () => ({id: '', days: 'all', coins: '', net: '', device: '', skillType: '', skill: '', build: ''});
   const filter = $state(blank());
 
@@ -81,6 +83,12 @@
   let typeChoices = $state.raw([]);
   /** The Tsum's skill levels (1–10) in the filter, without one picked: the select's choices. */
   let skillChoices = $state.raw([]);
+  /** The level the default ('' picked) resolved to: the Tsum's highest with MIN_ROUNDS rounds; '' when none has them. */
+  let autoSkill = $state('');
+  /** With autoSkill, the Tsum's figures over every level, for By skill level and its chart; else null. */
+  let allDetail = $state.raw(null);
+  /** The level the page's figures are of ('' for every level together): the one picked, else autoSkill. */
+  const shownSkill = $derived(filter.skill === 'all' ? '' : filter.skill || autoSkill);
   let skillLegend = $state([]);
   let best = $state.raw([]);
   let played = $state.raw([]);
@@ -139,7 +147,7 @@
       d.setDate(d.getDate() - n + 1);
       from = new Date(`${isoDay(d)}T00:00:00`).toISOString();
     }
-    return {device: filter.device, skillType: filter.skillType, skill: filter.skill, build: filter.build, coins: filter.coins, net: net ? '1' : '', from, levels: levelsParam()};
+    return {device: filter.device, skillType: filter.skillType, skill: shownSkill, build: filter.build, coins: filter.coins, net: net ? '1' : '', from, levels: levelsParam()};
   }
 
   function set(patch) {
@@ -157,25 +165,44 @@
       loadList();
       return;
     }
-    loadDetail();
-    loadBest();
+    // The best rounds are of the level shown, which the detail works out.
+    loadDetail().then(loadBest);
     loadOwned();
   }
 
+  /**
+   * The Tsum's figures. With no level picked they are of its highest with
+   * MIN_ROUNDS rounds in the filter (autoSkill): every level is asked for
+   * first, to find it (and kept for By skill level), then that level.
+   */
   async function loadDetail() {
     const mine = ++seq.detail;
     loading = true;
     try {
-      const d = await api('tsum', {...filterParams(), id: filter.id, target: target ?? '', tz: -new Date().getTimezoneOffset()});
-      if (mine === seq.detail) {
-        detail = d;
-        error = '';
-        // The skill types to pick from are this Tsum's, kept while one is picked.
-        if (!filter.skillType) typeChoices = d.skillTypes.map(r => r.key);
+      const params = {...filterParams(), id: filter.id, target: target ?? '', tz: -new Date().getTimezoneOffset()};
+      const picked = filter.skill === 'all' ? '' : filter.skill;
+      let d = await api('tsum', {...params, skill: picked});
+      if (mine !== seq.detail) return;
+      let all = null, auto = '';
+      if (!picked) {
+        const known = d.settings.filter(r => r.setting === 'skillLevel' && /^([1-9]|10)$/.test(r.key));
+        skillChoices = known.map(r => r.key).sort((a, b) => a - b);
         if (!filter.skill) {
-          skillChoices = d.settings.filter(r => r.setting === 'skillLevel' && /^([1-9]|10)$/.test(r.key)).map(r => r.key).sort((a, b) => a - b);
+          auto = topLevels(known.map(r => ({tsum: filter.id, skill: r.key, rounds: r.rounds}))).get(filter.id) ?? '';
+          // Every round at that level already: the figures are the same.
+          if (auto && known.find(r => r.key === auto).rounds !== d.summary.totals.rounds) {
+            all = d;
+            d = await api('tsum', {...params, skill: auto});
+            if (mine !== seq.detail) return;
+          }
         }
       }
+      detail = d;
+      allDetail = all;
+      autoSkill = auto;
+      error = '';
+      // The skill types to pick from are this Tsum's, kept while one is picked.
+      if (!filter.skillType) typeChoices = d.skillTypes.map(r => r.key);
     } catch (e) {
       if (mine === seq.detail) error = `Could not load: ${e.message}`;
     } finally {
@@ -280,11 +307,14 @@
   const settingRows = (setting, label) => (detail?.settings ?? []).filter(r => r.setting === setting).map(r => ({...r, label: label(r.key)}));
 
   /** Skill levels, lowest first, with the one the Tsum list says it is at marked. */
-  const skills = $derived(settingRows('skillLevel', k => `Skill ${k}`)
+  const skills = $derived(((allDetail ?? detail)?.settings ?? []).filter(r => r.setting === 'skillLevel').map(r => ({...r, label: `Skill ${r.key}`}))
     .sort((a, b) => Number(a.key) - Number(b.key))
-    .map((r, i, all) => ({...r, mark: owned?.own?.skill != null && Number(r.key) === owned.own.skill ? 'now' : '',
+    .map((r, i, all) => ({...r,
+      // 'now': the level the Tsum list says it is at; 'shown': the level the page's figures are of (shownSkill).
+      mark: [owned?.own?.skill != null && Number(r.key) === owned.own.skill ? 'now' : '', all.length > 1 && r.key === shownSkill ? 'shown' : '']
+        .filter(Boolean).join(' · '),
       // The rounds in the row that were recorded at another level (the skill level correction).
-      refiled: refiledInLevel(detail?.summary?.refiled, r.key),
+      refiled: refiledInLevel((allDetail ?? detail)?.summary?.refiled, r.key),
       // The boxes from the level below to this one (boxes[i] takes skill i to i+1), in coins; a medal Tsum's take medals.
       stepCost: i && Number(all[i - 1].key) === Number(r.key) - 1 && entry?.boxes?.[Number(r.key) - 1] && !entry.medal
         ? entry.boxes[Number(r.key) - 1] * BOX_PRICE.coins : null})));
@@ -315,9 +345,9 @@
   const typeRows = $derived((detail?.skillTypes ?? []).map(r => ({...r, label: skillTypeName(r.key)})));
   // A picked skill type the choices lack (a link's) is still offered, so it can be put back.
   // A picked skill level the choices lack (a link's) is still offered, so it can be put back.
-  const skillOptions = $derived(filter.skill && !skillChoices.includes(filter.skill) ? [...skillChoices, filter.skill] : skillChoices);
+  const skillOptions = $derived(filter.skill && filter.skill !== 'all' && !skillChoices.includes(filter.skill) ? [...skillChoices, filter.skill] : skillChoices);
   // With several skill levels mixed, a breakdown's difference may be the level's: said under each.
-  const mixedNote = $derived(!filter.skill && skillOptions.length > 1 ? ' · skill levels mixed: pick one in the header to compare like with like' : '');
+  const mixedNote = $derived(!shownSkill && skillOptions.length > 1 ? ' · skill levels mixed: pick one in the header to compare like with like' : '');
   const typeOptions = $derived(filter.skillType && !typeChoices.map(skillTypeValue).includes(filter.skillType)
     ? [...typeChoices, filter.skillType === '-' ? '' : filter.skillType] : typeChoices);
 
@@ -355,12 +385,14 @@
    */
   const earners = $derived.by(() => {
     if (!list) return null;
+    // Each Tsum at its highest skill level with MIN_ROUNDS rounds (lib/topLevel.js), as the Stats page shows them.
+    const top = topLevels(list.tsumLevels);
     const rank = (rows, value) => rows.filter(t => t.tsum && t.rounds >= MIN_ROUNDS && value(t) !== null)
-      .map(t => ({tsum: t.tsum, rounds: t.rounds, v: value(t), flag: fewFlag(t.tsum)}))
+      .map(t => ({tsum: t.tsum, rounds: t.rounds, level: t.level, v: value(t), flag: fewFlag(t.tsum)}))
       .sort((a, b) => b.v - a.v).slice(0, EARNERS);
     return {
-      coins: rank(list.tsums, expHour),
-      medals: rank(list.medals.tsums, t => (t.coinsPerSec == null ? null : t.coinsPerSec * 3600)),
+      coins: rank(atTopLevel(list, top), expHour),
+      medals: rank(atTopLevel(list.medals, top), t => (t.coinsPerSec == null ? null : t.coinsPerSec * 3600)),
       most: list.tsums.filter(t => t.tsum).sort((a, b) => b.rounds - a.rounds).slice(0, 24),
     };
   });
@@ -387,7 +419,7 @@
     + `${shareMedals ? ' · the medal Tsums\' medals' : shareMetric === 'coins' ? ' · base coins' : ''} · ${rangeNote}${clickNote}`);
 
   const args = $derived(s && {
-    skills: [detail.skillBins, s.histogram],
+    skills: allDetail ? [allDetail.skillBins, allDetail.summary.histogram] : [detail.skillBins, s.histogram],
     hist: [s.histogram, s.totals, ctx],
     items: [s.mix, mv('items')],
   });
@@ -403,14 +435,15 @@
     build: filter.build,
     unit,
     filters: [`${daysLabel(filter.days)}${globalSite && filter.days !== 'all' ? ' UTC' : ''}`, filter.id ? cap(basis) : '',
-      filter.build ? buildLabel(filter.build) : '', filter.device, filter.id && filter.skillType ? skillTypeName(filter.skillType) : ''],
+      filter.build ? buildLabel(filter.build) : '', filter.device, filter.id && filter.skillType ? skillTypeName(filter.skillType) : '',
+      filter.id && shownSkill ? `Skill ${shownSkill}` : ''],
     rounds: (filter.id ? s?.totals.rounds : list?.totals.rounds) ?? 0,
   }));
   let overview = $state();
   let page = $state();
 
   const statsLink = $derived(`#/stats?${new URLSearchParams(Object.entries({tsum: filter.id, days: filter.days, coins: filter.coins, net: filter.net,
-    device: filter.device, skillType: filter.skillType, build: filter.build, skill: filter.skill}).filter(([, v]) => v))}`);
+    device: filter.device, skillType: filter.skillType, build: filter.build, skill: shownSkill}).filter(([, v]) => v))}`);
 
   onMount(() => {
     Object.assign(filter, blank(), initial);
@@ -457,7 +490,7 @@
         <div class="tsum-facts">
           {#if standing?.rank}
             <span class="fact" title="Among the Tsums with rounds in this filter, by {standing.medals ? 'medals an hour of play' : `expected net coins an hour: ${EXP_WHAT}`}">
-              <b>#{standing.rank}</b> of {fmt(standing.of)} Tsums with {fmt(MIN_ROUNDS)}+ rounds by {standing.medals ? 'medals/h' : 'expected coins/h'}
+              <b>#{standing.rank}</b> of {fmt(standing.of)} Tsums with {fmt(MIN_ROUNDS)}+ rounds{shownSkill ? ` at skill ${shownSkill}` : ''} by {standing.medals ? 'medals/h' : 'expected coins/h'}
             </span>
           {/if}
           {#if standing?.vsAll !== null && standing?.vsAll !== undefined}
@@ -508,9 +541,10 @@
         {#if builds}
           <Seg sm label="Game" value={filter.build} onpick={v => set({build: v})} options={[['', 'Both'], ['global', 'INTL'], ['jp', 'JP']]} />
         {/if}
-        {#if skillOptions.length > 1 || filter.skill}
-          <select class="search" aria-label="Skill level" title="Compare the breakdowns below at one skill level, so a level-up is not taken for a better setting" value={filter.skill} onchange={e => set({skill: e.target.value})}>
-            <option value="">All skill levels</option>
+        {#if skillOptions.length > 1 || filter.skill || autoSkill}
+          <select class="search" aria-label="Skill level" title="The skill level the figures are of. By default the Tsum's highest with {MIN_ROUNDS}+ rounds in the filter, so a Tsum is shown as it plays now; one level compares the breakdowns like with like, so a level-up is not taken for a better setting" value={filter.skill} onchange={e => set({skill: e.target.value})}>
+            <option value="">{autoSkill ? `Skill ${autoSkill} (highest)` : `All levels (none ${fmt(MIN_ROUNDS)}+)`}</option>
+            {#if autoSkill || filter.skill === 'all'}<option value="all">All skill levels</option>{/if}
             {#each skillOptions as k (k)}<option value={k}>Skill {k}</option>{/each}
           </select>
         {/if}
@@ -554,11 +588,11 @@
     {#if earners && (earners.coins.length || earners.medals.length)}
       <div class="charts">
         <Panel title="Best coin earners" expandable={false}
-          sub="expected net coins an hour of play: {EXP_WHAT} · {rangeNote} · Tsums with {fmt(MIN_ROUNDS)}+ rounds, at the skill levels {whose === 'your' ? 'you' : 'players'} played them at">
+          sub="expected net coins an hour of play: {EXP_WHAT} · {rangeNote} · Tsums with {fmt(MIN_ROUNDS)}+ rounds, each at its highest skill level with {fmt(MIN_ROUNDS)}+, every level together where none has them">
           <Earners rows={earners.coins} unit="coins" {nameOf} onpick={id => set({id})} />
         </Panel>
         <Panel title="Best medal earners" expandable={false}
-          sub="medals an hour of play, a round that earned none counting as 0 · {rangeNote} · medal Tsums with {fmt(MIN_ROUNDS)}+ rounds"
+          sub="medals an hour of play, a round that earned none counting as 0 · {rangeNote} · medal Tsums with {fmt(MIN_ROUNDS)}+ rounds, each at its highest skill level with {fmt(MIN_ROUNDS)}+"
 >
           <Earners rows={earners.medals} unit="medals" {nameOf} onpick={id => set({id})}
             empty="No medal Tsum has {fmt(MIN_ROUNDS)} rounds {filter.days === 'all' ? 'yet' : 'in this range'}." />
@@ -626,7 +660,7 @@
       {#if detail.combos?.length}
         <Panel title="Best settings" expandable={false}
           sub="every setting picked together at one skill level: items, chains per scan and max chain, bubbles and skill type · ranked by {filter.coins === 'medals' ? 'medals an hour' : 'expected net coins an hour, each item set charged its cost'}, of the combinations with {fmt(MIN_ROUNDS)}+ rounds{filter.coins === 'medals' ? '' : ' known within ± 5 %'} · best marked when it beats the next by more than luck · each against the most played at its level">
-          <BestSettings combos={detail.combos} {unit} skill={filter.skill} />
+          <BestSettings combos={detail.combos} {unit} skill={shownSkill} />
         </Panel>
       {/if}
 

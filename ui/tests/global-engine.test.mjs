@@ -281,9 +281,11 @@ const by = (...keys) => (a, b) => {
 /** Puts the lists whose order the server leaves open (ties) in a fixed order (tests/parity.mjs: normalize). */
 function normalize(v) {
   const sortTsums = t => [...t].sort(by('tsum'));
+  const sortLevels = t => [...t].sort(by('tsum', 'skill'));
   return {
     ...v,
-    tsums: sortTsums(v.tsums), medals: {...v.medals, tsums: sortTsums(v.medals.tsums), dailyTsums: [...v.medals.dailyTsums].sort(by('day', 'tsum'))},
+    tsums: sortTsums(v.tsums), tsumLevels: sortLevels(v.tsumLevels),
+    medals: {...v.medals, tsums: sortTsums(v.medals.tsums), tsumLevels: sortLevels(v.medals.tsumLevels), dailyTsums: [...v.medals.dailyTsums].sort(by('day', 'tsum'))},
     dailyTsums: [...v.dailyTsums].sort(by('day', 'tsum')),
     mix: [...v.mix].sort(by('build', 'tsum', 'skill', 'items')),
     chains: [...v.chains].sort(by('build', 'tsum', 'skill', 'scan', 'chain')),
@@ -410,6 +412,7 @@ function markBinned(want, q) {
     const of = rs => binnedSpreads(rs, valueOf, cost, -Infinity, Infinity);
     Object.assign(set.totals, {net, binned: clampTo(of(rounds), set.totals)});
     for (const t of set.tsums) Object.assign(t, {net, binned: clampTo(of(rounds.filter(r => r.tsum === t.tsum)), t)});
+    for (const t of set.tsumLevels) Object.assign(t, {net, binned: clampTo(of(rounds.filter(r => r.tsum === t.tsum && levelText(r) === t.skill)), t)});
   };
   const clampTo = (s, g) => s && Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Math.min(g.maxCoins, Math.max(g.minCoins, v))]));
   const primary = q.coins === 'medals' ? kept.filter(medalRound) : kept;
@@ -417,7 +420,9 @@ function markBinned(want, q) {
   mark(want.medals, kept.filter(medalRound), r => r.medals, () => 0, false);
 }
 /** markBinned's notes, taken out again. */
-const unmark = set => [set.totals, ...set.tsums].forEach(g => { delete g.net; delete g.binned; });
+const unmark = set => [set.totals, ...set.tsums, ...set.tsumLevels].forEach(g => { delete g.net; delete g.binned; });
+/** A round's skill level as a summary's rows name it: '' for none. */
+const levelText = r => (r.skill < 0 ? '' : String(r.skill));
 
 /**
  * Checks one filter's summary against the brute force; returns what the engine
@@ -429,7 +434,7 @@ async function check(engine, q, {spreads = true, medalSpreads = spreads, range =
   const want = await expected(ROUNDS, q);
   assert.deepEqual(got.global, {approx: true, spreads, range, ignored}, 'global note');
   // The server's orders, before the open ties are fixed.
-  for (const list of [got.tsums, got.medals.tsums, got.mix, got.chains]) {
+  for (const list of [got.tsums, got.tsumLevels, got.medals.tsums, got.medals.tsumLevels, got.mix, got.chains]) {
     assert.ok(list.every((t, i) => !i || list[i - 1].rounds >= t.rounds), 'most rounds first');
   }
   assert.ok(got.daily.every((d, i) => !i || got.daily[i - 1].day < d.day), 'days in order');
@@ -468,7 +473,7 @@ async function check(engine, q, {spreads = true, medalSpreads = spreads, range =
  * spreads should be there (the engine's are left as they are).
  */
 function aboutOnly(v, primary = true, medals = true) {
-  const sets = [[[v.totals, ...v.tsums, ...v.daily], primary], [[v.medals.totals, ...v.medals.tsums], medals]];
+  const sets = [[[v.totals, ...v.tsums, ...v.tsumLevels, ...v.daily], primary], [[v.medals.totals, ...v.medals.tsums, ...v.medals.tsumLevels], medals]];
   for (const [rows, on] of sets) {
     for (const r of rows) {
       for (const k of ['minCoins', 'maxCoins', 'stdCoins', 'maxScore', 'minScore', 'first', 'last', ...SPREADS]) {
@@ -477,7 +482,7 @@ function aboutOnly(v, primary = true, medals = true) {
     }
   }
   // Expected coins' sum of squares comes from base coins' (null in a cut cell), in every group.
-  for (const r of [v.totals, ...v.tsums, ...v.daily, ...v.dailyTsums, ...v.mix, ...v.chains, v.medals.totals, ...v.medals.tsums, ...v.medals.dailyTsums]) {
+  for (const r of [v.totals, ...v.tsums, ...v.tsumLevels, ...v.daily, ...v.dailyTsums, ...v.mix, ...v.chains, v.medals.totals, ...v.medals.tsums, ...v.medals.tsumLevels, ...v.medals.dailyTsums]) {
     if ('expSq' in r) r.expSq = 'about';
   }
 }
@@ -764,8 +769,9 @@ test('rounds the Worker re-filed count at their level, or as recorded, and are l
     assert.deepEqual(want.refiled, got.refiled, `${name}: the snapshot engine's refiled`);
     assert.equal(got.totals.rounds, kept.length, name);
     const [w, g] = [normalize(want), normalize(structuredClone(got))];
-    assert.deepEqual(diff({mix: w.mix, chains: w.chains, tsums: w.tsums.map(t => [t.tsum, t.rounds, t.coins])},
-      {mix: g.mix, chains: g.chains, tsums: g.tsums.map(t => [t.tsum, t.rounds, t.coins])}, false), [], name);
+    const levelRows = v => v.tsumLevels.map(t => [t.tsum, t.skill, t.rounds, t.coins]);
+    assert.deepEqual(diff({mix: w.mix, chains: w.chains, tsums: w.tsums.map(t => [t.tsum, t.rounds, t.coins]), levels: levelRows(w)},
+      {mix: g.mix, chains: g.chains, tsums: g.tsums.map(t => [t.tsum, t.rounds, t.coins]), levels: levelRows(g)}, false), [], name);
   }
   // The same list whichever way the levels are shown, and the levels of a re-filed Tsum on its page.
   assert.deepEqual((await engine.call('summary', {})).refiled, (await engine.call('summary', {levels: 'recorded'})).refiled);

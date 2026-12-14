@@ -501,18 +501,25 @@ export function createGlobalEngine(loader) {
    * and the bins have them (summary.go: statSet). spreads says whether they did.
    */
   // extras: the time between rounds and the longest round's share, which the medal set leaves out (summary.go: statSet).
+  // tsumLevels: the same per Tsum and skill level (summary.go: StatSet.TsumLevels).
   function statSet(sel, k, wantSpreads, extras = true) {
     const total = acc();
-    const byTsum = new Map();
+    const byTsum = new Map(), byLevel = new Map();
+    // A level's group: its Tsum and level (summary.go: levelKey).
+    const levelKey = (c, i) => `${c.tsum[i]}\u001f${playText(c.skill[i])}`;
     each(sel, (c, i) => {
       const s = c.stat[k];
       add(total, c, i, s);
       if (!byTsum.has(c.tsum[i])) byTsum.set(c.tsum[i], acc());
       add(byTsum.get(c.tsum[i]), c, i, s);
+      const l = levelKey(c, i);
+      if (!byLevel.has(l)) byLevel.set(l, {tsum: c.tsum[i], skill: playText(c.skill[i]), a: acc()});
+      add(byLevel.get(l).a, c, i, s);
     });
     const perGroups = wantSpreads ? binGroups(sel, k, c => '') : null;
     const spreads = perGroups !== null;
     const perTsum = spreads ? binSpreads(binGroups(sel, k, (c, i) => c.tsum[i]), t => byTsum.get(t)) : new Map();
+    const perLevel = spreads ? binSpreads(binGroups(sel, k, levelKey), l => byLevel.get(l)?.a) : new Map();
     const all = spreads ? binSpreads(perGroups, () => total) : new Map();
 
     const totals = totalsOf(total);
@@ -520,12 +527,15 @@ export function createGlobalEngine(loader) {
     totals.expBetweenSeconds = extras ? gapsOf(total).expBetweenSeconds : null;
     Object.assign(totals, all.get('') ?? noSpread());
 
-    const tsums = [...byTsum].map(([t, a]) => {
-      const row = tsumOf(t, a);
+    const rowOf = (t, a, spread, extra = {}) => {
+      const row = {...extra, ...tsumOf(t, a)};
       row.stdCoins = std(variance(a));
-      return Object.assign(row, perTsum.get(t) ?? noSpread(), NO_ROBUST, extras ? gapsOf(a) : NO_GAPS);
-    }).sort((a, b) => b.rounds - a.rounds);
-    return {totals, tsums, byTsum, spreads};
+      return Object.assign(row, spread ?? noSpread(), NO_ROBUST, extras ? gapsOf(a) : NO_GAPS);
+    };
+    const tsums = [...byTsum].map(([t, a]) => rowOf(t, a, perTsum.get(t))).sort((a, b) => b.rounds - a.rounds);
+    const tsumLevels = [...byLevel].map(([key, l]) => rowOf(l.tsum, l.a, perLevel.get(key), {skill: l.skill}))
+      .sort((a, b) => b.rounds - a.rounds);
+    return {totals, tsums, tsumLevels, byTsum, spreads};
   }
 
   /** The value each bin stands for, kept within its Tsum's lowest and highest, bucketed on bounds: [bucket, tsum, rounds, cell]. */
@@ -611,7 +621,7 @@ export function createGlobalEngine(loader) {
     });
 
     const byKey = (a, b, key) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0);
-    const plain = ({totals, tsums}, days) => ({totals, tsums, dailyTsums: days});
+    const plain = ({totals, tsums, tsumLevels}, days) => ({totals, tsums, tsumLevels, dailyTsums: days});
     return {
       totals: main.totals,
       daily: [...daily.values()].sort((a, b) => byKey(a, b, 'day')).map(({a, day}) => ({
@@ -619,6 +629,7 @@ export function createGlobalEngine(loader) {
         coins: a.n ? a.sum : null, avgCoins: avg(a.sum, a.n), minCoins: a.min, maxCoins: a.max, coinsPerSec: rate(a), ...expectedOf(a),
       })),
       tsums: main.tsums,
+      tsumLevels: main.tsumLevels,
       dailyTsums,
       mix: [...mix.values()].sort((a, b) => b.a.rounds - a.a.rounds).map(({a, build, tsum, skill, items}) => ({
         build, tsum, skill, items, rounds: a.rounds, coins: a.n ? a.sum : null, coinRounds: a.n,
