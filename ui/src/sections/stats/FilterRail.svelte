@@ -20,11 +20,12 @@
 
   // skillTypes: the script's skill types with rounds, [{skillType, rounds}]; pickedTypes: the filter's, '-' for none.
   // playChoices: each play setting's values with rounds, {scan: [{value, rounds}], ...}; pickedPlay: the filter's, '-' for not recorded.
-  // skills: the skill levels with rounds (the global site's from its status); itemChoices: the global site's item sets, [{items, rounds}].
+  // skills: the skill levels with rounds (the global site's from its status); notRecorded: whether any round has no skill level
+  // (the global site keeps none); itemChoices: the global site's item sets, [{items, rounds}].
   let {
     filter, range, outliers, chips, picked, played, playedDevices, pickedDevices, skillTypes = [], pickedTypes = [],
     playChoices = {}, pickedPlay = {}, comparing,
-    skills = [], itemChoices = [], pickedItems = [],
+    skills = [], notRecorded = false, itemChoices = [], pickedItems = [],
     set, reset, addTsum, dropTsum, matchTsum, nameOf, colorOf, open = $bindable(false), rounds = null,
   } = $props();
   // chips: [{key, label, clear?}]: the filters in force; a chip with clear is one set away from its default.
@@ -300,7 +301,7 @@
           <!-- One level, or Highest: each Tsum at its own highest level with MIN_ROUNDS rounds (lib/topLevel.js). -->
           <div class="field span-all" data-f="skill" title="Highest shows each Tsum at its own highest skill level with {MIN_ROUNDS}+ rounds; a level counts only rounds played at it">Skill level
             <Seg label="Skill level" value={filter.skill} onpick={v => set({skill: v})} wrap
-              options={[['', 'Highest'], ...skills.map(s => [String(s), String(s), undefined, `Skill ${s}`]), ['-1', 'Not recorded']]} />
+              options={[['', 'Highest'], ...skills.map(s => [String(s), String(s), undefined, `Skill ${s}`]), ...(notRecorded || filter.skill === '-1' ? [['-1', 'Not recorded']] : [])]} />
           </div>
         {/if}
         {#if globalSite}

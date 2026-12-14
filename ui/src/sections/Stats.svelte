@@ -128,6 +128,8 @@
   let playChoices = $state.raw({});
   /** The local site's skill levels with rounds (1–10), for the rail; the global site's come with its status. */
   let localSkills = $state.raw([]);
+  // Whether any round has no skill level, for the rail's Not recorded (the global site keeps none: its status lists levels 0 and up).
+  let localUnrecorded = $state(false);
   // The global site's status: its skill levels and the contributors a Tsum needs before its figures are trusted.
   let status = $state.raw(null);
   // The global site's item sets, for the items filter: [{items, rounds}] from the last summary without one.
@@ -337,7 +339,11 @@
     // Nor play settings.
     playChoices = await api('play-settings').catch(() => ({}));
     // The skill levels to filter by: the global site's from its status, the local site's and a snapshot's from their rounds.
-    if (!globalSite) localSkills = (await api('skill-levels', {levels: levelsParam()}).catch(() => [])).filter(v => v.value !== '').map(v => Number(v.value)).sort((a, b) => a - b);
+    if (!globalSite) {
+      const all = await api('skill-levels', {levels: levelsParam()}).catch(() => []);
+      localSkills = all.filter(v => v.value !== '').map(v => Number(v.value)).sort((a, b) => a - b);
+      localUnrecorded = all.some(v => v.value === '');
+    }
     played = (await api('tsums')).filter(t => t.tsum);
   }
 
@@ -665,7 +671,7 @@
 
 <section id="stats" class="stats-layout" class:loading {hidden}>
   <FilterRail {filter} {range} {chips} outliers={RANGES} {picked} {played} {playedDevices} {pickedDevices} {skillTypes} {pickedTypes} {playChoices} {pickedPlay} comparing={picked.length > 1}
-    skills={globalSite ? status?.skills ?? [] : localSkills} {itemChoices} {pickedItems}
+    skills={globalSite ? status?.skills ?? [] : localSkills} notRecorded={!globalSite && localUnrecorded} {itemChoices} {pickedItems}
     {set} reset={() => set({...blank(), coins: filter.coins, net: filter.net})} {addTsum} {dropTsum} {matchTsum} {nameOf} {colorOf} bind:open={railOpen}
     rounds={summary?.totals.rounds ?? null} />
 

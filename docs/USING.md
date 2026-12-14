@@ -360,7 +360,8 @@ judges medal Tsums' rounds, so it does not drop other Tsums' 0-medal rounds.
 shows each Tsum at its own highest level with 50 rounds (below); a level
 (1 to 10, as the global site reads them; `skill` in the link) keeps only the
 rounds played at it, so Tsums, items and chain pairs compare at one level;
-*Not recorded* (`-1`) is the rounds that recorded none. A link from before,
+*Not recorded* (`-1`) is the rounds that recorded none, offered only on
+your own site when there are such rounds. A link from before,
 when several levels could be ticked (`skill=4,6`), opens at the highest one
 listed. Opening the Tsum page carries the level across.
 
