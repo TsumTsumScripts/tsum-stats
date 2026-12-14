@@ -37,14 +37,16 @@ const shownRows = (container, rows) => (phoneList(container) && rows.length > PH
  * minHeight makes the svg taller than the box, which then scrolls. With list (a list chart's rows,
  * all of them, and those drawn), the box is sized to its rows instead: on a phone exactly, wider
  * never past its CSS height (a long list scrolls) and never leaving a one-bar chart in a tall box;
- * rows cut on a phone are counted under the axis.
+ * rows cut on a phone are counted under the axis. Any other chart gets the box's CSS height back.
  */
 function frame(container, margin, minHeight = 0, list = null) {
   d3.select(container).selectAll('*').remove();
   const more = list ? list.all - list.shown : 0;
   if (more) { margin = {...margin, bottom: margin.bottom + 20}; minHeight += 20; }
+  // A height a list view set is dropped first: the same box may now draw a chart that is not a list
+  // (Ranked to Bubbles, the bonus's Tsums to its tiers), which takes the CSS height.
+  container.style.height = '';
   if (list) {
-    container.style.height = '';
     const css = container.clientHeight;
     // Never below MIN_BOX_H: Chart.svelte does not draw in a box shorter than that, so a one-row chart
     // sized to its row would never be drawn again (a second Tsum added, a filter changed).
