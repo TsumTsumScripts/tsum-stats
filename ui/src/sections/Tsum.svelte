@@ -41,7 +41,7 @@
   import Refiled from '../components/Refiled.svelte';
   import {levels, levelsParam, refiledInLevel} from '../lib/levels.svelte.js';
   import Earners from './tsum/Earners.svelte';
-  import {atTopLevel, topLevels} from '../lib/topLevel.js';
+  import {atTopLevel, oneLevel, topLevels} from '../lib/topLevel.js';
   import Insights from './tsum/Insights.svelte';
   import ItemPayback from './tsum/ItemPayback.svelte';
 
@@ -462,6 +462,7 @@
   onMount(() => {
     Object.assign(filter, blank(), initial);
     filter.days = cleanDays(filter.days, 'all') || 'all';
+    filter.skill = oneLevel(filter.skill);
     onStateChange({...filter}, {});
     loadOptions();
     load();
@@ -471,6 +472,7 @@
   export function shown(params) {
     const next = {...blank(), ...params};
     next.days = cleanDays(next.days, 'all') || 'all';
+    next.skill = oneLevel(next.skill);
     if (Object.keys(blank()).every(k => next[k] === filter[k])) return;
     Object.assign(filter, next);
     load();
@@ -563,7 +565,7 @@
         {/if}
         {#if skillOptions.length > 1 || filter.skill || autoSkill}
           <select class="search" aria-label="Skill level" title="The skill level the figures are of. By default the Tsum's highest with {MIN_ROUNDS}+ rounds in the filter, so a Tsum is shown as it plays now; one level compares the breakdowns like with like, so a level-up is not taken for a better setting" value={filter.skill} onchange={e => set({skill: e.target.value})}>
-            <option value="">{autoSkill ? `Skill ${autoSkill} (highest)` : filter.skill ? `Highest with ${fmt(MIN_ROUNDS)}+` : `All levels (none ${fmt(MIN_ROUNDS)}+)`}</option>
+            <option value="">{autoSkill ? `Highest (skill ${autoSkill})` : filter.skill ? `Highest with ${fmt(MIN_ROUNDS)}+` : `Highest: all levels (none ${fmt(MIN_ROUNDS)}+)`}</option>
             {#if autoSkill || filter.skill}<option value="all">All skill levels</option>{/if}
             {#each skillOptions as k (k)}<option value={k}>Skill {k}</option>{/each}
           </select>

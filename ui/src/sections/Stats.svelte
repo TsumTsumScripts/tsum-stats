@@ -32,7 +32,7 @@
   import Refiled from '../components/Refiled.svelte';
   import {levels, levelsParam, refiledTotals} from '../lib/levels.svelte.js';
   import Versions from './stats/Versions.svelte';
-  import {atTopLevel, levelLabel, topLevels} from '../lib/topLevel.js';
+  import {atTopLevel, levelLabel, oneLevel, topLevels} from '../lib/topLevel.js';
   import {EXP_WHAT, RUN_WHAT, expErr, expHour, oneLongRound, runHour, runRateHour} from '../lib/expected.js';
 
   // initial: the link's params; onStateChange(filter, {push}) writes the link.
@@ -48,7 +48,7 @@
   // scan, chain and bubble (PLAY) are comma lists of those script settings' values, '-' where not recorded.
   // days is the time range: a number of days (rolling, up to today; util.js: cleanDays), 'all', or '' for the from/to dates.
   // min/max Score, Coins and Medals are the outlier ranges (OUTLIERS); incomplete '1' keeps rounds with an unread figure.
-  // skill is a comma list of skill levels (-1: not recorded); on the global site items is one of item masks (-1: not recorded).
+  // skill is one skill level (-1: not recorded), '' for each Tsum at its highest; on the global site items is a comma list of item masks (-1: not recorded).
   // minRounds leaves Tsums with fewer rounds in the filter out of the rankings (the Tsum table and efficiency chart);
   // it is the page's alone, never sent, so every total still counts their rounds. '' is MIN_ROUNDS, '0' any.
   const blank = () => ({tsum: '', device: '', skillType: '', ...Object.fromEntries(PLAY.map(p => [p.param, ''])), days: '7', from: '', to: '', ...Object.fromEntries(OUTLIER_KEYS.map(k => [k, ''])),
@@ -64,6 +64,9 @@
     const s = {...blank(), ...p};
     // Every global round is complete and has no device, and there are no score bins, so those filters do not apply.
     if (globalSite) Object.assign(s, {device: '', incomplete: '', minScore: '', maxScore: ''});
+    // One skill level: an old link with several opens at the highest of them.
+    s.skill = oneLevel(s.skill);
+    if (!/^-?\d+$/.test(s.skill)) s.skill = '';
     if ((p.from || p.to) && !p.days) s.days = '';
     s.days = cleanDays(s.days, blank().days);
     s.page = Number(s.page) || 1;
@@ -154,7 +157,6 @@
   const pickedDevices = $derived(listOf(filter.device));
   const pickedTypes = $derived(listOf(filter.skillType));
   const pickedPlay = $derived(Object.fromEntries(PLAY.map(p => [p.param, listOf(filter[p.param])])));
-  const pickedSkills = $derived(listOf(filter.skill));
   const pickedItems = $derived(globalSite ? listOf(filter.items) : []);
   const unit = $derived(filter.coins === 'medals' ? 'medals' : 'coins');
   const U = $derived(cap(unit));
@@ -224,7 +226,7 @@
       : filter.days !== 'all' && (filter.from || filter.to) ? `${filter.from || '…'} → ${filter.to || 'today'}${utc}` : 'All time';
     const timeDefault = filter.days === blank().days;
     out.push({key: 'time', label: time, kind: 'time', clear: timeDefault ? null : () => set({days: blank().days, from: '', to: ''})});
-    if (pickedSkills.length) out.push({key: 'skill', label: `Skill ${pickedSkills.map(skillName).join(', ')}`, clear: () => set({skill: ''})});
+    if (filter.skill) out.push({key: 'skill', label: `Skill ${skillName(filter.skill)}`, clear: () => set({skill: ''})});
     if (pickedItems.length) {
       out.push({key: 'items', label: pickedItems.length > 2 ? `${pickedItems.length} item sets` : pickedItems.map(m => itemsLabel(Number(m))).join(', '), clear: () => set({items: ''})});
     }
@@ -275,7 +277,7 @@
     // The page's ranges are rolling or all time; dates fall back to all time.
     const days = Number(filter.days) ? filter.days : 'all';
     const q = Object.entries({id: picked[0], days, coins: filter.coins, net: filter.net, device: pickedDevices.length === 1 ? filter.device : '', build: filter.build,
-      skill: pickedSkills.length === 1 && Number(filter.skill) > 0 ? filter.skill : ''});
+      skill: Number(filter.skill) > 0 ? filter.skill : ''});
     return `#/tsum?${new URLSearchParams(q.filter(([, v]) => v))}`;
   });
 
@@ -291,8 +293,8 @@
     loading = true;
     const params = filterParams();
     try {
-      // Each Tsum's rows per skill level (lib/topLevel.js), unless the rail picks levels: the switch is the page's alone.
-      const [s, h] = await Promise.all([api('summary', {...params, tsumLevels: pickedSkills.length ? '' : '1', tz: -new Date().getTimezoneOffset()}),
+      // Each Tsum's rows per skill level (lib/topLevel.js), unless the rail picks a level: the switch is the page's alone.
+      const [s, h] = await Promise.all([api('summary', {...params, tsumLevels: filter.skill ? '' : '1', tz: -new Date().getTimezoneOffset()}),
         globalSite ? null : api('health', params).catch(() => null)]);
       if (mine !== seq.summary) return;
       summary = s;
@@ -383,10 +385,10 @@
   /**
    * Whether the per-Tsum figures (the Tsum table, the efficiency chart, Head to
    * head) show each Tsum at its highest skill level with MIN_ROUNDS rounds
-   * (lib/topLevel.js): by default, unless the filter picks skill levels (then
-   * those together) or the Tsum table's switch says every level.
+   * (lib/topLevel.js): by default (Highest), unless the filter picks a skill
+   * level or the Tsum table's switch says every level.
    */
-  const atTop = $derived(!pickedSkills.length && views.tsumLevel !== 'all');
+  const atTop = $derived(!filter.skill && views.tsumLevel !== 'all');
   /** Each Tsum's highest level with MIN_ROUNDS rounds, by the primary stat's rounds: Map(tsum → level). */
   const top = $derived(atTop && summary ? topLevels(summary.tsumLevels) : new Map());
   /** The per-Tsum rows of the primary stat and of medals, each with its level (null: every level together). */
@@ -663,7 +665,7 @@
 
 <section id="stats" class="stats-layout" class:loading {hidden}>
   <FilterRail {filter} {range} {chips} outliers={RANGES} {picked} {played} {playedDevices} {pickedDevices} {skillTypes} {pickedTypes} {playChoices} {pickedPlay} comparing={picked.length > 1}
-    skills={globalSite ? status?.skills ?? [] : localSkills} {pickedSkills} {itemChoices} {pickedItems}
+    skills={globalSite ? status?.skills ?? [] : localSkills} {itemChoices} {pickedItems}
     {set} reset={() => set({...blank(), coins: filter.coins, net: filter.net})} {addTsum} {dropTsum} {matchTsum} {nameOf} {colorOf} bind:open={railOpen}
     rounds={summary?.totals.rounds ?? null} />
 
@@ -764,9 +766,9 @@
       </Panel>
     {/if}
 
-    <Panel id="s-tsums" class="anchor" title="Tsums" sub="click a name to focus on it · tick several to compare them{levelNote}{pickedSkills.length ? ' · the skill levels picked in the filter, together' : ''}">
+    <Panel id="s-tsums" class="anchor" title="Tsums" sub="click a name to focus on it · tick several to compare them{levelNote}{filter.skill ? ` · at the skill level picked in the filter` : ''}">
       {#snippet tools()}
-        {#if !pickedSkills.length}
+        {#if !filter.skill}
           <Seg sm label="Skill level" value={views.tsumLevel} onpick={v => setView('tsumLevel', v)}
             options={[['top', `Highest with ${fmt(MIN_ROUNDS)}+`], ['all', 'All levels']]} />
         {/if}

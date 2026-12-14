@@ -20,7 +20,7 @@
   let {
     filter, range, outliers, chips, picked, played, playedDevices, pickedDevices, skillTypes = [], pickedTypes = [],
     playChoices = {}, pickedPlay = {}, comparing,
-    skills = [], pickedSkills = [], itemChoices = [], pickedItems = [],
+    skills = [], itemChoices = [], pickedItems = [],
     set, reset, addTsum, dropTsum, matchTsum, nameOf, colorOf, open = $bindable(false), rounds = null,
   } = $props();
   // chips: [{key, label, clear?}]: the filters in force; a chip with clear is one set away from its default.
@@ -94,10 +94,9 @@
   function rolling(days) {
     if (days !== filter.days || filter.from || filter.to) set({days, from: '', to: ''});
   }
-  // Ticking devices narrows the stats to them; none ticked is every device. Skill types, skill levels and item sets likewise.
+  // Ticking devices narrows the stats to them; none ticked is every device. Skill types and item sets likewise.
   const toggleIn = (key, list, v, on) => set({[key]: (on ? [...list, v] : list.filter(x => x !== v)).join(',')});
   const toggleDevice = (d, on) => toggleIn('device', pickedDevices, d, on);
-  const skillName = s => (s < 0 ? 'Not recorded' : `Level ${s}`);
   const itemsSummary = $derived(pickedItems.length > 1 ? `${pickedItems.length} item sets` : pickedItems.length ? itemsLabel(Number(pickedItems[0])) : 'Any items');
   // One debounced setter per outlier bound, so typing in two boxes keeps both.
   const setters = {};
@@ -222,14 +221,10 @@
           {/if}
         </div>
         {#if skills.length}
-          <div class="field devices-field span-all" data-f="skill" title="Tick one or more skill levels to count only rounds played at them; none ticked shows each Tsum at its highest level with {MIN_ROUNDS}+ rounds">Skill level
-            {#snippet skillItems()}
-              {#each [...skills, -1] as s (s)}
-                <label><input type="checkbox" checked={pickedSkills.includes(String(s))}
-                  onchange={e => toggleIn('skill', pickedSkills, String(s), e.target.checked)}><span class="device-name">{skillName(s)}</span></label>
-              {/each}
-            {/snippet}
-            {@render checklist(pickedSkills.length ? `Level ${pickedSkills.map(s => (Number(s) < 0 ? '?' : s)).join(', ')}` : 'Highest (each Tsum at its own)', skillItems)}
+          <!-- One level, or Highest: each Tsum at its own highest level with MIN_ROUNDS rounds (lib/topLevel.js). -->
+          <div class="field span-all" data-f="skill" title="Highest shows each Tsum at its own highest skill level with {MIN_ROUNDS}+ rounds; a level counts only rounds played at it">Skill level
+            <Seg label="Skill level" value={filter.skill} onpick={v => set({skill: v})} wrap
+              options={[['', 'Highest'], ...skills.map(s => [String(s), String(s), undefined, `Skill ${s}`]), ['-1', 'Not recorded']]} />
           </div>
         {/if}
         {#if globalSite}
