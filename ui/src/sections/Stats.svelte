@@ -204,7 +204,8 @@
    * Tsum selection is a new history entry, so the browser's Back undoes it.
    */
   function set(patch, {resetPage = true, only} = {}) {
-    const push = 'tsum' in patch && patch.tsum !== filter.tsum;
+    // Not while the filters sheet is open: it is a history entry of its own, which must stay the current one.
+    const push = 'tsum' in patch && patch.tsum !== filter.tsum && !railOpen;
     const sortOnly = 'sort' in patch && Object.keys(patch).length === 1;
     // The minimum rounds is applied here, to what is loaded already.
     const pageOnly = Object.keys(patch).every(k => k === 'minRounds');

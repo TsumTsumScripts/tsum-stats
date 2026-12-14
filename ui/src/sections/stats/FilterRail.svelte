@@ -104,15 +104,16 @@
     (field.querySelector('[aria-pressed="true"]') ?? field.querySelector('input, select, summary, button'))?.focus({preventScroll: true});
   }
 
-  // Editing a date turns the rolling range into fixed dates; clearing both is all time.
-  function dates(from, to) {
+  // A change from the custom box; marked only when it changes something, so the mark never outlives it.
+  function customSet(patch) {
+    if (Object.entries(patch).every(([k, v]) => filter[k] === v)) return;
     customEdit = true;
-    set(from || to ? {days: '', from, to} : {days: 'all', from: '', to: ''});
+    set(patch);
   }
+  // Editing a date turns the rolling range into fixed dates; clearing both is all time.
+  const dates = (from, to) => customSet(from || to ? {days: '', from, to} : {days: 'all', from: '', to: ''});
   // A rolling range in place of the dates.
-  function rolling(days) {
-    if (days !== filter.days || filter.from || filter.to) { customEdit = true; set({days, from: '', to: ''}); }
-  }
+  const rolling = days => customSet({days, from: '', to: ''});
   // Ticking devices narrows the stats to them; none ticked is every device. Skill types and item sets likewise.
   const toggleIn = (key, list, v, on) => set({[key]: (on ? [...list, v] : list.filter(x => x !== v)).join(',')});
   const toggleDevice = (d, on) => toggleIn('device', pickedDevices, d, on);
@@ -179,34 +180,52 @@
   /*
    * The sheet is a modal: open, focus goes into it and the page behind is inert; closed, focus goes back
    * to what opened it (the Filters button). It is a history entry of its own, so a phone's Back closes
-   * it rather than leaving the page: opening pushes a marker (the same link); closing by its buttons,
-   * the backdrop, Esc or widening goes back over it, if it is still the current entry (picking a Tsum
-   * pushes an entry of its own, which then stays as Back's undo of the pick). The filters set in the
-   * sheet were written onto the marker's link (App.svelte's writeHash replaces the link and keeps the
-   * state), so on the way back that link is put on the entry under it: closing never undoes a filter.
+   * it rather than leaving the page. Opening tags the current entry as the base (gapSheetBase) and
+   * pushes a marker over it (gapSheet, the same link). While it is open nothing else pushes (Stats.svelte
+   * replaces where it would push a Tsum pick), so the marker stays the current entry. Its link follows
+   * the filters set in the sheet (App.svelte's writeHash replaces the link and keeps the state), so
+   * whichever way it closes, the base gets that link: closing never undoes a filter.
+   * - Closed by its buttons, the backdrop, Esc or widening: back over the marker, then the base is rewritten.
+   * - Back while open: it closes, and the base is rewritten. Any other entry landed on (a link followed,
+   *   history.go(-2)) is left as it is.
+   * A marker left by a reload or a discarded tab is made a plain entry when the page loads.
    */
   const sheetOn = $derived(open && !wide);
   let fab = $state();
   let opener = null;
-  /** @type {{id: string, href: string} | null} the marker entry while it is in history above the page's. */
+  /** @type {{id: string, href: string} | null} the marker while it is the current entry. */
   let mark = null;
+  /** @type {{id: string, href: string} | null} a close going back over the marker, until its popstate lands. */
+  let closing = null;
+  let reopen = false;
+  const plain = st => {
+    const {gapSheet, gapSheetBase, ...rest} = st ?? {};
+    return rest;
+  };
+  if (history.state?.gapSheet || history.state?.gapSheetBase) history.replaceState(plain(history.state), '', location.href);
   function openSheet(e) {
     opener = e?.currentTarget ?? null;
-    open = true;
+    // Still going back from the last close: open once it has landed, on top of the base.
+    if (closing) reopen = true;
+    else open = true;
+  }
+  /** The base entry (where we are now) gets the sheet's last link, and loses its tag. */
+  function rewriteBase(href) {
+    history.replaceState(plain(history.state), '', href);
   }
   $effect(() => {
     if (!sheetOn) return;
     untrack(() => {
       const id = Math.random().toString(36).slice(2, 10);
-      history.pushState({...history.state, gapSheet: id}, '', location.href);
+      history.replaceState({...plain(history.state), gapSheetBase: id}, '', location.href);
+      history.pushState({...plain(history.state), gapSheet: id}, '', location.href);
       mark = {id, href: location.href};
     });
     return () => {
       const m = mark;
       mark = null;
       if (m && history.state?.gapSheet === m.id) {
-        const href = location.href;
-        addEventListener('popstate', () => { if (location.href !== href) history.replaceState(history.state, '', href); }, {once: true});
+        closing = {id: m.id, href: location.href};
         history.back();
       }
       const back = opener?.isConnected && opener.offsetParent ? opener : null;
@@ -222,13 +241,20 @@
     JSON.stringify(filter);
     if (mark && history.state?.gapSheet === mark.id) mark.href = location.href;
   });
-  // Back (or a phone's Back) while the sheet is open closes it; off the marker, the page keeps the sheet's filters.
   function onPop() {
+    if (closing) {
+      const c = closing;
+      closing = null;
+      if (history.state?.gapSheetBase === c.id) rewriteBase(c.href);
+      if (reopen) { reopen = false; if (!wide) open = true; }
+      return;
+    }
     const m = mark;
-    if (!m) return;
+    if (!m || history.state?.gapSheet === m.id) return;
+    // Off the marker (Back, or a link followed): the sheet closes; its own close does not go back again.
     mark = null;
     open = false;
-    if (history.state?.gapSheet !== m.id && location.href !== m.href) history.replaceState(history.state, '', m.href);
+    if (history.state?.gapSheetBase === m.id) rewriteBase(m.href);
   }
   /** use:modal on the sheet: everything else on the page inert while it is open, and focus on its heading. */
   function modal(node) {

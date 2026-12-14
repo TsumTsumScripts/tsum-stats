@@ -150,9 +150,9 @@
   }
 
   // Reloads onto a new version once nobody is in the middle of something a
-  // reload would throw away: an open dialog, or a field with the focus.
+  // reload would throw away: an open dialog or filters sheet, or a field with the focus.
   function reloadWhenFree() {
-    const busy = document.querySelector('dialog[open]')
+    const busy = document.querySelector('dialog[open]') || document.documentElement.classList.contains('sheet-open')
       || document.activeElement?.matches?.('textarea, select, [contenteditable], input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])');
     if (busy) setTimeout(reloadWhenFree, 2000);
     else location.reload();
