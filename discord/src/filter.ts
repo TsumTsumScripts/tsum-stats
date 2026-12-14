@@ -88,6 +88,8 @@ export function filterOf(r: CompareRequest, now = new Date()): Record<string, st
     to: "",
     skill: r.skill === null ? "" : String(r.skill),
     build: r.build ?? "",
+    // Each Tsum at its highest skill level unless one is asked for, as the Stats page asks (lib/topLevel.js).
+    tsumLevels: r.skill === null ? "1" : "",
   };
 }
 

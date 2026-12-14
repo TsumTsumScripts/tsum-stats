@@ -6,6 +6,7 @@
 
 import {cap, fmt, fmtDuration, fmtRate, pct} from './format.js';
 import {differs, expErr, expHour} from './expected.js';
+import {atTopLevel, topLevels} from './topLevel.js';
 
 const perHour = r => (r?.coinsPerSec == null ? null : r.coinsPerSec * 3600);
 
@@ -14,11 +15,15 @@ const steadiness = r => (r?.q1Coins != null && r.q3Coins != null && r.medianCoin
 
 /**
  * The summary's Tsum rows, each with its medal figures (`m`, from summary.medals.tsums): what
- * headToHead() reads. The Stats page builds its own rows (with names and shares) the same way.
+ * headToHead() reads. With the summary's rows per skill level (`tsumLevels=1`), each Tsum is at
+ * its highest level with MIN_ROUNDS rounds (lib/topLevel.js), `level` saying which (null: every
+ * level together), as the Stats page shows them by default. The page builds its own rows (with
+ * names and shares) the same way.
  */
 export function headToHeadRows(summary) {
-  const medalsOf = new Map((summary.medals?.tsums ?? []).map(t => [t.tsum, t]));
-  return summary.tsums.map(t => ({...t, m: medalsOf.get(t.tsum)}));
+  const top = topLevels(summary.tsumLevels);
+  const medalsOf = new Map(atTopLevel(summary.medals, top).map(t => [t.tsum, t]));
+  return atTopLevel(summary, top).map(t => ({...t, m: medalsOf.get(t.tsum)}));
 }
 
 /**

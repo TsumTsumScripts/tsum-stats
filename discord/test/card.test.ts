@@ -85,11 +85,14 @@ describe("card", () => {
   it("escapes what it draws", () => {
     const c: Comparison = {
       request, contests: 0, generatedAt: "", link: "https://tsumstats.page/",
-      columns: [0, 1].map(i => ({ id: `t${i}`, name: `<b>"x" & y${i}</b>`, color: "#ff0000", rounds: 1, players: 1, ranked: true, note: "", wins: 0, leader: false })),
+      columns: [0, 1].map(i => ({ id: `t${i}`, name: `<b>"x" & y${i}</b>`, color: "#ff0000", rounds: 1, level: i ? "6" : null, players: 1, ranked: true, note: "", wins: 0, leader: false })),
       rows: [{ label: "A & <B>", better: "", cells: [{ value: 1, text: "<1>", best: false, bar: null }, { value: null, text: "—", best: false, bar: null }] }],
     };
     const svg = cardSvg(c, "T & <t>", "f", [null, null]);
     expect(svg).not.toMatch(/<b>|<1>|<B>|<t>/);
+    // The level a Tsum's figures are of, beside its rounds; none for every level together.
+    expect(svg).toContain("1 rounds · skill 6");
+    expect(svg.match(/· skill/g)).toHaveLength(1);
     expect(svg).toContain("A &amp; &lt;B&gt;");
   });
 

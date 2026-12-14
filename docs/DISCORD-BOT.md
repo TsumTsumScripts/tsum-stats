@@ -357,6 +357,11 @@ An adversarial review of the compare path before its first deploy. Fixed:
 - **Players under a skill or build filter.** The manifest counts players over every level and
   build, so with either filter the card shows no count and its footer says so.
 - **Cache.** A card missing a portrait isn't kept; the key carries `CARD_VERSION`.
+- **Each Tsum at its highest skill level (2026-12-14, `CARD_VERSION` 3).** As the Stats page's
+  Head to head does by default, a card without a `skill` asks the summary for its rows per level
+  (`tsumLevels=1`) and shows each Tsum at its highest level with `MIN_ROUNDS` rounds
+  (`headToHeadRows`, `ui/src/lib/topLevel.js`), every level together where none has them; the
+  level is drawn beside its rounds (*60 rounds · skill 6*). With `skill` it is that level, as before.
 - **"best in 1 of 1"** (with luck-tested winners only one row can have one) is gone from the card.
 - **Tests:** a fixed clock (the fixtures end 2026-12-08), the winner's highlight asserted (not the
   footer's star), a portrait drawn through resvg.

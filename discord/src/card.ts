@@ -51,7 +51,8 @@ export function cardSvg(c: Comparison, title: string, filterLine: string, portra
     const name = fit(col.name, colW - 12, 14, { min: 11, lines: 2, weight: "bold" });
     name.lines.forEach((line, j) => out.push(text(line, { x: cx, y: HEAD_TOP + 84 + j * (name.size + 2), "font-size": name.size, "font-weight": 700, "text-anchor": "middle", fill: C.text })));
     const small = { "font-size": 11, "text-anchor": "middle" };
-    out.push(text(clip(`${nf.format(col.rounds)} rounds`, colW - 8, 11), { ...small, x: cx, y: HEAD_TOP + 122, fill: C.dim }));
+    // Each Tsum's figures are of its highest skill level with enough rounds, as on the site: said beside its rounds.
+    out.push(text(clip(`${nf.format(col.rounds)} rounds${col.level ? ` · skill ${col.level}` : ""}`, colW - 8, 11), { ...small, x: cx, y: HEAD_TOP + 122, fill: C.dim }));
     // Players come from the manifest, over every skill level and build: beside no rounds, or rounds
     // of one level or build, they mislead.
     if (col.players !== null && col.rounds && !filtered) out.push(text(clip(`${nf.format(col.players)} players`, colW - 8, 11), { ...small, x: cx, y: HEAD_TOP + 136, fill: C.dim }));

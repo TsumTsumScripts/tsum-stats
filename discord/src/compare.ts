@@ -25,6 +25,8 @@ export interface Column {
   name: string;
   color: string;
   rounds: number;
+  /** The skill level its figures are of: its highest with MIN_ROUNDS rounds; null for every level together (or the one asked for). */
+  level: string | null;
   /** Players over the range; null when the manifest doesn't say. */
   players: number | null;
   /** May win a row: enough rounds and players. */
@@ -64,7 +66,7 @@ export async function compare(global: Fetcher, request: CompareRequest, now = ne
   const engine = createGlobalEngine(loader);
   const summary = await engine.call("summary", filterOf(request, now));
   const rows = headToHeadRows(summary);
-  const byId = new Map<string, { rounds?: number }>(rows.map((r: { tsum: string }) => [r.tsum, r]));
+  const byId = new Map<string, { rounds?: number; level?: string | null }>(rows.map((r: { tsum: string }) => [r.tsum, r]));
   const manifestRows = new Map((manifest.tsums ?? []).map(t => [t.tsum, t]));
   const minPlayers = manifest.minContributors ?? 0;
   const medalTsums = new Set(manifest.medalTsums ?? []);
@@ -77,7 +79,7 @@ export async function compare(global: Fetcher, request: CompareRequest, now = ne
       : !rounds ? "no rounds"
       : rounds < MIN_ROUNDS ? "too few rounds"
       : players !== null && players < minPlayers ? "too few players" : "";
-    return { id, rounds, players, note, ranked: rounds >= MIN_ROUNDS && (players === null || players >= minPlayers) };
+    return { id, rounds, level: byId.get(id)?.level ?? null, players, note, ranked: rounds >= MIN_ROUNDS && (players === null || players >= minPlayers) };
   });
   const ranked = new Map(base.map(c => [c.id, c.ranked]));
   const card = headToHead({

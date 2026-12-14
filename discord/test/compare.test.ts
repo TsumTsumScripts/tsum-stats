@@ -10,6 +10,7 @@ import { answer, embedOf, net, type Payload } from "../src/discord";
 import { type CompareRequest, filterOf, firstDay, linkOf, linkParams, parseCompare, resolveTsum } from "../src/filter";
 import { BASE, slim, slimLoader } from "../src/load";
 import { cardKey } from "../src/cache";
+import { headToHeadRows } from "../../ui/src/lib/headToHead.js";
 
 const files = import.meta.glob("./fixtures/global/*.json", { eager: true, import: "default" }) as Record<string, unknown>;
 const fixture = (name: string) => files[`./fixtures/global/${name}`];
@@ -71,7 +72,7 @@ describe("filter and link", () => {
     expect(firstDay(7, NOW)).toBe("2026-12-02");
     expect(firstDay(1, new Date("2026-12-08T00:00:00Z"))).toBe("2026-12-08");
     expect(firstDay(30, new Date("2026-03-01T12:00:00Z"))).toBe("2026-01-31");
-    expect(filterOf(req(), NOW)).toEqual({ tsum: "arielplus,minnietrans", coins: "", from: "2026-12-02T00:00:00.000Z", to: "", skill: "", build: "" });
+    expect(filterOf(req(), NOW)).toEqual({ tsum: "arielplus,minnietrans", coins: "", from: "2026-12-02T00:00:00.000Z", to: "", skill: "", build: "", tsumLevels: "1" });
   });
 
   it("links to the view the card shows", () => {
@@ -81,7 +82,9 @@ describe("filter and link", () => {
       const days = Number(cleanDays(p.get("days"), "7"));
       const d = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), NOW.getUTCDate()));
       d.setUTCDate(d.getUTCDate() - days + 1);
-      const page = { tsum: p.get("tsum") ?? "", coins: p.get("coins") ?? "", from: d.toISOString(), to: "", skill: p.get("skill") ?? "", build: p.get("build") ?? "" };
+      // The page asks for the rows per skill level unless the rail picks levels (Stats.svelte: fetchSummary).
+      const page = { tsum: p.get("tsum") ?? "", coins: p.get("coins") ?? "", from: d.toISOString(), to: "", skill: p.get("skill") ?? "", build: p.get("build") ?? "",
+        tsumLevels: p.get("skill") ? "" : "1" };
       expect(page).toEqual(filterOf(r, NOW));
     }
     expect(linkOf(req())).toBe("https://tsumstats.page/#/stats?tsum=arielplus,minnietrans&days=7");
@@ -212,11 +215,26 @@ describe("a failed edit", () => {
 describe("the card cache's key", () => {
   it("changes with the request, the range's first day and the global site's files", () => {
     const key = cardKey(req(), "2026-12-08T21:05:54Z", NOW);
-    expect(key).toBe("https://tsumstats.page/discord/cache/card?tsum=arielplus%2Cminnietrans&days=7&first=2026-12-02&at=2026-12-08T21%3A05%3A54Z&v=2");
+    expect(key).toBe("https://tsumstats.page/discord/cache/card?tsum=arielplus%2Cminnietrans&days=7&first=2026-12-02&at=2026-12-08T21%3A05%3A54Z&v=3");
     expect(cardKey(req(), "2026-12-08T21:05:54Z", new Date("2026-12-08T23:59:00Z"))).toBe(key);
     expect(cardKey(req(), "2026-12-08T21:05:54Z", new Date("2026-12-09T00:01:00Z"))).not.toBe(key);
     expect(cardKey(req(), "2026-12-08T22:05:54Z", NOW)).not.toBe(key);
     expect(cardKey(req({ skill: 6 }), "2026-12-08T21:05:54Z", NOW)).not.toBe(key);
     expect(cardKey(req({ picked: ["minnietrans", "arielplus"] }), "2026-12-08T21:05:54Z", NOW)).not.toBe(key);
+  });
+});
+
+describe("each Tsum at its highest level", () => {
+  it("takes the highest level with MIN_ROUNDS rounds, else every level together", () => {
+    const row = (tsum: string, rounds: number, coins: number, skill?: string) => ({ tsum, rounds, coins, ...(skill ? { skill } : {}) });
+    const summary = {
+      tsums: [row("a", 140, 1), row("b", 40, 2)],
+      tsumLevels: [row("a", 60, 10, "5"), row("a", 50, 20, "6"), row("a", 30, 30, "7"), row("b", 40, 2, "3")],
+      medals: { tsums: [], tsumLevels: [] },
+    };
+    const rows = headToHeadRows(summary) as { tsum: string; level: string | null; coins: number; allRounds: number }[];
+    expect(rows.map(r => [r.tsum, r.level, r.coins, r.allRounds])).toEqual([["a", "6", 20, 140], ["b", null, 2, 40]]);
+    // Without the rows per level (a level asked for): every Tsum as it comes.
+    expect((headToHeadRows({ ...summary, tsumLevels: [] }) as { level: null }[]).map(r => r.level)).toEqual([null, null]);
   });
 });

@@ -7,7 +7,7 @@ import type { CompareRequest } from "./filter";
 import { firstDay, linkParams } from "./filter";
 
 /** Bumped when the card's drawing or rules change, so cards drawn before aren't served after a deploy. */
-export const CARD_VERSION = 2;
+export const CARD_VERSION = 3;
 
 /** How long a card is kept: the global site's files are made hourly. */
 export const KEEP_S = 3600;
