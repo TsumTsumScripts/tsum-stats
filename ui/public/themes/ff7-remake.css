@@ -484,7 +484,11 @@
   :root .topbar::before { clip-path: none; }
   :root .topbar::after { width: 100vw; }
   :root .topbar > nav.seg::before, :root .topbar > nav.seg::after { display: none; }
-  :root .topbar > nav.seg button { font-size: 15px; padding: 6px 7px; }
+  /* Every section on the row, Help included: the tracked 15px ran it off the edge. */
+  :root .topbar > nav.seg button { font-size: 13px; letter-spacing: 0.04em; padding: 6px 6px; }
+  /* A panel's toggles wrap rather than run off the panel (and the page). */
+  :root .toggles .seg { flex-wrap: wrap; max-width: 100%; }
+  :root .toggles .seg button { letter-spacing: 0.04em; }
   :root .kpis .kpi.hero .value { font-size: 40px; }
   :root .kpi .value { font-size: 24px; }
   :root .kpi { padding: 14px; }

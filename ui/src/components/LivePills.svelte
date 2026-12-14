@@ -53,7 +53,7 @@
     </Dropdown>
   {:else}
     <a class="pill" href="#/help?topic=live" title="Devices appear here once the app sends script events to this server. Click for how.">
-      <span class="dot"></span>No devices
+      <span class="dot"></span><span class="live-text">No devices</span>
     </a>
   {/if}
 </div>

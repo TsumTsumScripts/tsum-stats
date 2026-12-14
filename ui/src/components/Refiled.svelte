@@ -76,7 +76,7 @@
     background: var(--well); color: var(--muted); font-size: 13px; }
   .refiled.off { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent-a) 45%, transparent); }
   .refiled b { color: var(--ink); font-variant-numeric: tabular-nums; }
-  .refiled-mark { font-weight: 800; color: var(--accent-a); margin-right: 4px; }
+  .refiled-mark { font-weight: 800; color: var(--link); margin-right: 4px; }
   .refiled-switch { padding: 2px 10px; font-size: 12px; }
   details { flex: 1 1 100%; }
   summary { cursor: pointer; width: fit-content; }

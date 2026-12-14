@@ -201,6 +201,8 @@
 :root .btn, :root .sort-btn, :root .chip, :root .pill, :root .tag { border: 2px dashed var(--seam); }
 :root .btn { background: var(--btn-a); background-image: none; color: var(--btn-ink); border-color: var(--btn-edge); box-shadow: 0 4px 0 var(--rim); transition: transform .15s; }
 :root .btn.quiet { --btn-edge: var(--seam); }
+/* The hero tile's copy button: a clear button in the tile's own ink, not the panel's white under the tile's light ink. */
+:root .kpi.hero .kpi-copy { --btn-a: rgba(255, 255, 255, .16); --btn-b: rgba(255, 255, 255, .16); --btn-ink: var(--k-ink); --btn-edge: var(--k-thread); }
 :root .btn:hover { filter: none; transform: translateY(-2px) rotate(-2deg); }
 :root .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--rim); }
 :root .btn.primary, :root .seg button[aria-pressed="true"], :root .jump button[aria-current="true"] {

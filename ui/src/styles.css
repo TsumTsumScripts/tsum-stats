@@ -441,7 +441,8 @@ section[hidden] { display: none !important; }
 .legend.column .lg-item b { margin-left: auto; padding-left: 10px; }
 .share-body { display: grid; gap: 12px; }
 @media (min-width: 760px) { .share-body { grid-template-columns: minmax(0, 1fr) minmax(200px, 280px); } }
-.toggles { display: flex; gap: 8px; flex-wrap: wrap; }
+.toggles { display: flex; gap: 8px; flex-wrap: wrap; max-width: 100%; }
+.toggles .seg { max-width: 100%; }
 .seg.sm { padding: 3px; gap: 3px; }
 .seg.sm button { padding: 3px 10px; font-size: 13px; }
 .seg-icon { width: 1.15em; height: 1.15em; margin-left: 4px; vertical-align: -0.25em; }
