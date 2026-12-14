@@ -28,6 +28,8 @@ export function setUnit(unit) { U = unit; }
  */
 const phoneList = container => container.clientWidth < 560 && !container.closest('.expanded, .cc-body');
 const PHONE_ROWS = 12;
+/** The shortest box Chart.svelte draws in (its h guard); a list chart's box is never sized below it. */
+export const MIN_BOX_H = 80;
 /** The rows a list chart draws: on a phone the first PHONE_ROWS, unless only a few more would be left out. */
 const shownRows = (container, rows) => (phoneList(container) && rows.length > PHONE_ROWS + 3 ? rows.slice(0, PHONE_ROWS) : rows);
 
@@ -44,7 +46,9 @@ function frame(container, margin, minHeight = 0, list = null) {
   if (list) {
     container.style.height = '';
     const css = container.clientHeight;
-    const want = phoneList(container) ? minHeight : Math.min(css, Math.max(minHeight, 140));
+    // Never below MIN_BOX_H: Chart.svelte does not draw in a box shorter than that, so a one-row chart
+    // sized to its row would never be drawn again (a second Tsum added, a filter changed).
+    const want = Math.max(MIN_BOX_H, phoneList(container) ? minHeight : Math.min(css, Math.max(minHeight, 140)));
     if (!container.closest('.expanded, .cc-body') && want !== css) container.style.height = `${want}px`;
   }
   const width = container.clientWidth, height = Math.max(container.clientHeight, minHeight);

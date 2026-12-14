@@ -4,7 +4,7 @@
      page gives a shorter version of args for it. -->
 <script>
   import {untrack} from 'svelte';
-  import {setUnit} from '../lib/charts.js';
+  import {MIN_BOX_H, setUnit} from '../lib/charts.js';
   import {names} from '../lib/names.svelte.js';
   import {theme} from '../lib/ui.svelte.js';
 
@@ -23,7 +23,7 @@
     // Labels name Tsums (tsumName), read inside untrack: track the language here.
     names.lang;
     // A hidden or still-laying-out box is too small to draw in.
-    if (!a || w < 120 || h < 80) return;
+    if (!a || w < 120 || h < MIN_BOX_H) return;
     untrack(() => {
       setUnit(unit);
       legend = draw(box, ...a) ?? [];
