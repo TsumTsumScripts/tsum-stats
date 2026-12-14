@@ -58,8 +58,9 @@
     ...(medalRunning && !totalFirst ? [medalRunning] : []),
     [`Average ${u}`, fmt(t.avgCoins), unitCls, t.medianCoins === null && t.rounds ? missing : spread('median', t.medianCoins), fmtShort(t.avgCoins)],
     // The middle half of rounds, not the extremes: a misread round or a jackpot does not move it.
-    ['Typical round', t.q1Coins === null ? '—' : `${about}${fmtShort(t.q1Coins)}–${fmtShort(t.q3Coins)}`, unitCls,
-      [t.q1Coins === null && t.rounds ? missing : `the middle half of rounds`, t.maxCoins === null ? '' : `best ${fmt(t.maxCoins)}`].filter(Boolean).join(' · ')],
+    // The range has no shorter form, so it may wrap after its dash; its ≈ (an estimate) is said in the note, not beside it.
+    ['Typical round', t.q1Coins === null ? '—' : `${fmtShort(t.q1Coins)}–${fmtShort(t.q3Coins)}`, unitCls,
+      [t.q1Coins === null && t.rounds ? missing : `${about}the middle half of rounds`, t.maxCoins === null ? '' : `best ${fmt(t.maxCoins)}`].filter(Boolean).join(' · '), '', true],
     ...(steady ? [['Consistency', steadiness === null ? '—' : `± ${pct(steadiness)}`, '', `half the rounds land within this of the median`]] : []),
     ...(totalFirst ? [] : [total]),
     ['Rounds', fmt(t.rounds), '', [t.totalSeconds ? `${fmtRate(t.totalSeconds / 3600)} h played` : '', medals && t.rounds ? `${pct(t.earnedRounds / t.rounds)} earned medals` : '',
@@ -79,14 +80,15 @@
 </script>
 
 <div class="kpis" bind:this={node}>
-  {#each tiles as [label, value, cls, note, short], i (label)}
+  <!-- wrap: a value with no short form, allowed onto a second line rather than cut by the tile. -->
+  {#each tiles as [label, value, cls, note, short, wrap], i (label)}
     <div class="panel kpi {cls}">
       {#if i === 0}<CopyButton title="Overview" from={() => copyFrom?.() ?? node} cls="kpi-copy" />{/if}
       <div class="label">{label}</div>
       {#if short && short !== value}
         <div class="value fit" use:fit><span class="fit-full">{value}</span><span class="fit-short" title={value}>{short}</span></div>
       {:else}
-        <div class="value">{value}</div>
+        <div class="value" class:wrap>{value}</div>
       {/if}
       {#if note}<div class="note">{note}</div>{/if}
     </div>

@@ -81,9 +81,14 @@
     }
     return () => io.disconnect();
   });
-  // Narrow, the jump menu scrolls sideways: keep the marked one on screen.
+  // Narrow, the jump menu scrolls sideways: keep the marked one on screen. Its own scrollLeft only:
+  // scrollIntoView also scrolled the wide rail (a column with its own scroll) down to the menu.
   $effect(() => {
-    if (current) nav?.querySelector('[aria-current="true"]')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    const b = current && !wide && nav?.querySelector('[aria-current="true"]');
+    if (!b) return;
+    const n = nav.getBoundingClientRect(), r = b.getBoundingClientRect();
+    if (r.left < n.left) nav.scrollLeft -= n.left - r.left + 8;
+    else if (r.right > n.right) nav.scrollLeft += r.right - n.right + 8;
   });
 
   // --rail-h: the rail's height while it is a bar across the top, for sticky offsets below it.
