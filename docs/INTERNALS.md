@@ -420,10 +420,13 @@ makes it read the manifest again, once.
 
 **Each Tsum at its highest level.** The summary's `tsumLevels` (and the
 medal set's) are its per-Tsum rows again per skill level, from all three
-engines; the page, not the engines, picks each Tsum's highest level with 50
-rounds (`ui/src/lib/topLevel.js`), so the rule lives in one place. Past the
-first few summaries, the global parity fixture leaves them out of the cases
-over every Tsum, as it does `mix` and `chains`, to fit workerd's memory.
+engines, built only when a request asks (`tsumLevels=1`, `Filter.TsumLevels`:
+the Stats page without levels ticked and the Tsum page's list; never one
+Tsum's own figures or the Discord app's card). The page, not the engines,
+picks each Tsum's highest level with 50 rounds (`ui/src/lib/topLevel.js`), so
+the rule lives in one place. Past the first few summaries, the global parity
+fixture does not ask for them in the cases over every Tsum, to fit workerd's
+memory.
 
 **Changing a query.** A figure lives in three places, changed in this order:
 

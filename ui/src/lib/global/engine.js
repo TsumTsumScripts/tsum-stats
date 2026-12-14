@@ -502,7 +502,8 @@ export function createGlobalEngine(loader) {
    */
   // extras: the time between rounds and the longest round's share, which the medal set leaves out (summary.go: statSet).
   // tsumLevels: the same per Tsum and skill level (summary.go: StatSet.TsumLevels).
-  function statSet(sel, k, wantSpreads, extras = true) {
+  // withLevels: build tsumLevels at all (summary.go: Filter.TsumLevels); else they are empty.
+  function statSet(sel, k, wantSpreads, extras = true, withLevels = false) {
     const total = acc();
     const byTsum = new Map(), byLevel = new Map();
     // A level's group: its Tsum and level (summary.go: levelKey).
@@ -512,6 +513,7 @@ export function createGlobalEngine(loader) {
       add(total, c, i, s);
       if (!byTsum.has(c.tsum[i])) byTsum.set(c.tsum[i], acc());
       add(byTsum.get(c.tsum[i]), c, i, s);
+      if (!withLevels) return;
       const l = levelKey(c, i);
       if (!byLevel.has(l)) byLevel.set(l, {tsum: c.tsum[i], skill: playText(c.skill[i]), a: acc()});
       add(byLevel.get(l).a, c, i, s);
@@ -519,7 +521,7 @@ export function createGlobalEngine(loader) {
     const perGroups = wantSpreads ? binGroups(sel, k, c => '') : null;
     const spreads = perGroups !== null;
     const perTsum = spreads ? binSpreads(binGroups(sel, k, (c, i) => c.tsum[i]), t => byTsum.get(t)) : new Map();
-    const perLevel = spreads ? binSpreads(binGroups(sel, k, levelKey), l => byLevel.get(l)?.a) : new Map();
+    const perLevel = spreads && withLevels ? binSpreads(binGroups(sel, k, levelKey), l => byLevel.get(l)?.a) : new Map();
     const all = spreads ? binSpreads(perGroups, () => total) : new Map();
 
     const totals = totalsOf(total);
@@ -598,11 +600,11 @@ export function createGlobalEngine(loader) {
     const sel = await select(f);
     const fits = kind => !f.range || f.range.kind === kind;
 
-    const main = statSet(sel, k, fits(kindOf[k]));
+    const main = statSet(sel, k, fits(kindOf[k]), true, f.tsumLevels);
     const dailyTsums = dayTsums(sel, k);
     // With medals as the primary stat the two sets are the same cells and stat.
     const medalSel = f.medals ? null : await select(f, {onlyMedals: true});
-    const medals = f.medals ? main : statSet(medalSel, 'medals', fits('medals'), false);
+    const medals = f.medals ? main : statSet(medalSel, 'medals', fits('medals'), false, f.tsumLevels);
 
     const daily = new Map(), mix = new Map(), chains = new Map();
     each(sel, (c, i) => {
@@ -666,7 +668,8 @@ export function createGlobalEngine(loader) {
     const noJackpots = parsed.finalCoins && !parsed.medals;
     const f = {...parsed, noJackpots};
     const k = statKey(f);
-    const summed = await summary({...q, tsum: id}, {noJackpots});
+    // One Tsum's page never shows its summary per skill level (tsum.go: DescribeTsum).
+    const summed = await summary({...q, tsum: id, tsumLevels: ''}, {noJackpots});
     const sel = await select(f);
 
     // The jackpots left out, and where they still count: the highest coins and the items (tsum.go: withJackpots).
@@ -681,7 +684,7 @@ export function createGlobalEngine(loader) {
       });
     }
     // Put back last: the skill levels' buckets below go by the bounds of the cells kept.
-    const whole = jackpots?.rounds ? await summary({...q, tsum: id}) : null;
+    const whole = jackpots?.rounds ? await summary({...q, tsum: id, tsumLevels: ''}) : null;
 
     const group = (a, key) => ({
       key, rounds: a.rounds, avgCoins: avg(a.sum, a.n), maxCoins: a.max, coinsPerSec: rate(a),

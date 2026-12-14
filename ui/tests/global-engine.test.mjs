@@ -265,7 +265,7 @@ function cutRounds(rounds, q) {
 /** The summary a brute force over the rounds gives: the snapshot engine's, with the spreads exact. */
 async function expected(rounds, q) {
   const kept = cutRounds(rounds.filter(r => keepRound(r, q)), q);
-  return snapshotOf(kept).call('summary', {coins: q.coins ?? '', net: q.net ?? ''});
+  return snapshotOf(kept).call('summary', {coins: q.coins ?? '', net: q.net ?? '', tsumLevels: '1'});
 }
 
 // ---- Comparing ----
@@ -430,7 +430,8 @@ const levelText = r => (r.skill < 0 ? '' : String(r.skill));
  * cut: an outlier range is set, so the lowest, highest, spread and score extremes are about.
  */
 async function check(engine, q, {spreads = true, medalSpreads = spreads, range = null, ignored = [], cut = false} = {}) {
-  const got = await engine.call('summary', q);
+  // The rows per skill level are asked for, as the pages do.
+  const got = await engine.call('summary', {...q, tsumLevels: '1'});
   const want = await expected(ROUNDS, q);
   assert.deepEqual(got.global, {approx: true, spreads, range, ignored}, 'global note');
   // The server's orders, before the open ties are fixed.
@@ -493,6 +494,15 @@ test('the synthetic data covers what the cases need', () => {
   assert.ok(manifest.parts.length > 40, 'a month part and many day parts');
   assert.ok(ROUNDS.some(r => r.playedAt % DAY === 0) && ROUNDS.some(r => r.playedAt % DAY === DAY - 1), 'rounds on day edges');
   assert.ok(ROUNDS.some(r => r.items === -1) && ROUNDS.some(r => r.skill === -1), 'unknown items and skill levels');
+});
+
+test('the rows per skill level only when asked for', async () => {
+  const engine = createGlobalEngine(loaderOf(files));
+  const off = await engine.call('summary', {});
+  assert.deepEqual([off.tsumLevels, off.medals.tsumLevels], [[], []]);
+  const on = await engine.call('summary', {tsumLevels: '1'});
+  assert.ok(on.tsumLevels.length > on.tsums.length && on.medals.tsumLevels.length > 0);
+  assert.deepEqual((await engine.call('tsum', {id: 'mickey', tsumLevels: '1'})).summary.tsumLevels, [], "the Tsum page's");
 });
 
 test('summary matches the brute force over every filter', async t => {
@@ -763,8 +773,8 @@ test('rounds the Worker re-filed count at their level, or as recorded, and are l
     {tsum: 'mickey', build: 'jp'}, {coins: 'final', net: '1', levels: 'recorded', to: '2026-09-20T00:00:00Z'}]) {
     const name = JSON.stringify(q);
     const kept = rounds.filter(r => keepRound({...r, skill: levelOf(r, q)}, q));
-    const got = await engine.call('summary', q);
-    const want = await snapshotOf(kept).call('summary', {coins: q.coins ?? '', net: q.net ?? '', levels: q.levels ?? ''});
+    const got = await engine.call('summary', {...q, tsumLevels: '1'});
+    const want = await snapshotOf(kept).call('summary', {coins: q.coins ?? '', net: q.net ?? '', levels: q.levels ?? '', tsumLevels: '1'});
     assert.deepEqual(got.refiled, refiled(kept), `${name}: refiled`);
     assert.deepEqual(want.refiled, got.refiled, `${name}: the snapshot engine's refiled`);
     assert.equal(got.totals.rounds, kept.length, name);

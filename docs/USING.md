@@ -396,7 +396,8 @@ levels*, is kept per browser; with levels ticked in the rail, those levels
 are shown together instead. The KPI tiles, the shares, *Min rounds per
 Tsum* (a Tsum's rounds over every level) and the per-day (Head to head's
 too), items, chains and spread charts still count every round. The summary carries
-the per-level rows as `tsumLevels` (and `medals.tsumLevels`), beside `tsums`;
+the per-level rows as `tsumLevels` (and `medals.tsumLevels`), beside `tsums`,
+when asked with `tsumLevels=1`;
 `ui/src/lib/topLevel.js` picks the level.
 
 With coins as the primary stat, the summary also carries `medals`: the same

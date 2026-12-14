@@ -447,7 +447,10 @@ func TestTsumLevels(t *testing.T) {
 	add("3", "mickey", 900, `{"skillLevel":5}`)
 	add("4", "mickey", 500, `{}`)
 	add("5", "abu", 700, `{"skillLevel":5}`)
-	s, err := Summarize(app.DB(), Filter{}, 0)
+	if s, _ := Summarize(app.DB(), Filter{}, 0); len(s.TsumLevels) != 0 {
+		t.Fatalf("levels not asked for: %+v", s.TsumLevels)
+	}
+	s, err := Summarize(app.DB(), Filter{TsumLevels: true}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

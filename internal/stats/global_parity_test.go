@@ -604,14 +604,18 @@ func TestGlobalParity(t *testing.T) {
 	// figures are those of the same rounds dated by their start.
 	// The fixture is a module inside workerd, whose memory it must fit: past
 	// the first few summaries, a case over every Tsum leaves out the item sets
-	// and chain pairs (one row per Tsum, skill level and set or pair) and the
-	// per-Tsum skill levels (tsumLevels, of both sets), which the test then
-	// does not compare; the coin bonus it never compares.
+	// and chain pairs (one row per Tsum, skill level and set or pair), which
+	// the test then does not compare, and does not ask for the per-Tsum skill
+	// levels (tsumLevels, Filter.TsumLevels); the coin bonus it never compares.
 	summaries := 0
 	summary := func(name string, params, want map[string]string, keep func(Round) bool) {
 		summaries++
 		if want == nil {
 			want = params
+		}
+		if summaries <= 6 || params["tsum"] != "" {
+			params, want = maps.Clone(params), maps.Clone(want)
+			params["tsumLevels"], want["tsumLevels"] = "1", "1"
 		}
 		q := url.Values{}
 		for k, v := range want {
@@ -648,8 +652,6 @@ func TestGlobalParity(t *testing.T) {
 		if summaries > 6 && params["tsum"] == "" {
 			delete(expected, "mix")
 			delete(expected, "chains")
-			delete(expected, "tsumLevels")
-			delete(expected["medals"].(map[string]any), "tsumLevels")
 		}
 		cases = append(cases, testCase{Name: "summary " + name, Route: "summary", Params: params, Expected: expected, Spreads: sp,
 			Cut: coinRange || medalRange})

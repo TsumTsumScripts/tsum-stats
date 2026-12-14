@@ -286,7 +286,8 @@
     loading = true;
     const params = filterParams();
     try {
-      const [s, h] = await Promise.all([api('summary', {...params, tz: -new Date().getTimezoneOffset()}),
+      // Each Tsum's rows per skill level (lib/topLevel.js), unless the rail picks levels: the switch is the page's alone.
+      const [s, h] = await Promise.all([api('summary', {...params, tsumLevels: pickedSkills.length ? '' : '1', tz: -new Date().getTimezoneOffset()}),
         globalSite ? null : api('health', params).catch(() => null)]);
       if (mine !== seq.summary) return;
       summary = s;

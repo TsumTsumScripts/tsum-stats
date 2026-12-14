@@ -120,11 +120,8 @@ function compareSummary(c: Case, want: any, got: any): string[] {
   if (primary ? rounds(got.histogram) !== want.totals.coinRounds : got.histogram.bins.length > 0) {
     out.push(`.histogram: ${rounds(got.histogram)} rounds, the server counts ${want.totals.coinRounds}`);
   }
-  // A case over every Tsum may leave the item sets, chain pairs and per-Tsum skill levels out of the fixture (global_parity_test.go): not compared.
-  for (const k of ["mix", "chains", "tsumLevels"]) if (!(k in want)) delete got[k];
-  if (!("tsumLevels" in want.medals)) delete got.medals.tsumLevels;
-  // Where a case leaves the per-Tsum skill levels out, they are compared as none.
-  for (const v of [want, got]) for (const set of [v, v.medals]) set.tsumLevels ??= [];
+  // A case over every Tsum may leave the item sets and chain pairs out of the fixture (global_parity_test.go): not compared.
+  for (const k of ["mix", "chains"]) if (!(k in want)) delete got[k];
   // The typical round's pace needs each round's figures: the server's only (summary.go: Robust).
   for (const v of [want, got]) for (const r of [v.totals, ...v.tsums, ...v.tsumLevels, v.medals.totals, ...v.medals.tsums, ...v.medals.tsumLevels]) ROBUST.forEach(k => delete r[k]);
   for (const v of [want, got]) {

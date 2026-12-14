@@ -45,7 +45,8 @@ type StatSet struct {
 	Tsums  []TsumStat `json:"tsums"`
 	// TsumLevels is the same per Tsum and skill level (Filter.skill), so the
 	// page can show each Tsum at its highest level with enough rounds
-	// (ui/src/lib/topLevel.js) instead of every level together.
+	// (ui/src/lib/topLevel.js) instead of every level together. Empty unless
+	// the filter asks for them (Filter.TsumLevels).
 	TsumLevels []TsumLevelStat `json:"tsumLevels"`
 	// DailyTsums is the stat per day and Tsum: Head to head's medals an hour
 	// per day. Only the medal set's is sent (the primary stat's is
@@ -604,11 +605,19 @@ func statSet(db dbx.Builder, f Filter) (StatSet, error) {
 			return db.NewQuery(`SELECT tsum, ` + tsumCols(c) + ` FROM ts_rounds` + where + ` GROUP BY tsum ORDER BY rounds DESC`).Bind(p).All(&set.Tsums)
 		},
 		func() error {
+			if !f.TsumLevels {
+				return nil
+			}
 			return db.NewQuery(`SELECT tsum, ` + f.skill() + ` AS skill, ` + tsumCols(c) + ` FROM ts_rounds` + where +
 				` GROUP BY tsum, skill ORDER BY rounds DESC, tsum, skill`).Bind(p).All(&set.TsumLevels)
 		},
 		func() (err error) { tsums, err = groupExtrasOf(db, f, "tsum"); return err },
-		func() (err error) { levels, err = groupExtrasOf(db, f, levelKey); return err },
+		func() (err error) {
+			if f.TsumLevels {
+				levels, err = groupExtrasOf(db, f, levelKey)
+			}
+			return err
+		},
 		func() (err error) { all, err = coinSpreads(db, f, "''"); return err },
 	})
 	if err != nil {

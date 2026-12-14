@@ -224,7 +224,7 @@
     loading = true;
     const {from, build, device} = filterParams();
     try {
-      const d = await api('summary', {from, build, device, tz: -new Date().getTimezoneOffset()});
+      const d = await api('summary', {from, build, device, tsumLevels: '1', tz: -new Date().getTimezoneOffset()});
       if (mine === seq.list) { list = d; error = ''; }
     } catch (e) {
       if (mine === seq.list) error = `Could not load: ${e.message}`;

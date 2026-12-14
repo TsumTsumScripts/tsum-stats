@@ -55,6 +55,11 @@ type Filter struct {
 	// noJackpots leaves out the coin-bonus jackpots (jackpotSQL): the Tsum
 	// page's, in final coins, never read from the request.
 	noJackpots bool
+	// TsumLevels asks the summary for its per-Tsum rows per skill level too
+	// (StatSet.TsumLevels, `tsumLevels=1`): only the pages that show each Tsum
+	// at its highest level ask, so the Tsum page's own figures and the
+	// Discord app's card do not pay for them.
+	TsumLevels bool
 }
 
 // JackpotTimes is how many times its base coins a round's final coins must
@@ -260,6 +265,7 @@ func ParseFilter(q url.Values) Filter {
 	f.Medals = q.Get("coins") == "medals"
 	f.Net = q.Get("net") == "1"
 	f.AsRecorded = q.Get("levels") == "recorded"
+	f.TsumLevels = q.Get("tsumLevels") == "1"
 	return f
 }
 

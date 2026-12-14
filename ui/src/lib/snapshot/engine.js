@@ -201,6 +201,8 @@ export function parseFilter(q) {
   f.skills = String(q.skill ?? '').split(',').map(s => s.trim()).filter(Boolean).map(s => (s === NO_SKILL_TYPE || s === '-1' ? '' : s));
   // Skill levels as recorded, without the correction (queries.go: Filter.AsRecorded).
   f.asRecorded = q.levels === 'recorded';
+  // The summary's per-Tsum rows per skill level, only when asked (queries.go: Filter.TsumLevels).
+  f.tsumLevels = q.tsumLevels === '1';
   if (q.build === 'global' || q.build === 'jp') f.build = q.build;
   f.from = q.from ? parseTime(q.from) : null;
   f.to = q.to ? parseTime(q.to) : null;
@@ -459,7 +461,7 @@ export function createEngine(loader) {
 
   /**
    * The KPI totals and per-Tsum figures, with spreads, of column c, and the
-   * same per Tsum and skill level, levelOf(sh, i) (summary.go: statSet).
+   * same per Tsum and skill level, levelOf(sh, i), when levelOf is given (summary.go: statSet).
    */
   // extras: the typical round's pace and the time between rounds of expected coins, which the medal set leaves out (summary.go: statSet).
   function statSet(sel, c, levelOf, extras = true) {
@@ -470,9 +472,11 @@ export function createEngine(loader) {
     const byTsum = new Map(), byLevel = new Map();
     each(sel, (sh, i) => {
       add(total, sh, i, c);
-      const t = tsumOfRow(sh, i), l = levelKey(sh, i);
+      const t = tsumOfRow(sh, i);
       if (!byTsum.has(t)) byTsum.set(t, acc());
       add(byTsum.get(t), sh, i, c);
+      if (!levelOf) return;
+      const l = levelKey(sh, i);
       if (!byLevel.has(l)) byLevel.set(l, {tsum: t, skill: levelOf(sh, i), a: acc()});
       add(byLevel.get(l).a, sh, i, c);
     });
@@ -496,7 +500,7 @@ export function createEngine(loader) {
       }).sort((a, b) => b.rounds - a.rounds);
     };
     const tsums = rowsOf(new Map([...byTsum].map(([t, a]) => [t, [t, a, {}]])), tsumOfRow);
-    const tsumLevels = rowsOf(new Map([...byLevel].map(([k, l]) => [k, [l.tsum, l.a, {skill: l.skill}]])), levelKey);
+    const tsumLevels = !levelOf ? [] : rowsOf(new Map([...byLevel].map(([k, l]) => [k, [l.tsum, l.a, {skill: l.skill}]])), levelKey);
     return {totals, tsums, tsumLevels};
   }
 
@@ -579,7 +583,7 @@ export function createEngine(loader) {
     const sel = await select(f);
 
     const dayOf = at => sqlTime(at + shift).slice(0, 10);
-    const levelOfRow = (sh, i) => levelOf(sh, i, f);
+    const levelOfRow = f.tsumLevels ? (sh, i) => levelOf(sh, i, f) : null;
     const main = statSet(sel, c, levelOfRow);
     const dailyTsums = dayTsums(sel, c, dayOf);
     // With medals as the primary stat the two sets are the same rounds and column.
@@ -705,7 +709,8 @@ export function createEngine(loader) {
       earn.medalSecs += d;
     });
 
-    const summed = await summary({...q, tsum: id}, {noJackpots});
+    // One Tsum's page never shows its summary per skill level (tsum.go: DescribeTsum).
+    const summed = await summary({...q, tsum: id, tsumLevels: ''}, {noJackpots});
 
     // Rounds under the target, of those with the primary stat.
     const goal = intCell(q.target);
@@ -747,7 +752,7 @@ export function createEngine(loader) {
         if (sh[c][i] !== null) jackpots.coins = (jackpots.coins ?? 0) + sh[c][i];
       });
       if (jackpots.rounds) {
-        const whole = await summary({...q, tsum: id});
+        const whole = await summary({...q, tsum: id, tsumLevels: ''});
         summed.totals.maxCoins = whole.totals.maxCoins;
         for (const t of summed.tsums) t.maxCoins = whole.totals.maxCoins;
         summed.mix = whole.mix;

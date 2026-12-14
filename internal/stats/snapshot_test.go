@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/pocketbase/pocketbase/core"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -253,7 +254,19 @@ func TestSnapshotParity(t *testing.T) {
 		}
 		return q
 	}
-	summary := func(name string, p map[string]string) {
+	summaries := 0
+	var summary func(name string, p map[string]string)
+	summary = func(name string, p map[string]string) {
+		// Every case asks for the rows per skill level; the first is asked once without them too.
+		if summaries++; summaries == 1 {
+			off := maps.Clone(p)
+			off["tsumLevels"] = ""
+			summary(name+", without levels", off)
+		}
+		if _, set := p["tsumLevels"]; !set {
+			p = maps.Clone(p)
+			p["tsumLevels"] = "1"
+		}
 		tz := 0
 		fmt.Sscan(p["tz"], &tz)
 		s, err := Summarize(app.DB(), ParseFilter(values(p)), tz)

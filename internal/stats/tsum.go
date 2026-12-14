@@ -159,6 +159,8 @@ const skillWhere = "j.key = 'skillLevel' AND j.type NOT IN ('object', 'array')"
 // Tsums' too: luck that has nothing to do with the Tsum, which one round in
 // a few hundred would otherwise swing.
 func DescribeTsum(db dbx.Builder, f Filter, tsum string, tzMinutes int, target *int64) (TsumDetail, error) {
+	// One Tsum's page never shows its summary per skill level.
+	f.TsumLevels = false
 	d := TsumDetail{Settings: []SettingStat{}, Chains: []ChainGroup{}, Combos: []ComboStat{}, SkillTypes: []GroupStat{}, Versions: []GroupStat{}, Devices: []GroupStat{}, Field: []FieldStat{},
 		Form: []GroupStat{}, SkillBins: []SkillBin{}}
 	all := f
