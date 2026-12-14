@@ -85,11 +85,11 @@
   let skillChoices = $state.raw([]);
   /**
    * The level the default ('' picked) is: the Tsum's highest with MIN_ROUNDS rounds; '' when none has them.
-   * Worked out whenever every level is loaded, and kept while one level is picked, for the picker's label.
+   * The tsum route says it whenever it is asked with `top` (every time but 'all', where it is kept), for the picker's label.
    */
   let autoSkill = $state('');
-  /** With autoSkill, the Tsum's figures over every level, for By skill level and its chart; else null. */
-  let allDetail = $state.raw(null);
+  /** With the figures at autoSkill because none was picked, what the page still shows of every level (tsum.go: EveryLevel); else null. */
+  const every = $derived(detail?.every ?? null);
   /** The level the page's figures are of ('' for every level together): the one picked, else autoSkill. */
   const shownSkill = $derived(filter.skill === 'all' ? '' : filter.skill || autoSkill);
   let skillLegend = $state([]);
@@ -176,33 +176,26 @@
   }
 
   /**
-   * The Tsum's figures. With no level picked they are of its highest with
-   * MIN_ROUNDS rounds in the filter (autoSkill): every level is asked for
-   * first, to find it (and kept for By skill level), then that level.
+   * The Tsum's figures, in one call. Asked with `top`, the route works out
+   * its highest level with MIN_ROUNDS rounds in the filter (autoSkill) and,
+   * with none picked, answers at it, with what the page still shows of every
+   * level beside (`every`, tsum.go: DescribeTsum). 'all' asks without `top`.
    */
   async function loadDetail() {
     const mine = ++seq.detail;
     loading = true;
     try {
-      const params = {...filterParams(), id: filter.id, target: target ?? '', tz: -new Date().getTimezoneOffset()};
-      const picked = filter.skill === 'all' ? '' : filter.skill;
-      let d = await api('tsum', {...params, skill: picked});
+      const all = filter.skill === 'all';
+      const d = await api('tsum', {...filterParams(), skill: all ? '' : filter.skill, top: all ? '' : MIN_ROUNDS,
+        id: filter.id, target: target ?? '', tz: -new Date().getTimezoneOffset()});
       if (mine !== seq.detail) return false;
-      let all = null, auto = autoSkill;
-      if (!picked) {
-        const known = d.settings.filter(r => r.setting === 'skillLevel' && /^([1-9]|10)$/.test(r.key));
-        skillChoices = known.map(r => r.key).sort((a, b) => a - b);
-        auto = topLevels(known.map(r => ({tsum: filter.id, skill: r.key, rounds: r.rounds}))).get(filter.id) ?? '';
-        // Every round at that level already: the figures are the same.
-        if (!filter.skill && auto && known.find(r => r.key === auto).rounds !== d.summary.totals.rounds) {
-          all = d;
-          d = await api('tsum', {...params, skill: auto});
-          if (mine !== seq.detail) return false;
-        }
-      }
       detail = d;
-      allDetail = all;
-      autoSkill = auto;
+      if (d.top) {
+        autoSkill = d.top.level;
+        skillChoices = d.top.levels.map(l => l.skill);
+      } else if (all) {
+        skillChoices = d.settings.filter(r => r.setting === 'skillLevel' && /^([1-9]|10)$/.test(r.key)).map(r => r.key).sort((a, b) => a - b);
+      }
       error = '';
       // The skill types to pick from are this Tsum's, kept while one is picked.
       if (!filter.skillType) typeChoices = d.skillTypes.map(r => r.key);
@@ -296,10 +289,9 @@
       .sort((a, b) => rateOf(b) - rateOf(a));
     const i = rated.findIndex(t => t.tsum === filter.id);
     // Its share of the rounds is of every level's, when the figures are of its default level.
-    const field = (allDetail ?? detail).field;
-    const rounds = field.reduce((n, t) => n + t.rounds, 0);
+    const rounds = every ? every.fieldRounds : detail.field.reduce((n, t) => n + t.rounds, 0);
     const mine = detail.field.find(t => t.tsum === filter.id);
-    const mineAll = field.find(t => t.tsum === filter.id);
+    const mineAll = every ? {rounds: every.rounds} : mine;
     const coins = detail.field.reduce((n, t) => n + (t.rateCoins ?? 0), 0);
     const secs = detail.field.reduce((n, t) => n + (t.rateSeconds ?? 0), 0);
     const all = medals ? (secs ? coins / secs : null) : expRate(sumExp(detail.field));
@@ -314,14 +306,14 @@
   const settingRows = (setting, label) => (detail?.settings ?? []).filter(r => r.setting === setting).map(r => ({...r, label: label(r.key)}));
 
   /** Skill levels, lowest first, with the one the Tsum list says it is at marked. */
-  const skills = $derived(((allDetail ?? detail)?.settings ?? []).filter(r => r.setting === 'skillLevel').map(r => ({...r, label: `Skill ${r.key}`}))
+  const skills = $derived((every?.skills ?? (detail?.settings ?? []).filter(r => r.setting === 'skillLevel')).map(r => ({...r, label: `Skill ${r.key}`}))
     .sort((a, b) => Number(a.key) - Number(b.key))
     .map((r, i, all) => ({...r,
       // 'now': the level the Tsum list says it is at; 'shown': the level the page's figures are of (shownSkill).
       mark: [owned?.own?.skill != null && Number(r.key) === owned.own.skill ? 'now' : '', all.length > 1 && r.key === shownSkill ? 'shown' : '']
         .filter(Boolean).join(' · '),
       // The rounds in the row that were recorded at another level (the skill level correction).
-      refiled: refiledInLevel((allDetail ?? detail)?.summary?.refiled, r.key),
+      refiled: refiledInLevel(every?.refiled ?? detail?.summary?.refiled, r.key),
       // The boxes from the level below to this one (boxes[i] takes skill i to i+1), in coins; a medal Tsum's take medals.
       stepCost: i && Number(all[i - 1].key) === Number(r.key) - 1 && entry?.boxes?.[Number(r.key) - 1] && !entry.medal
         ? entry.boxes[Number(r.key) - 1] * BOX_PRICE.coins : null})));
@@ -426,7 +418,7 @@
     + `${shareMedals ? ' · the medal Tsums\' medals' : shareMetric === 'coins' ? ' · base coins' : ''} · ${rangeNote}${clickNote}`);
 
   const args = $derived(s && {
-    skills: allDetail ? [allDetail.skillBins, allDetail.summary.histogram] : [detail.skillBins, s.histogram],
+    skills: every ? [every.skillBins, every.histogram] : [detail.skillBins, s.histogram],
     hist: [s.histogram, s.totals, ctx],
     items: [s.mix, mv('items')],
   });

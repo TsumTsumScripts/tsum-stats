@@ -247,6 +247,35 @@ export const bucketOf = (v, {width, limit}) => Math.min(Math.floor(v / width) * 
 
 // ---- The engine ----
 
+/**
+ * /api/stats/tsum with its top level (tsum.go: DescribeTsum), for both
+ * engines: describe(q) is the route without it, levelRounds(q) the Tsum's
+ * rounds per skill level ('1'-'10') in q less its skill levels, the
+ * coin-bonus jackpots left out in final coins. With `top` (the fewest rounds
+ * a level needs), `top` says the highest level with that many; with no
+ * level picked the figures are of it, and `every` is what describe gives of
+ * every level that the page still shows (tsum.go: EveryLevel).
+ */
+export async function withTopLevel(q, describe, levelRounds) {
+  const min = intCell(q.top);
+  if (!(min > 0)) return {...(await describe(q)), top: null, every: null};
+  const id = String(q.id ?? '').trim();
+  const levels = [...await levelRounds(q)].map(([skill, rounds]) => ({skill, rounds})).sort((a, b) => Number(a.skill) - Number(b.skill));
+  const top = {min, level: levels.filter(l => l.rounds >= min).at(-1)?.skill ?? '', levels};
+  const picked = String(q.skill ?? '').split(',').some(s => s.trim());
+  if (picked || !top.level) return {...(await describe({...q, top: ''})), top, every: null};
+  const all = await describe({...q, skill: '', top: '', target: ''});
+  const d = await describe({...q, skill: top.level, top: ''});
+  return {...d, top, every: {
+    skills: all.settings.filter(r => r.setting === 'skillLevel'),
+    skillBins: all.skillBins,
+    histogram: {width: all.summary.histogram.width, cap: all.summary.histogram.cap},
+    refiled: all.summary.refiled,
+    rounds: all.field.find(t => t.tsum === id)?.rounds ?? 0,
+    fieldRounds: all.field.reduce((n, t) => n + t.rounds, 0),
+  }};
+}
+
 export function createEngine(loader) {
   let manifest;
   const months = new Map(); // month → Promise<decoded month>
@@ -651,8 +680,23 @@ export function createEngine(loader) {
     return [...by.values()].sort((x, y) => cmp(x.tsum, y.tsum) || cmp(x.from, y.from) || cmp(x.to, y.to));
   }
 
-  /** /api/stats/tsum: one Tsum's page (tsum.go: DescribeTsum). */
-  async function tsum(q) {
+  /** The Tsum's rounds per skill level in q less its levels (tsum.go: topLevelOf). */
+  async function levelRounds(q) {
+    const parsed = parseFilter({...q, tsum: String(q.id ?? '').trim(), skill: ''});
+    const f = {...parsed, noJackpots: parsed.finalCoins && !parsed.medals};
+    const by = new Map();
+    each(await select(f), (sh, i) => {
+      const l = levelOf(sh, i, f);
+      if (l) by.set(l, (by.get(l) ?? 0) + 1);
+    });
+    return by;
+  }
+
+  /** /api/stats/tsum: one Tsum's page (tsum.go: DescribeTsum), with its top level (withTopLevel). */
+  const tsum = q => withTopLevel(q, describeTsum, levelRounds);
+
+  /** /api/stats/tsum without its top level (tsum.go: describeTsum). */
+  async function describeTsum(q) {
     const id = String(q.id ?? '').trim();
     if (!id) throw new Error('tsum: id is required');
     // In final coins the coin-bonus jackpots are left out (tsum.go: DescribeTsum), the rank's other Tsums' too.

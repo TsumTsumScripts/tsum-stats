@@ -304,7 +304,7 @@ func TestSnapshotParity(t *testing.T) {
 	tsumCase := func(name string, p map[string]string) {
 		tz := 0
 		fmt.Sscan(p["tz"], &tz)
-		d, err := DescribeTsum(app.DB(), ParseFilter(values(p)), p["id"], tz, intCell(p["target"]))
+		d, err := DescribeTsum(app.DB(), ParseFilter(values(p)), p["id"], tz, intCell(p["target"]), intCell(p["top"]))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -402,6 +402,14 @@ func TestSnapshotParity(t *testing.T) {
 	tsumCase("donald, re-filed", map[string]string{"id": "donald"})
 	tsumCase("donald, as recorded", map[string]string{"id": "donald", "levels": "recorded"})
 	tsumCase("donald, level 3 as recorded", map[string]string{"id": "donald", "levels": "recorded", "skill": "3"})
+	// Its top level (TopLevel): resolved and applied, resolved with one picked, none with enough rounds, in final coins and medals.
+	tsumCase("mickey, top level", map[string]string{"id": "mickey", "top": "5", "target": "4000"})
+	tsumCase("mickey, top level, one picked", map[string]string{"id": "mickey", "top": "5", "skill": "2"})
+	tsumCase("mickey, no top level", map[string]string{"id": "mickey", "top": "100000"})
+	tsumCase("mickey, top level, final coins", map[string]string{"id": "mickey", "top": "3", "coins": "final"})
+	tsumCase("elsa, top level, medals", map[string]string{"id": "elsa", "top": "2", "coins": "medals"})
+	tsumCase("donald, top level re-filed", map[string]string{"id": "donald", "top": "2"})
+	tsumCase("donald, top level as recorded", map[string]string{"id": "donald", "top": "2", "levels": "recorded"})
 	summary("levels as recorded", map[string]string{"levels": "recorded"})
 	summary("level 5", map[string]string{"skill": "5"})
 	summary("level 3 or none, as recorded", map[string]string{"skill": "3,-", "levels": "recorded"})

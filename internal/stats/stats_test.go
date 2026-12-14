@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -467,5 +468,51 @@ func TestTsumLevels(t *testing.T) {
 	}
 	if len(s.Tsums) != 2 || s.Tsums[0].Tsum != "mickey" || s.Tsums[0].Rounds != 4 {
 		t.Fatalf("tsums: %+v", s.Tsums)
+	}
+}
+
+// DescribeTsum's top level: the highest level with enough rounds, its figures
+// that level's, and the every-level parts the page still shows.
+func TestTopLevel(t *testing.T) {
+	app := testApp(t)
+	n := 0
+	add := func(tsum string, coins int64, level, times int) {
+		for range times {
+			n++
+			c, d := coins, 60.0
+			if err := upsertRound(app.DB(), Round{ID: strconv.Itoa(n), PlayedAt: "2026-09-01 10:00:00", Tsum: tsum, Build: "global",
+				BaseCoins: &c, Duration: &d, Settings: `{"skillLevel":` + strconv.Itoa(level) + `}`, Source: SourceCSV}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	add("mickey", 100, 3, 6)
+	add("mickey", 900, 5, 4)
+	add("mickey", 500, 6, 1)
+	add("abu", 700, 5, 3)
+	top := int64(4)
+	d, err := DescribeTsum(app.DB(), Filter{}, "mickey", 0, nil, &top)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Top == nil || d.Top.Level != "5" || len(d.Top.Levels) != 3 || d.Top.Levels[2].Rounds != 1 {
+		t.Fatalf("top: %+v", d.Top)
+	}
+	if d.Summary.Totals.Rounds != 4 || *d.Summary.Totals.AvgCoins != 900 {
+		t.Fatalf("figures not of level 5: %+v", d.Summary.Totals)
+	}
+	if e := d.Every; e == nil || len(e.Skills) != 3 || e.Rounds != 11 || e.FieldRounds != 14 || len(e.SkillBins) == 0 || e.Histogram.Width == 0 {
+		t.Fatalf("every: %+v", d.Every)
+	}
+	// One level picked: still told the top one, figures of the pick, no every-level parts.
+	d, _ = DescribeTsum(app.DB(), Filter{Skills: []string{"3"}}, "mickey", 0, nil, &top)
+	if d.Top.Level != "5" || d.Summary.Totals.Rounds != 6 || d.Every != nil {
+		t.Fatalf("picked: %+v %+v", d.Top, d.Summary.Totals)
+	}
+	// None with enough: every level, as without top.
+	top = 50
+	d, _ = DescribeTsum(app.DB(), Filter{}, "mickey", 0, nil, &top)
+	if d.Top.Level != "" || d.Summary.Totals.Rounds != 11 || d.Every != nil {
+		t.Fatalf("none: %+v %+v", d.Top, d.Summary.Totals)
 	}
 }

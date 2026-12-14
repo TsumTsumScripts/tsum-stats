@@ -34,6 +34,48 @@ type TsumDetail struct {
 	// touch. The summary's highest coins and its items (mix) still count
 	// them, since they are what the +Coin item pays, and so does Earn.
 	Jackpots *JackpotStat `json:"jackpots"`
+	// Top is the Tsum's rounds per skill level and the highest with enough
+	// rounds, when asked (`top`); nil otherwise.
+	Top *TopLevel `json:"top"`
+	// Every is what the page shows of every skill level while the figures
+	// are of Top's level because none was picked; nil otherwise.
+	Every *EveryLevel `json:"every"`
+}
+
+// TopLevel is the Tsum's rounds per skill level (1-10, as text, lowest
+// first) in the filter less its skill levels, and Level, the highest with Min
+// rounds or more (empty when none has them). The page sends Min (MIN_ROUNDS in
+// ui/src/lib/format.js), so the rule is the page's alone.
+type TopLevel struct {
+	Min    int64        `json:"min"`
+	Level  string       `json:"level"`
+	Levels []LevelCount `json:"levels"`
+}
+
+// LevelCount is one skill level's rounds.
+type LevelCount struct {
+	Skill  string `db:"k" json:"skill"`
+	Rounds int64  `db:"rounds" json:"rounds"`
+}
+
+// EveryLevel is what the Tsum page shows of every skill level while its
+// figures are of one: what DescribeTsum without the level would give as its
+// skillLevel settings rows, skill bins, histogram width and cap, and
+// re-filed rounds, and the Tsum's rounds and every Tsum's (Field's) for its
+// share. The snapshot and global engines take them from just that.
+type EveryLevel struct {
+	Skills      []SettingStat `json:"skills"`
+	SkillBins   []SkillBin    `json:"skillBins"`
+	Histogram   EveryHist     `json:"histogram"`
+	Refiled     []Refiled     `json:"refiled"`
+	Rounds      int64         `json:"rounds"`
+	FieldRounds int64         `json:"fieldRounds"`
+}
+
+// EveryHist is the every-level histogram's bucket width and cap (CoinHistogram's).
+type EveryHist struct {
+	Width int64  `json:"width"`
+	Cap   *int64 `json:"cap"`
 }
 
 // JackpotStat is the jackpot rounds left out: how many, and their coins.
@@ -158,32 +200,155 @@ const skillWhere = "j.key = 'skillLevel' AND j.type NOT IN ('object', 'array')"
 // leaves out the coin-bonus jackpots (TsumDetail.Jackpots), the rank's other
 // Tsums' too: luck that has nothing to do with the Tsum, which one round in
 // a few hundred would otherwise swing.
-func DescribeTsum(db dbx.Builder, f Filter, tsum string, tzMinutes int, target *int64) (TsumDetail, error) {
+//
+// top, when set, is the fewest rounds a skill level needs to be the Tsum's
+// top one (TsumDetail.Top); with no level in f, the figures are then of that
+// level, and Every holds the every-level parts the page still shows: one
+// call instead of the page's two.
+func DescribeTsum(db dbx.Builder, f Filter, tsum string, tzMinutes int, target, top *int64) (TsumDetail, error) {
 	// One Tsum's page never shows its summary per skill level.
 	f.TsumLevels = false
-	d := TsumDetail{Settings: []SettingStat{}, Chains: []ChainGroup{}, Combos: []ComboStat{}, SkillTypes: []GroupStat{}, Versions: []GroupStat{}, Devices: []GroupStat{}, Field: []FieldStat{},
-		Form: []GroupStat{}, SkillBins: []SkillBin{}}
-	all := f
+	var topLevel *TopLevel
+	var every *EveryLevel
+	if top != nil && *top > 0 {
+		var err error
+		if topLevel, err = topLevelOf(db, f, tsum, *top); err != nil {
+			return TsumDetail{}, err
+		}
+		if len(f.Skills) == 0 && topLevel.Level != "" {
+			// The every-level parts and the figures at the level, at once.
+			at := f
+			at.Skills = []string{topLevel.Level}
+			var d TsumDetail
+			err := runAll([]func() error{
+				func() (err error) { every, err = everyLevel(db, f, tsum); return err },
+				func() (err error) { d, err = describeTsum(db, at, tsum, tzMinutes, target); return err },
+			})
+			d.Top, d.Every = topLevel, every
+			return d, err
+		}
+	}
+	d, err := describeTsum(db, f, tsum, tzMinutes, target)
+	d.Top = topLevel
+	return d, err
+}
+
+// tsumFilters are DescribeTsum's filters from f: the Tsum's (f), every
+// Tsum's in the same filter (all, for the rank) and what boxes are paid with
+// (earn), the jackpots left out in final coins (jackpots).
+func tsumFilters(f Filter, tsum string) (one, all, earn Filter, jackpots bool) {
+	all = f
 	all.Tsums = nil
-	// What boxes are paid with, whatever the primary stat.
-	earn := all
+	earn = all
 	earn.Medals, earn.FinalCoins = false, true
 	f.Tsums = []string{tsum}
+	jackpots = f.FinalCoins && !f.Medals
+	f.noJackpots, all.noJackpots = jackpots, jackpots
+	return f, all, earn, jackpots
+}
+
+// topLevelOf is TopLevel for tsum in f less its skill levels.
+func topLevelOf(db dbx.Builder, f Filter, tsum string, min int64) (*TopLevel, error) {
+	f.Skills = nil
+	f, _, _, _ = tsumFilters(f, tsum)
+	where, p := f.whereAnd(f.skill() + " <> ''")
+	t := &TopLevel{Min: min, Levels: []LevelCount{}}
+	err := db.NewQuery(`SELECT ` + f.skill() + ` AS k, COUNT(*) AS rounds FROM ts_rounds` + where +
+		` GROUP BY k ORDER BY CAST(k AS INTEGER)`).Bind(p).All(&t.Levels)
+	for _, l := range t.Levels {
+		if l.Rounds >= min {
+			t.Level = l.Skill
+		}
+	}
+	return t, err
+}
+
+// everyLevel is EveryLevel for tsum in f, which has no skill levels.
+func everyLevel(db dbx.Builder, f Filter, tsum string) (*EveryLevel, error) {
+	e := &EveryLevel{Skills: []SettingStat{}, SkillBins: []SkillBin{}, Refiled: []Refiled{}}
+	f, all, _, _ := tsumFilters(f, tsum)
+	c := f.col()
+	var ends struct {
+		Min *int64 `db:"min_coins"`
+		Max *int64 `db:"max_coins"`
+	}
+	var spread map[string]Spread
+	err := runAll([]func() error{
+		func() (err error) { e.Skills, err = settingRows(db, f, "j.key = 'skillLevel'"); return err },
+		func() error {
+			where, p := f.where()
+			return db.NewQuery(`SELECT MIN(` + c + `) AS min_coins, MAX(` + c + `) AS max_coins FROM ts_rounds` + where).Bind(p).One(&ends)
+		},
+		func() (err error) { spread, err = coinSpreads(db, f, "''"); return err },
+		func() (err error) { e.Refiled, err = refiledStats(db, f); return err },
+		func() error {
+			where, p := all.where()
+			var n struct {
+				All  int64 `db:"n"`
+				Mine int64 `db:"mine"`
+			}
+			err := db.NewQuery(`SELECT COUNT(*) AS n, COUNT(CASE WHEN tsum = {:me} THEN 1 END) AS mine FROM ts_rounds` + where).
+				Bind(withParam(p, "me", tsum)).One(&n)
+			e.FieldRounds, e.Rounds = n.All, n.Mine
+			return err
+		},
+	})
+	if err != nil {
+		return e, err
+	}
+	// The bounds the summary's histogram would have (coinHistogram), and its skill levels' buckets.
+	t := Totals{MinCoins: ends.Min, MaxCoins: ends.Max, Spread: spread[""]}
+	if width, limit, ok := histBounds(t); ok {
+		e.Histogram.Width = width
+		if *t.MaxCoins >= limit {
+			e.Histogram.Cap = &limit
+		}
+		e.SkillBins, err = skillBinsOf(db, f, width, limit)
+	}
+	return e, err
+}
+
+// settingRows are the settings' GroupStats of f's rounds, only those where
+// cond (on json_each's j) holds when it is not empty.
+func settingRows(db dbx.Builder, f Filter, cond string) ([]SettingStat, error) {
+	where, p := f.where()
+	if cond != "" {
+		cond = " AND " + cond
+	}
+	out := []SettingStat{}
+	// Each round's expected coins once, before json_each makes a row per setting of it.
+	err := db.NewQuery(`WITH r AS MATERIALIZED (SELECT *, ` + expSQL + ` AS ev FROM ts_rounds` + where + `)
+		SELECT j.key AS setting, ` + f.settingValue() + ` AS k, ` + groupStatsWith(f.col(), expColsOf("ev", "ev IS NOT NULL")) + `
+		FROM r, json_each(` + settingsSQL + `) AS j WHERE j.type NOT IN ('object', 'array')` + cond + `
+		GROUP BY setting, k ORDER BY setting, k`).Bind(p).All(&out)
+	return out, err
+}
+
+// skillBinsOf are f's histogram buckets (width wide, capped at limit) split by skill level.
+func skillBinsOf(db dbx.Builder, f Filter, width, limit int64) ([]SkillBin, error) {
+	c := f.col()
+	sw, sp := f.whereAnd(skillWhere, c+" IS NOT NULL")
+	sp["w"], sp["cap"] = width, limit
+	out := []SkillBin{}
+	err := db.NewQuery(`SELECT k, ` + bucketSQL + ` AS bucket, COUNT(*) AS rounds
+		FROM (SELECT ` + f.settingValue() + ` AS k, ` + c + ` AS v FROM ts_rounds, ` + skillSQL + sw + `)
+		GROUP BY k, bucket ORDER BY k, bucket`).Bind(sp).All(&out)
+	return out, err
+}
+
+// describeTsum is DescribeTsum without its top level.
+func describeTsum(db dbx.Builder, f Filter, tsum string, tzMinutes int, target *int64) (TsumDetail, error) {
+	d := TsumDetail{Settings: []SettingStat{}, Chains: []ChainGroup{}, Combos: []ComboStat{}, SkillTypes: []GroupStat{}, Versions: []GroupStat{}, Devices: []GroupStat{}, Field: []FieldStat{},
+		Form: []GroupStat{}, SkillBins: []SkillBin{}}
+	f, all, earn, jackpots := tsumFilters(f, tsum)
 	// Every round of the Tsum, jackpots and all: the highest and the items.
 	whole := f
-	jackpots := f.FinalCoins && !f.Medals
-	f.noJackpots, all.noJackpots = jackpots, jackpots
+	whole.noJackpots = false
 	c := f.col()
 	where, p := f.where()
 	err := runAll([]func() error{
 		func() (err error) { d.Summary, err = Summarize(db, f, tzMinutes); return err },
-		func() error {
-			// Each round's expected coins once, before json_each makes a row per setting of it.
-			return db.NewQuery(`WITH r AS MATERIALIZED (SELECT *, ` + expSQL + ` AS ev FROM ts_rounds` + where + `)
-				SELECT j.key AS setting, ` + f.settingValue() + ` AS k, ` + groupStatsWith(c, expColsOf("ev", "ev IS NOT NULL")) + `
-				FROM r, json_each(` + settingsSQL + `) AS j WHERE j.type NOT IN ('object', 'array')
-				GROUP BY setting, k ORDER BY setting, k`).Bind(p).All(&d.Settings)
-		},
+		func() (err error) { d.Settings, err = settingRows(db, f, ""); return err },
 		func() error {
 			return db.NewQuery(`SELECT scan, chain, scan || ',' || chain AS k, ` + groupStats(c) + `
 				FROM (SELECT *, ` + playSettingSQL(PlaySettings[0]) + ` AS scan, ` + playSettingSQL(PlaySettings[1]) + ` AS chain FROM ts_rounds` + where + `)
@@ -249,11 +414,7 @@ func DescribeTsum(db dbx.Builder, f Filter, tsum string, tzMinutes int, target *
 	}
 	// The skill levels' buckets match the summary's histogram, so it runs after.
 	if width, limit, ok := histBounds(d.Summary.Totals); ok {
-		sw, sp := f.whereAnd(skillWhere, c+" IS NOT NULL")
-		sp["w"], sp["cap"] = width, limit
-		err = db.NewQuery(`SELECT k, ` + bucketSQL + ` AS bucket, COUNT(*) AS rounds
-			FROM (SELECT ` + f.settingValue() + ` AS k, ` + c + ` AS v FROM ts_rounds, ` + skillSQL + sw + `)
-			GROUP BY k, bucket ORDER BY k, bucket`).Bind(sp).All(&d.SkillBins)
+		d.SkillBins, err = skillBinsOf(db, f, width, limit)
 	}
 	if err != nil || d.Jackpots == nil || d.Jackpots.Rounds == 0 {
 		return d, err

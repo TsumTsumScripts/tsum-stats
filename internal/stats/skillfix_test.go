@@ -293,7 +293,7 @@ func TestRefile(t *testing.T) {
 	if r := rows[50]; r.SkillLevel != "3" || r.SkillEff != "5" {
 		t.Fatalf("a re-filed round's levels: %q, %q", r.SkillLevel, r.SkillEff)
 	}
-	d, err := DescribeTsum(app.DB(), ParseFilter(url.Values{}), "donald", 0, nil)
+	d, err := DescribeTsum(app.DB(), ParseFilter(url.Values{}), "donald", 0, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

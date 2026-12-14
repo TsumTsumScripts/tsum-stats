@@ -21,7 +21,7 @@
 // where fresh asks past any cache, and a missing file rejects with an error
 // whose `status` is 404.
 
-import {EXPECTED_BONUS, PLAY_SETTINGS, bucketOf, expectedOf, histBounds, itemCost, parseFilter, parseTime, sqlTime} from '../snapshot/engine.js';
+import {EXPECTED_BONUS, PLAY_SETTINGS, bucketOf, expectedOf, histBounds, itemCost, parseFilter, parseTime, sqlTime, withTopLevel} from '../snapshot/engine.js';
 
 const DAY = 86400;
 /** summary.go: Robust's quartiles, which need each round's pace: none here. */
@@ -660,7 +660,21 @@ export function createGlobalEngine(loader) {
    * only those the cells are kept by: the skill level and the play settings. Its skill levels'
    * histogram and the rounds under a target come from the bins.
    */
-  async function tsum(q) {
+  const tsum = q => withTopLevel(q, describeTsum, levelRounds);
+
+  /** The Tsum's rounds per skill level in q less its levels (tsum.go: topLevelOf). */
+  async function levelRounds(q) {
+    const parsed = parseGlobalFilter({...q, tsum: String(q.id ?? '').trim(), skill: ''});
+    const by = new Map();
+    each(await select({...parsed, noJackpots: parsed.finalCoins && !parsed.medals}), (c, i) => {
+      const l = playText(c.skill[i]);
+      if (l) by.set(l, (by.get(l) ?? 0) + c.rounds[i]);
+    });
+    return by;
+  }
+
+  /** /api/stats/tsum without its top level (tsum.go: describeTsum). */
+  async function describeTsum(q) {
     const id = String(q.id ?? '').trim();
     if (!id) throw new Error('tsum: id is required');
     // In final coins the coin-bonus jackpots are left out, the rank's other Tsums' too (tsum.go: DescribeTsum).

@@ -191,7 +191,7 @@ func registerRoutes(se *core.ServeEvent, events *Events, importer *Importer, pul
 			return e.BadRequestError("id is required", nil)
 		}
 		tz, _ := strconv.Atoi(q.Get("tz"))
-		d, err := DescribeTsum(e.App.DB(), ParseFilter(q), tsum, tz, intCell(q.Get("target")))
+		d, err := DescribeTsum(e.App.DB(), ParseFilter(q), tsum, tz, intCell(q.Get("target")), intCell(q.Get("top")))
 		if err != nil {
 			return e.InternalServerError("", err)
 		}

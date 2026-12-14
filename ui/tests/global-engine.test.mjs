@@ -801,6 +801,34 @@ test('rounds the Worker re-filed count at their level, or as recorded, and are l
   assert.deepEqual(await engine.call('skill-fixes', {tsum: 'pooh'}), []);
 });
 
+test('the Tsum page at its top level: one call, every level beside it', async () => {
+  const engine = createGlobalEngine(loaderOf(files));
+  for (const base of [{id: 'mickey'}, {id: 'minnie', coins: 'final', from: '2026-09-01T00:00:00Z'}, {id: 'beastda', coins: 'medals'}]) {
+    const name = JSON.stringify(base);
+    const plain = await engine.call('tsum', base);
+    const known = plain.settings.filter(r => r.setting === 'skillLevel');
+    // The highest level with at least the second-most rounds of any level, so the rule picks one that is not the most played.
+    const min = [...known.map(r => r.rounds)].sort((a, b) => b - a)[1] ?? 1;
+    const d = await engine.call('tsum', {...base, top: String(min)});
+    assert.deepEqual(d.top.levels, known.map(r => ({skill: r.key, rounds: r.rounds})).sort((a, b) => a.skill - b.skill), `${name}: levels`);
+    const level = known.filter(r => r.rounds >= min).map(r => r.key).sort((a, b) => a - b).at(-1);
+    assert.equal(d.top.level, level, `${name}: level`);
+    // The figures are the level's, as if it were picked; every level's parts are those without it.
+    const at = await engine.call('tsum', {...base, skill: level});
+    assert.deepEqual(d.summary.totals, at.summary.totals, `${name}: figures`);
+    assert.deepEqual(d.every.skills, known, `${name}: by skill level`);
+    assert.deepEqual([d.every.skillBins, d.every.refiled], [plain.skillBins, plain.summary.refiled], `${name}: bins, re-filed`);
+    assert.equal(d.every.histogram.width, plain.summary.histogram.width, `${name}: width`);
+    assert.equal(d.every.rounds, plain.field.find(t => t.tsum === base.id).rounds, `${name}: rounds`);
+    assert.equal(d.every.fieldRounds, plain.field.reduce((n, t) => n + t.rounds, 0), `${name}: field`);
+    // Picked: told the top level, no every-level parts; none with enough: every level.
+    const picked = await engine.call('tsum', {...base, top: String(min), skill: known[0].key});
+    assert.deepEqual([picked.top.level, picked.every, picked.summary.totals.rounds], [level, null, known[0].rounds], `${name}: picked`);
+    const none = await engine.call('tsum', {...base, top: '100000000'});
+    assert.deepEqual([none.top.level, none.every, none.summary.totals], ['', null, plain.summary.totals], `${name}: none`);
+  }
+});
+
 test('the Tsum page leaves coin-bonus jackpots out of final coins', async () => {
   const engine = createGlobalEngine(loaderOf(files));
   for (const q of [{id: 'mickey', coins: 'final'}, {id: 'minnie', coins: 'final', net: '1', from: '2026-09-01T00:00:00Z'}]) {

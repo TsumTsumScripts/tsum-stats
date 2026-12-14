@@ -1567,6 +1567,17 @@ answer has `tsum.go: TsumDetail`'s fields, plus `global: {approx: true}`:
 - `skillBins` and `target` (`{target, rounds, under, approx: true}`) from the
   bins: each bin's rounds at its value as §6.2, clamped to the Tsum's min and
   max; null and `[]` when the summary has no spreads.
+- `top` and `every` (`tsum.go: TopLevel`, `EveryLevel`): with `top=N` (the
+  fewest rounds a level needs, the page's `MIN_ROUNDS`), `top` is `{min,
+  level, levels}`: the Tsum's rounds per cell `skill` as text (`-1` left
+  out, jackpots left out as above) in the filter less `skill`, lowest
+  first, and the highest with N or more (`''` for none). With no `skill`
+  and a `level`, every other field is as if `skill=level` were asked, and
+  `every` is what the same call without `skill` gives as its `skillLevel`
+  `settings` rows (`skills`), `skillBins`, `summary.histogram`'s `width`
+  and `cap`, `summary.refiled`, the Tsum's `field` rounds (`rounds`) and
+  every `field` row's (`fieldRounds`). Both null without `top`; `every`
+  null when a `skill` is asked or no level has N rounds.
 
 ## 7. The local side
 

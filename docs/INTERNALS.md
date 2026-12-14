@@ -424,7 +424,12 @@ engines, built only when a request asks (`tsumLevels=1`, `Filter.TsumLevels`:
 the Stats page without levels ticked and the Tsum page's list; never one
 Tsum's own figures or the Discord app's card). The page, not the engines,
 picks each Tsum's highest level with 50 rounds (`ui/src/lib/topLevel.js`), so
-the rule lives in one place. Past the first few summaries, the global parity
+the rule lives in one place. The Tsum page asks its route with `top` (the
+same 50) instead: the route answers at the Tsum's highest level with every
+level's parts the page still shows beside it (`TsumDetail.Top`, `Every`), in
+one call; Go works those parts out with a few small queries, the snapshot
+and global engines from a pass without the level (`withTopLevel` in the
+snapshot engine), which the parity tests hold Go to. Past the first few summaries, the global parity
 fixture does not ask for them in the cases over every Tsum, to fit workerd's
 memory.
 
