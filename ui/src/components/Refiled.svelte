@@ -82,4 +82,9 @@
   summary { cursor: pointer; width: fit-content; }
   ul { margin: 6px 0; padding-left: 20px; }
   li { margin: 3px 0; }
+  /* Phone: the switch and the disclosure big enough to tap. */
+  @media (max-width: 719px) {
+    .refiled-switch { min-height: 36px; padding: 4px 12px; }
+    summary { padding: 8px 0; }
+  }
 </style>

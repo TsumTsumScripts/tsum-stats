@@ -554,6 +554,10 @@ tr.fresh td { animation: fresh 2.4s ease-out; }
 .progress > div { height: 100%; background: linear-gradient(180deg, var(--accent-a), var(--accent-b)); border-radius: 999px; }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .card { padding: 14px 12px 12px; display: grid; justify-items: center; gap: 6px; text-align: center; border-radius: 16px; }
+/* The whole card is its Tsum page's link, not just the small "N rounds →" line. */
+.card { position: relative; }
+.card .played-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.card:has(.played-link):hover { border-color: var(--accent-a); }
 .card .name { font-family: var(--font-display); font-weight: 800; font-size: 15px; line-height: 1.15; min-height: 2.3em;
   display: flex; align-items: center; overflow-wrap: anywhere; }
 .card .alt { font-size: 11px; color: var(--faint); margin-top: -6px; }
@@ -923,6 +927,13 @@ td.medal .bd-bar > span.best { background: var(--medal); }
   .dt th.pin { background: var(--panel); }
   /* The pager scrolls with its table: a sticky one covered the table's top and its search box. */
   .dt .pager { position: static; }
+  /* Touch targets: at least 36-40px tall (the audit measured 16-27px). */
+  .copy-btn, .expand-btn { min-width: 40px; min-height: 36px; }
+  .jump button { padding: 9px 12px; }
+  .chip { min-height: 36px; padding: 3px 12px; }
+  .col-list label { min-height: 40px; }
+  td.pick input { width: 22px; height: 22px; }
+  .pager-nav .btn, .pager select { min-height: 36px; }
   /* The global site's note takes a row of its own, its status wrapping rather than cut off. */
 }
 
