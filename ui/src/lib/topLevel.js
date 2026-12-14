@@ -39,8 +39,8 @@ export function atTopLevel(set, top) {
   });
 }
 
-/** A row's level as a label: "Skill 7", or "All levels" when it is every level together. */
-export const levelLabel = level => (level ? `Skill ${level}` : 'All levels');
+/** A row's level as a label: "SL7", or "All levels" when it is every level together. */
+export const levelLabel = level => (level ? `SL${level}` : 'All levels');
 
 /**
  * A link's skill level as one level: the filter picks one ('6', '-1' for not recorded) or none

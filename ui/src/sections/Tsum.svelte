@@ -306,7 +306,7 @@
   const settingRows = (setting, label) => (detail?.settings ?? []).filter(r => r.setting === setting).map(r => ({...r, label: label(r.key)}));
 
   /** Skill levels, lowest first, with the one the Tsum list says it is at marked. */
-  const skills = $derived((every?.skills ?? (detail?.settings ?? []).filter(r => r.setting === 'skillLevel')).map(r => ({...r, label: `Skill ${r.key}`}))
+  const skills = $derived((every?.skills ?? (detail?.settings ?? []).filter(r => r.setting === 'skillLevel')).map(r => ({...r, label: `SL${r.key}`}))
     .sort((a, b) => Number(a.key) - Number(b.key))
     .map((r, i, all) => ({...r,
       // 'now': the level the Tsum list says it is at; 'shown': the level the page's figures are of (shownSkill).
@@ -356,7 +356,7 @@
     const left = toMax(entry, o);
     return {
       level: o.level == null ? null : `Level ${o.level}${o.levelCap ? ` / ${o.levelCap}` : ''}`,
-      skill: o.skill == null ? null : `Skill ${o.skill}${o.skillMax ? ` / ${o.skillMax}` : ''}`,
+      skill: o.skill == null ? null : `SL${o.skill}${o.skillMax ? ` / ${o.skillMax}` : ''}`,
       progress: o.skillProgress && (!o.skillMax || o.skill < o.skillMax) ? `${o.skillProgress}% to the next` : '',
       left,
     };
@@ -435,7 +435,7 @@
     unit,
     filters: [`${daysLabel(filter.days)}${globalSite && filter.days !== 'all' ? ' UTC' : ''}`, filter.id ? cap(basis) : '',
       filter.build ? buildLabel(filter.build) : '', filter.device, filter.id && filter.skillType ? skillTypeName(filter.skillType) : '',
-      filter.id && shownSkill ? `Skill ${shownSkill}` : ''],
+      filter.id && shownSkill ? `SL${shownSkill}` : ''],
     rounds: (filter.id ? s?.totals.rounds : list?.totals.rounds) ?? 0,
   }));
   let overview = $state();
@@ -451,7 +451,7 @@
     return () => io.disconnect();
   });
   const summaryLine = $derived([daysLabel(filter.days) + (globalSite && filter.days !== 'all' ? ' UTC' : ''), basis,
-    shownSkill ? `skill ${shownSkill}` : filter.skill === 'all' ? 'every skill level' : '',
+    shownSkill ? `SL${shownSkill}` : filter.skill === 'all' ? 'every skill level' : '',
     filter.build ? buildLabel(filter.build) : '', filter.skillType ? skillTypeName(filter.skillType) : '', filter.device].filter(Boolean).join(' · '));
 
   const statsLink = $derived(`#/stats?${new URLSearchParams(Object.entries({tsum: filter.id, days: filter.days, coins: filter.coins, net: filter.net,
@@ -512,13 +512,13 @@
         <div class="tsum-facts">
           {#if standing?.rank}
             <span class="fact" title="Among the Tsums with rounds in this filter, by {standing.medals ? 'medals an hour of play' : `expected net coins an hour: ${EXP_WHAT}`}">
-              <b>#{standing.rank}</b> of {fmt(standing.of)} Tsums with {fmt(MIN_ROUNDS)}+ rounds{shownSkill ? ` at skill ${shownSkill}` : ''} by {standing.medals ? 'medals/h' : 'expected coins/h'}
+              <b>#{standing.rank}</b> of {fmt(standing.of)} Tsums with {fmt(MIN_ROUNDS)}+ rounds{shownSkill ? ` at SL${shownSkill}` : ''} by {standing.medals ? 'medals/h' : 'expected coins/h'}
             </span>
           {/if}
           {#if standing?.vsAll !== null && standing?.vsAll !== undefined}
             <span class="fact" class:up={standing.vsAll > 0} class:down={standing.vsAll < 0}
               title="Against all {whose === 'your' ? 'your ' : ''}{standing.medals ? 'medal ' : ''}Tsums together, {standing.medals ? `${fmt(standing.all * 3600)} medals/h` : `${fmt(standing.all * 3600)} expected coins/h`}">
-              <b>{standing.vsAll > 0 ? '+' : ''}{pct(standing.vsAll)}</b> vs all {standing.medals ? 'medal ' : ''}Tsums{shownSkill ? ` at skill ${shownSkill}` : ''}
+              <b>{standing.vsAll > 0 ? '+' : ''}{pct(standing.vsAll)}</b> vs all {standing.medals ? 'medal ' : ''}Tsums{shownSkill ? ` at SL${shownSkill}` : ''}
             </span>
           {/if}
           {#if standing?.share}<span class="fact"><b>{pct(standing.share)}</b> of {whose} {standing.medals ? "medal Tsums' " : ''}rounds</span>{/if}
@@ -565,9 +565,9 @@
         {/if}
         {#if skillOptions.length > 1 || filter.skill || autoSkill}
           <select class="search" aria-label="Skill level" title="The skill level the figures are of. By default the Tsum's highest with {MIN_ROUNDS}+ rounds in the filter, so a Tsum is shown as it plays now; one level compares the breakdowns like with like, so a level-up is not taken for a better setting" value={filter.skill} onchange={e => set({skill: e.target.value})}>
-            <option value="">{autoSkill ? `Highest (skill ${autoSkill})` : filter.skill ? `Highest with ${fmt(MIN_ROUNDS)}+` : `Highest: all levels (none ${fmt(MIN_ROUNDS)}+)`}</option>
+            <option value="">{autoSkill ? `Highest (SL${autoSkill})` : filter.skill ? `Highest with ${fmt(MIN_ROUNDS)}+` : `Highest: all levels (none ${fmt(MIN_ROUNDS)}+)`}</option>
             {#if autoSkill || filter.skill}<option value="all">All skill levels</option>{/if}
-            {#each skillOptions as k (k)}<option value={k}>Skill {k}</option>{/each}
+            {#each skillOptions as k (k)}<option value={k}>SL{k}</option>{/each}
           </select>
         {/if}
         {#if typeOptions.length > 1}

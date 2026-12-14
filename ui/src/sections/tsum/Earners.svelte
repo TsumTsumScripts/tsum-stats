@@ -20,12 +20,12 @@
     {#each rows as r, i (r.tsum)}
       <li>
         <button type="button" class="btn quiet earner" onclick={() => onpick(r.tsum)}
-          title="{nameOf(r.tsum)}: {fmt(r.v)} {what} over {fmt(r.rounds)} rounds{r.level ? ` at skill ${r.level}, its highest with that many` : ' of every skill level'}{r.flag ? ` · ${r.flag}` : ''}">
+          title="{nameOf(r.tsum)}: {fmt(r.v)} {what} over {fmt(r.rounds)} rounds{r.level ? ` at SL${r.level}, its highest with that many` : ' of every skill level'}{r.flag ? ` · ${r.flag}` : ''}">
           <span class="earner-rank">{i + 1}</span>
           <Avatar id={r.tsum} name={nameOf(r.tsum)} />
           <span class="earner-name">
             <span class="tile-name">{nameOf(r.tsum)}</span>
-            <span class="sub">{fmt(r.rounds)} rounds{r.level ? ` · skill ${r.level}` : r.level === null ? ' · all levels' : ''}{#if r.flag} · {r.flag}{/if}</span>
+            <span class="sub">{fmt(r.rounds)} rounds{r.level ? ` · SL${r.level}` : r.level === null ? ' · all levels' : ''}{#if r.flag} · {r.flag}{/if}</span>
           </span>
           <span class="earner-rate">
             <span class="bd-bar"><span style:width="{top > 0 ? Math.max(0, (r.v / top) * 100) : 0}%" class:best={i === 0}></span></span>

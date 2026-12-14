@@ -229,7 +229,7 @@
       : filter.days !== 'all' && (filter.from || filter.to) ? `${filter.from || '…'} → ${filter.to || 'today'}${utc}` : 'All time';
     const timeDefault = filter.days === blank().days;
     out.push({key: 'time', label: time, kind: 'time', clear: timeDefault ? null : () => set({days: blank().days, from: '', to: ''})});
-    if (filter.skill) out.push({key: 'skill', label: `Skill ${skillName(filter.skill)}`, clear: () => set({skill: ''})});
+    if (filter.skill) out.push({key: 'skill', label: Number(filter.skill) < 0 ? 'Skill not recorded' : `SL${filter.skill}`, clear: () => set({skill: ''})});
     if (pickedItems.length) {
       out.push({key: 'items', label: pickedItems.length > 2 ? `${pickedItems.length} item sets` : pickedItems.map(m => itemsLabel(Number(m))).join(', '), clear: () => set({items: ''})});
     }
@@ -350,7 +350,6 @@
 
   // ---- The global site's filters and flags ----
 
-  const skillName = s => (Number(s) < 0 ? 'not recorded' : String(s));
   /** Rounds per item set in a summary's mix, most played first. */
   function itemSetsOf(mix) {
     const by = new Map();
@@ -403,7 +402,7 @@
     ? {tsums: atTopLevel(summary, top), medals: atTopLevel(summary.medals, top)}
     : {tsums: summary.tsums.map(t => ({...t, level: null})), medals: summary.medals.tsums}));
   /** A Tsum's name with the level its figures are of, for the efficiency chart's labels. */
-  const nameAtLevel = id => (top.has(id) ? `${nameOf(id) || 'Not identified'} · skill ${top.get(id)}` : nameOf(id));
+  const nameAtLevel = id => (top.has(id) ? `${nameOf(id) || 'Not identified'} · SL${top.get(id)}` : nameOf(id));
   /** The Tsum table's rows: each with its name, share of the primary stat, and medal figures (m). */
   const tsumRows = $derived.by(() => {
     if (!summary) return [];
@@ -498,7 +497,7 @@
   const tsumColumns = [
     {id: 'pick', header: '', enableSorting: false, enableHiding: false, meta: {cls: 'pick'}, snippet: pickCell},
     {id: 'tsum', header: 'Tsum', accessorFn: r => r.name, snippet: tsumCell, sortDescFirst: false, enableHiding: false, meta: {search: true, pin: true}},
-    {id: 'level', header: 'Skill', accessorFn: r => (r.level ? Number(r.level) : undefined), cell: r => levelLabel(r.level).replace('Skill ', ''),
+    {id: 'level', header: 'Skill', accessorFn: r => (r.level ? Number(r.level) : undefined), cell: r => levelLabel(r.level).replace('SL', ''),
       sortUndefined: 'last', sortDescFirst: true, meta: {num: true, cls: 'dim', show: () => atTop,
         title: `The skill level the row's figures are of: the Tsum's highest with ${MIN_ROUNDS}+ rounds in the filter, or all levels together where none has them`}},
     num('rounds', 'Rounds', r => r.rounds),
@@ -647,7 +646,7 @@
 {#snippet levelCell(r)}
   {#if !r.skillLevel}—
   {:else if r.skillEffective && r.skillEffective !== r.skillLevel}
-    <span title="Recorded as skill {r.skillLevel}, {levels.recorded ? 'which the skill level correction would count' : 'counted'} as skill {r.skillEffective}">{r.skillLevel} <b>→ {r.skillEffective}</b></span>
+    <span title="Recorded as SL{r.skillLevel}, {levels.recorded ? 'which the skill level correction would count' : 'counted'} as SL{r.skillEffective}">{r.skillLevel} <b>→ {r.skillEffective}</b></span>
   {:else}{r.skillLevel}{/if}
 {/snippet}
 {#snippet roundTsumCell(r)}

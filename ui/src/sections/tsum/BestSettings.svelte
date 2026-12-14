@@ -30,7 +30,7 @@
   const sure = r => r.rounds >= MIN_ROUNDS && (medals || trusted(r));
   // Medals have no error to judge by: a change past half a percent is shown as one, the best is always clear.
   const beats = (a, b) => (medals ? Math.abs(value(a) / value(b) - 1) > 0.005 : differs(a, b));
-  const levelName = s => (s === '' ? 'Not recorded' : `Skill ${s}`);
+  const levelName = s => (s === '' ? 'Not recorded' : `SL${s}`);
 
   const valued = $derived(combos.filter(r => value(r) !== null));
   /** The levels with a ranked combination, highest first (not recorded last). */

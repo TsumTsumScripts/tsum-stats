@@ -40,8 +40,8 @@ export function refiledInLevel(refiled, level) {
   const mine = (refiled ?? []).filter(r => (levels.recorded ? r.from : r.to) === String(level));
   if (!mine.length) return null;
   const n = mine.reduce((sum, r) => sum + r.rounds, 0);
-  const others = [...new Set(mine.map(r => (levels.recorded ? r.to : r.from)))].sort().join(', ');
+  const others = [...new Set(mine.map(r => (levels.recorded ? r.to : r.from)))].sort().map(l => `SL${l}`).join(', ');
   return levels.recorded
-    ? {rounds: n, text: `${n.toLocaleString()} would count as skill ${others}`, title: `The skill level correction counts ${n.toLocaleString()} of these rounds at skill ${others}: they are shown here as recorded`}
-    : {rounds: n, text: `${n.toLocaleString()} recorded as skill ${others}`, title: `${n.toLocaleString()} of these rounds were recorded as skill ${others} and are counted here: the skill level correction`};
+    ? {rounds: n, text: `${n.toLocaleString()} would count as ${others}`, title: `The skill level correction counts ${n.toLocaleString()} of these rounds at ${others}: they are shown here as recorded`}
+    : {rounds: n, text: `${n.toLocaleString()} recorded as ${others}`, title: `${n.toLocaleString()} of these rounds were recorded as ${others} and are counted here: the skill level correction`};
 }
