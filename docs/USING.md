@@ -240,6 +240,10 @@ without one is filed under the folder it was found in, else *Unknown device*.
 After a device is updated and exports again it appears under its real name;
 the old entry stays until its lists are deleted.
 
+**Renaming a device** in the app's settings shows here within about 15
+seconds while it is connected. Its rounds and lists from then on are filed
+under the new name; the ones already here keep the old one.
+
 ## The Stats page
 
 **Expected coins an hour leads.** It is what an hour of play earns you with

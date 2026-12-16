@@ -2,7 +2,9 @@ package stats
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
+	"net"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -514,5 +516,118 @@ func TestTopLevel(t *testing.T) {
 	d, _ = DescribeTsum(app.DB(), Filter{}, "mickey", 0, nil, &top)
 	if d.Top.Level != "" || d.Summary.Totals.Rounds != 11 || d.Every != nil {
 		t.Fatalf("none: %+v %+v", d.Top, d.Summary.Totals)
+	}
+}
+
+// A device renamed mid-connection is followed by the name on its lines, with
+// its round underway, and its next round is stored under the new name.
+func TestRenameFollowsLines(t *testing.T) {
+	app := testApp(t)
+	ev := NewEvents(app, "", nil, nil)
+	send := func(conn net.Conn, lines ...string) {
+		t.Helper()
+		for _, l := range lines {
+			if _, err := conn.Write([]byte(l + "\n")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	dial := func() (net.Conn, chan struct{}) {
+		here, there := net.Pipe()
+		done := make(chan struct{})
+		go func() { ev.consume(there); close(done) }()
+		t.Cleanup(func() { here.Close() })
+		return here, done
+	}
+	// A heartbeat with no name is read only once the line before is handled.
+	sync := `{"type":"heartbeat"}`
+	names := func() string {
+		var out []string
+		for _, d := range ev.Devices() {
+			out = append(out, fmt.Sprintf("%s:%d", d.Device, d.conns))
+		}
+		return strings.Join(out, " ")
+	}
+
+	a, aDone := dial()
+	b, bDone := dial()
+	hello := `{"type":"hello","device":"old","id":"1","script":"Tsum","active":true}`
+	send(a, hello, sync)
+	send(b, hello, sync)
+	send(a, `{"type":"event","device":"old","event":"run.started","data":{"version":"6.0"}}`,
+		`{"type":"event","device":"old","event":"round.start","data":{"id":"r1","myTsum":"Elsa","build":"INTL"}}`,
+		`{"type":"heartbeat","device":"new"}`, sync)
+	if got := names(); got != "new:1 old:1" {
+		t.Fatalf("one of two connections renamed: %s", got)
+	}
+	if d := ev.Devices()[0]; d.Round == nil {
+		t.Fatal("the device's own second connection cost it its round")
+	}
+	send(b, `{"type":"heartbeat","device":"new"}`, sync)
+	if got := names(); got != "new:2" {
+		t.Fatalf("both connections renamed: %s", got)
+	}
+	if d := ev.Devices()[0]; !d.Active || d.ScriptVersion != "6.0" || d.Round == nil || d.Round.ID != "r1" {
+		t.Fatalf("the rename lost the device's state: %+v", d)
+	}
+	send(a, `{"type":"event","at":"2026-12-16T10:00:00Z","device":"new","event":"round.end","data":{"id":"r1","score":5}}`, sync)
+	var row struct {
+		Device  string `db:"device"`
+		Tsum    string `db:"tsum"`
+		Version string `db:"script_version"`
+	}
+	if err := app.DB().NewQuery("SELECT device, tsum, script_version FROM ts_rounds WHERE round_id = 'r1'").One(&row); err != nil {
+		t.Fatal(err)
+	}
+	if row.Device != "new" || row.Tsum != "Elsa" || row.Version != "6.0" {
+		t.Fatalf("stored %+v", row)
+	}
+	a.Close()
+	b.Close()
+	<-aDone
+	<-bDone
+	if got := names(); got != "new:0" {
+		t.Fatalf("after hanging up: %s", got)
+	}
+}
+
+// Renames where two devices meet under one name.
+func TestRenameSharedNames(t *testing.T) {
+	var got []Device
+	ev := NewEvents(nil, "", func(d []Device) { got = d }, nil)
+	hello := func(name, id string) {
+		ev.update(name, func(d *Device) { d.conns++; d.ids[id]++; d.Active = true })
+	}
+	start := func(name string) {
+		ev.handleEvent(name, wireLine{Event: "round.start", Data: []byte(`{"id":"r1"}`)})
+		ev.update(name, func(d *Device) { d.Round.arrived = d.Round.arrived.Add(-roundStartGrace) })
+	}
+
+	// Leaving a name another device is playing under: the round stays there.
+	for _, id := range []string{"idle", ""} {
+		ev.devices = map[string]*Device{}
+		hello("X", id)
+		hello("X", "")
+		start("X")
+		ev.rename("X", "Y", id)
+		if ev.devices["Y"].Round != nil || ev.devices["X"].Round == nil {
+			t.Fatalf("id %q: the round went with the wrong device", id)
+		}
+		if len(got) != 2 {
+			t.Fatalf("id %q: the rename announced %+v", id, got)
+		}
+	}
+
+	// Taking a name already online: the round still holds a restart back.
+	ev.devices = map[string]*Device{}
+	hello("A", "a")
+	hello("B", "b")
+	start("A")
+	ev.rename("A", "B", "a")
+	if why := ev.roundUnderway(); !strings.Contains(why, "played on B") {
+		t.Fatalf("the round was forgotten: %q", why)
+	}
+	if len(got) != 1 || got[0].conns != 2 {
+		t.Fatalf("announced %+v", got)
 	}
 }

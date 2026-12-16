@@ -23,6 +23,9 @@ type Device struct {
 	LastSeen      time.Time  `json:"lastSeen"`
 	Round         *LiveRound `json:"round,omitempty"`
 	conns         int
+	// ids counts conns by the host's own id, which a rename leaves alone and
+	// which tells two devices sharing this name apart ("" from older hosts).
+	ids map[string]int
 	// For Quiet: when this process first heard from the device, and whether a
 	// round event (or a stopped script) has said if it is in a round since.
 	firstSeen  time.Time
@@ -57,6 +60,7 @@ type wireLine struct {
 	Type    string          `json:"type"`
 	Token   string          `json:"token"`
 	Device  string          `json:"device"`
+	ID      string          `json:"id"` // on the hello only
 	At      string          `json:"at"`
 	Script  string          `json:"script"`
 	Active  bool            `json:"active"`
@@ -216,10 +220,10 @@ func (ev *Events) consume(conn net.Conn) {
 	}()
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
-	device := ""
+	device, id := "", ""
 	defer func() {
 		if device != "" {
-			ev.update(device, func(d *Device) { d.conns-- })
+			ev.update(device, func(d *Device) { d.conns--; d.ids[id]-- })
 		}
 	}()
 	for sc.Scan() {
@@ -234,12 +238,19 @@ func (ev *Events) consume(conn net.Conn) {
 					slog.String("type", line.Type), slog.String("device", line.Device))
 				return
 			}
-			device = line.Device
+			device, id = line.Device, line.ID
 			ev.update(device, func(d *Device) {
 				d.conns++
+				d.ids[id]++
 				d.Script, d.Active, d.Paused = line.Script, line.Active, line.Paused
 			})
 			continue
+		}
+		// Renamed in the app's settings: the connection stays up and only the
+		// lines say so. Hosts that put no name on a line keep the hello's.
+		if line.Device != "" && line.Device != device {
+			ev.rename(device, line.Device, id)
+			device = line.Device
 		}
 		ev.handle(device, line)
 	}
@@ -333,12 +344,63 @@ func (ev *Events) roundEnd(device string, line wireLine, data roundData) {
 	}
 }
 
+// rename moves one connection, of the device with this id, from its old name
+// to its new one and announces the result. What is known of the device goes
+// with it, a round underway included, unless another device still uses the old
+// name: the round may be that one's, and its round.end would never reach the
+// new name. The old name goes once no connection uses it (a device can have
+// two, Listen and Dial). Stored rounds keep the name they were played under.
+func (ev *Events) rename(from, to, id string) {
+	now := time.Now()
+	ev.mu.Lock()
+	old := ev.devices[from]
+	if old == nil {
+		ev.mu.Unlock()
+		return
+	}
+	old.conns--
+	old.ids[id]--
+	// Connections left under the old name that are not known to be this device's.
+	others := old.conns
+	if id != "" {
+		others -= old.ids[id]
+	}
+	moved := *old
+	moved.Device, moved.conns, moved.ids = to, 0, map[string]int{}
+	if others > 0 {
+		moved.Round, moved.roundKnown, moved.firstSeen = nil, false, now
+	} else if old.Round != nil {
+		round := *old.Round
+		moved.Round = &round
+	}
+	d := ev.devices[to]
+	if d == nil || d.conns <= 0 {
+		d = &moved
+		ev.devices[to] = d
+	} else if d.Round == nil && moved.Round != nil {
+		// The name is already online: it keeps its record, but the round
+		// coming in still has to hold a restart back.
+		d.Round, d.roundKnown = moved.Round, true
+	}
+	d.conns++
+	d.ids[id]++
+	d.LastSeen = now
+	if old.conns <= 0 {
+		delete(ev.devices, from)
+	}
+	snap := ev.snapshotLocked()
+	ev.mu.Unlock()
+	if ev.devicesChanged != nil {
+		ev.devicesChanged(snap)
+	}
+}
+
 // update applies fn to a device's record, creating it, and announces the result.
 func (ev *Events) update(device string, fn func(*Device)) {
 	ev.mu.Lock()
 	d := ev.devices[device]
 	if d == nil {
-		d = &Device{Device: device, firstSeen: time.Now()}
+		d = &Device{Device: device, firstSeen: time.Now(), ids: map[string]int{}}
 		ev.devices[device] = d
 	}
 	d.LastSeen = time.Now()
