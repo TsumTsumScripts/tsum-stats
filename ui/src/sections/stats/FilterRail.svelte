@@ -49,8 +49,8 @@
   let current = $state('');
 
   // The Tsums box adds each Tsum it matches to the picked ones.
-  function pickTsum(typed) {
-    const id = matchTsum(typed);
+  function pickTsum(typed, picked = undefined) {
+    const id = picked || matchTsum(typed);
     if (!id) return false;
     addTsum(id);
     return true;
@@ -309,7 +309,7 @@
       <div class="filters">
         <div class="field span-all" data-f="tsum">
           <label for="f-tsum" title="Pick one Tsum to focus on it, or several to compare them head to head">Tsums</label>
-          <TsumCombo id="f-tsum" options={played.map(t => ({value: nameOf(t.tsum), sub: `${fmt(t.rounds)} rounds`}))}
+          <TsumCombo id="f-tsum" options={played.map(t => ({value: nameOf(t.tsum), sub: `${fmt(t.rounds)} rounds`, id: t.tsum}))}
             onpick={pickTsum} placeholder="All Tsums · type to add" />
           {#if picked.length}
             <div class="picked">

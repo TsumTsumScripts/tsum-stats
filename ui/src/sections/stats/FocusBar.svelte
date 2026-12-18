@@ -9,9 +9,9 @@
   let {picked, played, canBack, nameOf, colorOf, addTsum, dropTsum, matchTsum, clear, pageLink = null} = $props();
 
   const options = $derived(played.filter(t => !picked.includes(t.tsum))
-    .map(t => ({value: nameOf(t.tsum), sub: `${fmt(t.rounds)} rounds`})));
-  function add(typed) {
-    const id = matchTsum(typed);
+    .map(t => ({value: nameOf(t.tsum), sub: `${fmt(t.rounds)} rounds`, id: t.tsum})));
+  function add(typed, picked = undefined) {
+    const id = picked || matchTsum(typed);
     if (!id) return false;
     addTsum(id);
     return true;

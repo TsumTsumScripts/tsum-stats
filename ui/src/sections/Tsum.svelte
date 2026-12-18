@@ -259,12 +259,12 @@
 
   // ---- The picker ----
 
-  const pickOptions = $derived(played.map(t => ({value: tsumName(catalog, t.tsum), sub: `${fmt(t.rounds)} rounds`})));
+  const pickOptions = $derived(played.map(t => ({value: tsumName(catalog, t.tsum), sub: `${fmt(t.rounds)} rounds`, id: t.tsum})));
   const playedRounds = $derived(new Map(played.map(t => [t.tsum, t.rounds])));
 
-  function pick(typed) {
+  function pick(typed, id = undefined) {
     const text = typed.trim().toLowerCase();
-    const hit = text && played.find(t => [tsumName(catalog, t.tsum, 'en'), tsumName(catalog, t.tsum, 'jp'), t.tsum]
+    const hit = id ? {tsum: id} : text && played.find(t => [tsumName(catalog, t.tsum, 'en'), tsumName(catalog, t.tsum, 'jp'), t.tsum]
       .some(n => n.toLowerCase() === text));
     if (!hit) return false;
     set({id: hit.tsum});
