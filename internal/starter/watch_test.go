@@ -441,6 +441,8 @@ type fakeEmu struct {
 	err     error
 	ctxErr  error  // ctx.Err() when Restart ran
 	host    string // "" is mumu
+	label   string
+	inst    *EmuInstance
 	ran     bool
 	stopped bool // its one instance is not running
 }
@@ -451,9 +453,17 @@ func (f *fakeEmu) Host() string {
 	}
 	return f.host
 }
-func (*fakeEmu) Label() string    { return "Fake Player" }
+func (f *fakeEmu) Label() string {
+	if f.label == "" {
+		return "Fake Player"
+	}
+	return f.label
+}
 func (f *fakeEmu) Find() Emulator { return f }
 func (f *fakeEmu) Instances(context.Context) ([]EmuInstance, error) {
+	if f.inst != nil {
+		return []EmuInstance{*f.inst}, nil
+	}
 	return []EmuInstance{{ID: "0", Name: "one", Port: 16384, Running: !f.stopped}}, nil
 }
 func (f *fakeEmu) Restart(ctx context.Context, _ EmuInstance, _ func(string)) error {

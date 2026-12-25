@@ -479,3 +479,44 @@ func TestLeaseFromTheFuture(t *testing.T) {
 		t.Fatal("a lease from the future (clock set back) is taken over")
 	}
 }
+
+// BlueStacks Air gets restart help like MuMu; BlueStacks 5 on Windows does not.
+func TestHelpBlueStacksAir(t *testing.T) {
+	const own = "127.0.0.1:5555"
+	s, fe, calls := helpStarter(t, helpReply(helpBoot1, true, 900, "995 slow"))
+	w := s.watch
+	fe.host, fe.label = "bluestacks", bsAirLabel
+	fe.inst = &EmuInstance{ID: "Tiramisu64", Name: "Tiramisu64", Port: 5555, Running: true}
+	t.Setenv("FAKE_BOOT_SERIAL", own)
+	got := scanNow(w)
+	help, ok := got[own]
+	if !ok || help.inst != "Tiramisu64" {
+		t.Fatalf("a running BlueStacks Air with GAP: %+v (%s) %v", got, w.helpWhy, w.helpNot)
+	}
+	w.check(context.Background(), own, "device", &help)
+	if !fe.ran {
+		t.Fatal("GAP's request did not restart it")
+	}
+	if b, _ := os.ReadFile(calls); !strings.Contains(string(b), "-s "+own+" shell sync") {
+		t.Fatalf("Android's files were not saved before closing it:\n%s", b)
+	}
+	if err := w.setHelpOff(own); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := w.cfg.Devices["bluestacks:Tiramisu64"]; !ok || c.On {
+		t.Fatalf("off is kept for the instance: %+v", w.cfg.Devices)
+	}
+	if got := scanNow(w); len(got) != 0 {
+		t.Fatalf("turned off: %+v", got)
+	}
+	if err := w.setAuto(own); err != nil || len(w.cfg.Devices) != 0 {
+		t.Fatalf("on again: %v %+v", err, w.cfg.Devices)
+	}
+	fe.label = "BlueStacks 5"
+	w.mu.Lock()
+	w.foundAt = time.Time{}
+	w.mu.Unlock()
+	if got := scanNow(w); len(got) != 0 {
+		t.Fatalf("BlueStacks 5: %+v", got)
+	}
+}

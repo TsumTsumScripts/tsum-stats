@@ -246,6 +246,83 @@ func parseBlueStacksConf(conf string) []EmuInstance {
 	return list
 }
 
+const bsAirLabel = "BlueStacks Air"
+
+// bsAirProc is one running BlueStacks Air player.
+type bsAirProc struct {
+	PID    int
+	Inst   string // "" when its command line names none (opened from the Finder)
+	Hidden bool
+}
+
+var bsAirProcRE = regexp.MustCompile(`^\s*(\d+)\s+/.*/Contents/MacOS/BlueStacks(\s+-.*)?$`)
+
+// parseBsAirProcs reads the players from `ps -axww -o pid=,command=`. The
+// multi-instance manager is another program and does not count.
+func parseBsAirProcs(ps string) []bsAirProc {
+	var list []bsAirProc
+	for _, line := range strings.Split(ps, "\n") {
+		if m := bsAirProcRE.FindStringSubmatch(strings.TrimRight(line, " ")); m != nil {
+			pid, _ := strconv.Atoi(m[1])
+			list = append(list, bsAirProc{PID: pid, Inst: bsInstanceOf(m[2]), Hidden: contains(strings.Fields(m[2]), "--hidden")})
+		}
+	}
+	return list
+}
+
+// parseListeners reads `lsof -nP -iTCP -sTCP:LISTEN -Fpn`: TCP port -> the
+// processes listening on it.
+func parseListeners(out string) map[int][]int {
+	ports := map[int][]int{}
+	pid := 0
+	for _, line := range strings.Split(out, "\n") {
+		if p, ok := strings.CutPrefix(line, "p"); ok {
+			pid, _ = strconv.Atoi(p)
+		} else if n, ok := strings.CutPrefix(line, "n"); ok {
+			if port, err := strconv.Atoi(n[strings.LastIndexByte(n, ':')+1:]); err == nil {
+				ports[port] = append(ports[port], pid)
+			}
+		}
+	}
+	return ports
+}
+
+// bsAirInstances marks the running instances and returns each one's processes.
+// A process naming no instance is the one whose port it listens on, or the only
+// one there is. A port another program listens on too (an Android Studio
+// emulator can take 127.0.0.1:5555) becomes 0: adb may reach that one there,
+// and its restart must not close BlueStacks.
+func bsAirInstances(list []EmuInstance, procs []bsAirProc, listeners map[int][]int) ([]EmuInstance, map[string][]bsAirProc) {
+	byInst := map[string][]bsAirProc{}
+	player := map[int]bool{}
+	for _, p := range procs {
+		player[p.PID] = true
+		if p.Inst == "" && len(list) == 1 {
+			p.Inst = list[0].ID
+		}
+		for _, in := range list {
+			for _, pid := range listeners[in.Port] {
+				if p.Inst == "" && pid == p.PID {
+					p.Inst = in.ID
+				}
+			}
+		}
+		if p.Inst != "" {
+			byInst[p.Inst] = append(byInst[p.Inst], p)
+		}
+	}
+	for i := range list {
+		list[i].Running = len(byInst[list[i].ID]) > 0
+		for _, pid := range listeners[list[i].Port] {
+			if !player[pid] {
+				list[i].Port = 0
+				break
+			}
+		}
+	}
+	return list, byInst
+}
+
 var bsInstanceRE = regexp.MustCompile(`--instance[ =]"?([A-Za-z0-9_.-]+)`)
 
 // bsInstanceOf is the instance an HD-Player.exe command line runs, "" when it names none.

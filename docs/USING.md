@@ -187,20 +187,21 @@ back until **Restart emulator now**. Each key is explained in the file's
 `help`. What it did goes to `watch.log` (rotated to `watch.1.log` at 1 MB). The card also has confirmed **Restart emulator now** and
 **Restart Android** buttons. Watch mode stops when this program does.
 
-#### Restart help (MuMu, on by default)
+#### Restart help (MuMu and BlueStacks Air, on by default)
 
-Without watch mode, a running MuMu Player 12 instance with GAP installed still
+Without watch mode, a running MuMu Player 12 or BlueStacks Air instance with GAP installed still
 gets restart help while this program runs: the companion's **Restart** works on
-it. Every 15 s it stamps the instance (through its own port, 16384 + 32i) so GAP
+it. Every 15 s it stamps the instance (through its own port, 16384 + 32i on MuMu, 5555 for the first BlueStacks) so GAP
 knows a restart can be served, takes GAP's restart request and restarts the
-instance with `MuMuManager.exe`, and starts GAP once the instance is back. That
+instance (with `MuMuManager.exe`, or by closing and reopening that BlueStacks
+player), and starts GAP once the instance is back. That
 is all: it never starts GAP after an ordinary boot, never restarts a frozen GAP,
 never recovers a lost or stuck device, never runs `adb reboot` and never opens
 an instance that is not running. Watch mode does those, per device.
 
 The card shows **Restart help (automatic)** with its status, and **Turn off
 restart help** for that emulator (kept in `watch.json` as `"on": false`, for its
-MuMu instance too, so it stays off whichever serial it shows up as); **Use
+emulator instance too, so it stays off whichever serial it shows up as); **Use
 restart help again** removes that. The watch mode switch only turns watch mode
 on and off: off brings restart help back. `"restartHelp": "off"` in `watch.json` turns
 it off everywhere, and a `watch.json` that does not parse leaves it off. Only
@@ -208,12 +209,17 @@ one starter on a computer runs it (a lease in the user's config folder,
 `gap-starter/restart-help.lease`); another says which one does. Each device's
 state (Stop, restart counts) is kept in `watch-state.json` beside it.
 
-To find them it runs `MuMuManager.exe info` once a minute and, while a MuMu
+A Mac has to be awake and logged in for this. When another program also listens
+on BlueStacks' adb port (an Android Studio emulator can take 5555), BlueStacks is
+not restarted from here until that one is closed.
+
+To find them it runs `MuMuManager.exe info` (on a Mac it reads `bluestacks.conf`
+and the running programs) once a minute and, while such an
 instance runs, `adb connect 127.0.0.1:<own port>` for each running instance and
 reads the boot id of every device on this computer (so an entry on `5555` counts
 for the instance it is), and whether GAP is installed (an instance without GAP
 is asked again after 10 minutes). So `adb devices` lists those own ports while
-this program runs. On a computer without a running MuMu it runs no adb at all.
+this program runs. On a computer without a running one it runs no adb at all.
 The page's switches take effect at once; a hand edit to `watch.json` within a
 minute.
 

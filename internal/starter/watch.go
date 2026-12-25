@@ -33,8 +33,8 @@ const (
 const watchConfigVersion = 3
 
 const watchHelp = "Watch mode keeps GAP running on the devices turned on under devices, while the starter runs. " +
-	"devices: on true = watch mode; false = restart help turned off for it; a device not listed gets restart help when it is a running MuMu instance with GAP. " +
-	"restartHelp: mumu = the companion's Restart restarts running MuMu instances from here, and GAP is started after it; off = not. " +
+	"devices: on true = watch mode; false = restart help turned off for it; a device not listed gets restart help when it is a running MuMu or BlueStacks Air instance with GAP. " +
+	"restartHelp: on = the companion's Restart restarts running MuMu and BlueStacks Air instances from here, and GAP is started after it; off = not. " +
 	"limits: startAfterBootSec = wait after Android starts before starting GAP; startsPerHour = most starts of a stopped GAP; " +
 	"aliveStaleSec = GAP not answering this long counts as frozen; forceStartsPerHour = most restarts of a frozen GAP (0 = never); " +
 	"adbDeadSec = adb unable to reach the device this long before recovering (adb connect, adb reboot, then the emulator); " +
@@ -44,7 +44,8 @@ const watchHelp = "Watch mode keeps GAP running on the devices turned on under d
 
 type watchConfig struct {
 	Devices map[string]watchDeviceConfig `json:"devices"`
-	// RestartHelp: "mumu" (default) serves the companion's Restart on running MuMu
+	// RestartHelp: "on" (default; "mumu" before BlueStacks Air had it) serves the
+	// companion's Restart on running MuMu and BlueStacks Air
 	// instances without watch mode (watchhelp.go); "off" does not.
 	RestartHelp string      `json:"restartHelp"`
 	Limits      WatchLimits `json:"limits"`
@@ -57,7 +58,7 @@ type watchDeviceConfig struct {
 }
 
 func defaultWatchConfig() watchConfig {
-	return watchConfig{Devices: map[string]watchDeviceConfig{}, RestartHelp: "mumu", Limits: defaultWatchLimits(), Help: watchHelp, Version: watchConfigVersion}
+	return watchConfig{Devices: map[string]watchDeviceConfig{}, RestartHelp: "on", Limits: defaultWatchLimits(), Help: watchHelp, Version: watchConfigVersion}
 }
 
 // watchEvent is one thing watch mode did, for the page and watch.log.
@@ -178,7 +179,7 @@ func (w *Watcher) load() {
 	cfg.Limits = cfg.Limits.clamped()
 	cfg.Help = watchHelp
 	if cfg.RestartHelp != "off" {
-		cfg.RestartHelp = "mumu"
+		cfg.RestartHelp = "on"
 	}
 	old := cfg.Version < watchConfigVersion
 	cfg.Version = watchConfigVersion
@@ -292,7 +293,7 @@ func (w *Watcher) setAuto(serial string) error {
 			}
 		}
 		for key := range w.cfg.Devices { // a serial that maps to it
-			if m := w.mappingLocked(key); m.Match != nil && m.Match.Host == "mumu" && m.Match.ID == inst {
+			if w.mappingLocked(key).helpInst() == inst {
 				drop(key)
 			}
 		}
@@ -304,10 +305,10 @@ func (w *Watcher) setAuto(serial string) error {
 	return nil
 }
 
-// instOfLocked is the MuMu instance a serial maps to, "" when none. Caller holds mu.
+// instOfLocked is the MuMu or BlueStacks Air instance a serial maps to, "" when none. Caller holds mu.
 func (w *Watcher) instOfLocked(serial string) string {
-	if m := w.mappingLocked(serial); m.Match != nil && m.Match.Host == "mumu" {
-		return m.Match.ID
+	if inst := w.mappingLocked(serial).helpInst(); inst != "" {
+		return inst
 	}
 	for own, h := range w.helped {
 		if own == serial || contains(h.twins, serial) {
@@ -318,7 +319,7 @@ func (w *Watcher) instOfLocked(serial string) string {
 		if contains(group, serial) {
 			for _, f := range w.found {
 				for _, in := range f.Inst {
-					if f.Host == "mumu" && ownSerial(in) == own {
+					if helpFamily(f.Host, f.Label) && ownSerial(in) == own {
 						return in.ID
 					}
 				}
@@ -331,7 +332,7 @@ func (w *Watcher) instOfLocked(serial string) string {
 func (w *Watcher) instPortLocked(inst string) int {
 	for _, f := range w.found {
 		for _, in := range f.Inst {
-			if f.Host == "mumu" && in.ID == inst {
+			if helpFamily(f.Host, f.Label) && in.ID == inst {
 				return in.Port
 			}
 		}
@@ -884,6 +885,14 @@ func (w *Watcher) restartEmulator(ctx context.Context, serial string, running bo
 	logf(fmt.Sprintf("restarting %s instance %s (%s, adb port %d) ...", m.Match.Label, in.ID, in.Name, in.Port))
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancel()
+	if m.Match.Label == bsAirLabel && in.Running {
+		// Closing it is like pulling the plug: Android loses what it has not
+		// written to disk yet, such as the request just taken and where GAP is to
+		// carry on. A hung Android does not answer, and is restarted all the same.
+		if _, err := w.s.run(ctx, 10*time.Second, "-s", serial, "shell", "sync"); err != nil {
+			logf("Android did not save its files first: " + err.Error())
+		}
+	}
 	err := e.Restart(ctx, in, logf)
 	w.mu.Lock()
 	w.foundAt = time.Time{} // its state changed
@@ -1101,6 +1110,6 @@ func (w *Watcher) helpViewLocked(dv *watchDeviceView) {
 			dv.HelpWhy = w.helpNot[ownSerial(EmuInstance{Port: port})]
 		}
 	default:
-		dv.HelpWhy = "It is not a running MuMu instance on this computer."
+		dv.HelpWhy = "It is not a running MuMu or BlueStacks Air instance on this computer."
 	}
 }

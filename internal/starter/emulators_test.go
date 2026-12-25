@@ -170,3 +170,35 @@ func TestMapSerial(t *testing.T) {
 		t.Errorf("no back ends on this OS: %q", m.Why)
 	}
 }
+
+func TestBlueStacksAir(t *testing.T) {
+	const app = "/Applications/BlueStacks.app/Contents/MacOS/BlueStacks"
+	procs := parseBsAirProcs("  580 /Applications/BlueStacks Air multi-instance manager.app/Contents/MacOS/BlueStacks Air multi-instance manager\n" +
+		"34642 " + app + " --instance Tiramisu64 --hidden\n" +
+		"  700 " + app + "\n" +
+		"  701 /bin/zsh -c grep " + app + " x\n")
+	if len(procs) != 2 || procs[0] != (bsAirProc{34642, "Tiramisu64", true}) || procs[1] != (bsAirProc{PID: 700}) {
+		t.Fatalf("procs: %+v", procs)
+	}
+	two := func() []EmuInstance {
+		return []EmuInstance{{ID: "Tiramisu64", Port: 5555}, {ID: "Tiramisu64_1", Port: 5565}}
+	}
+	ports := parseListeners("p34642\nf62\nn*:5555\np700\nf9\nn127.0.0.1:5565\nf10\nn[::1]:9000\n")
+	list, by := bsAirInstances(two(), procs, ports)
+	if !list[0].Running || !list[1].Running || list[0].Port != 5555 || by["Tiramisu64_1"][0].PID != 700 || len(by["Tiramisu64"]) != 1 {
+		t.Fatalf("two running, one named by its port: %+v %+v", list, by)
+	}
+	list, by = bsAirInstances(two(), procs[1:], nil)
+	if list[0].Running || list[1].Running || len(by) != 0 {
+		t.Fatalf("an unnamed player that could be either is neither: %+v", list)
+	}
+	list, _ = bsAirInstances(two()[:1], procs[1:], nil)
+	if !list[0].Running {
+		t.Fatal("an unnamed player is the only instance")
+	}
+	// An Android Studio emulator on 127.0.0.1:5555 beside BlueStacks' *:5555.
+	list, _ = bsAirInstances(two(), procs, map[int][]int{5555: {34642, 99}})
+	if list[0].Port != 0 || !list[0].Running {
+		t.Fatalf("a shared port is not trusted: %+v", list)
+	}
+}

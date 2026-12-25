@@ -1,8 +1,8 @@
 package starter
 
-// Restart help: what a running MuMu instance with GAP installed gets while the
+// Restart help: what a running MuMu or BlueStacks Air instance (helpFamily) with GAP installed gets while the
 // starter runs, without watch mode (decideHelp). It runs on the instance's own
-// port (127.0.0.1:16384 + 32i), which maps to the instance directly; a second
+// port (MuMu: 127.0.0.1:16384 + 32i), which maps to the instance directly; a second
 // port (5555, emulator-5554, ...) of the same boot only shares its locks.
 // watch.json "restartHelp": "off" turns it off; an explicit device entry wins.
 
@@ -29,13 +29,34 @@ const (
 
 // helped is one device restart help runs on.
 type helped struct {
-	inst  string    // MuMu instance index
+	inst  string    // MuMu instance index, or BlueStacks instance name
 	twins []string  // its other serials in the same boot: their locks are taken too
 	until time.Time // kept this long after it stops qualifying, while a restart is under way
 }
 
-// instKey is the watch.json key that follows a MuMu instance across its serials.
-func instKey(id string) string { return "mumu:" + id }
+// helpFamily: the emulators restart help covers, those whose restart is proven.
+// BlueStacks 5 on Windows shares BlueStacks Air's host name but is not one yet.
+func helpFamily(host, label string) bool { return host == "mumu" || label == bsAirLabel }
+
+func (m hostMapping) helpInst() string {
+	if m.Match == nil || !helpFamily(m.Match.Host, m.Match.Label) {
+		return ""
+	}
+	return m.Match.ID
+}
+
+// instKey is the watch.json key that follows an instance across its serials.
+// MuMu's ids are numbers and BlueStacks' are names, so the id tells which.
+func instKey(id string) string {
+	if _, err := strconv.Atoi(id); err == nil {
+		return "mumu:" + id
+	}
+	return "bluestacks:" + id
+}
+
+func isInstKey(key string) bool {
+	return strings.HasPrefix(key, "mumu:") || strings.HasPrefix(key, "bluestacks:")
+}
 
 // helpOn: restart help is on in watch.json, and watch.json parsed. Caller holds mu.
 func (w *Watcher) helpOnLocked() bool {
@@ -79,7 +100,7 @@ func (w *Watcher) helpScan(ctx context.Context) map[string]helped {
 	return set
 }
 
-// helpFind lists the running MuMu instances with GAP installed that no entry
+// helpFind lists the running instances with GAP installed that no entry
 // turns off or puts under watch mode. It reads the boot id of every local serial,
 // so an entry on any of an instance's serials (5555, emulator-5554, 16384) counts.
 func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
@@ -88,14 +109,14 @@ func (w *Watcher) helpFind(ctx context.Context) (map[string]helped, string) {
 	var insts []EmuInstance
 	for _, f := range w.found {
 		for _, in := range f.Inst {
-			if f.Host == "mumu" && in.Running {
+			if helpFamily(f.Host, f.Label) && in.Running && in.Port != 0 {
 				insts = append(insts, in)
 			}
 		}
 	}
 	w.mu.Unlock()
 	if len(insts) == 0 {
-		return map[string]helped{}, "No MuMu instance is running."
+		return map[string]helped{}, "No MuMu or BlueStacks Air instance is running."
 	}
 	if !w.lease() {
 		return map[string]helped{}, "Restart help runs in another starter on this computer: " + w.leaseOwner() + "."
@@ -226,11 +247,11 @@ func (w *Watcher) excludedLocked(own, inst, boot string) (off, watched bool) {
 		}
 	}
 	for serial, c := range w.cfg.Devices {
-		if strings.HasPrefix(serial, "mumu:") {
+		if isInstKey(serial) {
 			continue
 		}
 		mapped := false
-		if m := w.mappingLocked(serial); m.Match != nil && m.Match.Host == "mumu" && m.Match.ID == inst {
+		if w.mappingLocked(serial).helpInst() == inst {
 			mapped = true
 		}
 		if d := w.devs[serial]; d != nil && boot != "" && d.state.BootID == boot {
@@ -264,7 +285,7 @@ func (w *Watcher) helpOfLocked(serial string) (string, bool) {
 				return own, true
 			}
 		}
-		if m := w.mappingLocked(serial); m.Match != nil && m.Match.Host == "mumu" && m.Match.ID == h.inst {
+		if w.mappingLocked(serial).helpInst() == h.inst {
 			return own, true
 		}
 	}

@@ -419,7 +419,7 @@ function renderWatch() {
   $('#watch-on').checked = v.on;
   $('#watch-on-label').textContent = v.on ? 'On' : 'Off';
   $('#watch-summary').textContent = v.on ? 'on for this device' : v.help === 'on' ? 'restart help' : 'off';
-  // Restart help: what a running MuMu emulator gets without watch mode.
+  // Restart help: what a running MuMu or BlueStacks Air emulator gets without watch mode.
   const help = !v.on && (v.help || v.helpWhy);
   $('#watch-help-row').hidden = !help;
   $('#watch-help').textContent = v.help === 'on' ? `Restart help (automatic): ${v.helpStatus || 'Checking …'}`
