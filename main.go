@@ -77,6 +77,7 @@ func main() {
 	var starterDir string
 	var st *starter.Starter
 	var open bool
+	noBrowser := os.Getenv("GAP_STARTER_NO_BROWSER") != "" // started at login
 	flags.StringVar(&starterDir, "starter", "",
 		"also serve the service starter for this starter bundle folder at /starter/ (Start-Linux.sh and Start-Windows.cmd pass it)")
 	flags.BoolVar(&open, "open", false, "open the site in the browser once it is up")
@@ -100,8 +101,10 @@ func main() {
 			if !starterRunning(base) {
 				return fmt.Errorf("Tsum Tsum Stats is already running at %s without the starter; stop it (Ctrl+C in its window) and run this again", base)
 			}
-			fmt.Println("The starter is already running; opening it:", home)
-			openBrowser(home)
+			fmt.Println("The starter is already running:", home)
+			if !noBrowser {
+				openBrowser(home)
+			}
 			os.Exit(0)
 		}
 		var err error
@@ -119,7 +122,7 @@ func main() {
 			cfg.DeviceStorage = st.Storage()
 		}
 		cfg.Starter = st
-		if open {
+		if open && !noBrowser {
 			go openWhenUp(base, home)
 		}
 		fmt.Println("Starter:", home, "  Stats:", base+"/")

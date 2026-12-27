@@ -310,8 +310,13 @@
         </details>
 
         <details class="patch card fold" id="autostart" hidden>
-          <summary><h3>Start with Windows</h3><span class="small" id="autostart-summary">off</span></summary>
-          <p class="small">Runs this starter, minimized, each time you sign in to Windows, so watch mode and the
+          <summary><h3 id="autostart-title">Start with Windows</h3><span class="small" id="autostart-summary">off</span></summary>
+          <p class="small" id="autostart-mac" hidden>Runs this starter in the background each time you log in to this Mac, so
+            watch mode, restart help and the stats site are up without opening it by hand. The browser stays shut; this
+            page is at <code>http://127.0.0.1:8090/starter/</code> as usual. The Mac must stay awake for it to work. If the
+            starter is in Downloads, Documents or on the Desktop, macOS may ask to allow it at the next login. It is one
+            file: <code id="autostart-path-mac"></code>.</p>
+          <p class="small" id="autostart-win">Runs this starter, minimized, each time you sign in to Windows, so watch mode and the
             stats site are up without opening it by hand. The browser stays shut; this page is at
             <code>http://127.0.0.1:8090/starter/</code> as usual. It is one file in your Startup folder:
             <code id="autostart-path"></code>.</p>

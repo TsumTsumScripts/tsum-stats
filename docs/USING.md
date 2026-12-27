@@ -84,6 +84,12 @@ Starter.cmd` in the user's Startup folder, which runs the bundle's
 browser tab). **Turn off** deletes it. The bundle's `-Autostart on|off` writes
 the same file.
 
+On a Mac the card is **Start at login**. It writes a LaunchAgent,
+`~/Library/LaunchAgents/app.gap.tsum-starter.plist`, that runs the bundle's
+`Start-Linux.sh` in the background at the next login; its output goes to the
+bundle's `autostart.log`. **Turn off** deletes the file and leaves a running
+starter alone.
+
 The starter keeps this program and its own scripts current by itself. Each
 launch runs `tsum-stats update` first, and while it runs it looks for newer
 versions every hour and puts them in with no button pressed:

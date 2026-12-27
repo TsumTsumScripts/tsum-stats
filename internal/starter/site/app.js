@@ -716,9 +716,13 @@ function renderAutostart(a) {
   $('#autostart').hidden = !a?.supported;
   if (!a?.supported) return;
   $('#autostart-summary').textContent = a.on ? 'on' : 'off';
-  $('#autostart-path').textContent = a.path;
+  $('#autostart-title').textContent = a.mac ? 'Start at login' : 'Start with Windows';
+  $('#autostart-mac').hidden = !a.mac;
+  $('#autostart-win').hidden = a.mac;
+  $('#autostart-path').textContent = $('#autostart-path-mac').textContent = a.path;
+  $('#autostart-on').textContent = a.mac ? 'Start at login' : 'Start at sign-in';
   $('#autostart-other').hidden = !a.other;
-  $('#autostart-other').textContent = a.other ? `Set for another copy of the starter: ${a.other}. Start at sign-in moves it to this one.` : '';
+  $('#autostart-other').textContent = a.other ? `Set for another copy of the starter: ${a.other}. ${a.mac ? 'Start at login' : 'Start at sign-in'} moves it to this one.` : '';
   $('#autostart-on').hidden = a.on;
   $('#autostart-off').hidden = !a.on && !a.other;
 }
