@@ -211,7 +211,7 @@
         <h3>Get them into Tsum Tsum Stats</h3>
         <div class="addr-box pull-box">
           <div class="addr"><b>Import from devices</b><button type="button" class="btn" disabled={refreshing} onclick={loadPullDevices}>Refresh</button></div>
-          <span class="sub">Copies every <code>stats_*.csv</code> and <code>tsum_list_*.csv</code> off the ticked devices into this program's own <code>collected</code> folder, then imports them. This also happens by itself for every connected device, normally every 30 minutes, so press Import when you do not want to wait.</span>
+          <span class="sub">Copies every <code>stats_*.csv</code> and <code>tsum_list_*.csv</code> off the ticked devices into this program's own <code>collected</code> folder, then imports them. Once you have imported from a device, this happens by itself while it is connected, normally every 30 minutes.</span>
           <div class="pull-list">
             {#if pull.loading}
               <span class="sub">Looking for devices…</span>

@@ -27,7 +27,7 @@ type Config struct {
 	EventsToken   string
 	ImportDirs    []string
 	ScanInterval  time.Duration
-	PullInterval  time.Duration // how often every device adb can see is imported from; 0 turns it off
+	PullInterval  time.Duration // how often devices imported from before are imported again; 0 turns it off
 	WebDir        string        // files here override the embedded site's
 	ADB           string        // adb for importing from devices; "" looks for one
 	DeviceStorage string        // the app's storage root on the device

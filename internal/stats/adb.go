@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/pocketbase/dbx"
 )
 
 // DefaultDeviceStorage is where the app keeps a script's files on the device;
@@ -179,8 +181,8 @@ func (p *Puller) connectEmulators(ctx context.Context) {
 // time for the page to come up and for adb to be found. A var so tests can shorten it.
 var autoPullDelay = time.Minute
 
-// Run imports from every device adb can see, shortly after the start and then
-// every interval, until stop is closed. An interval of 0 or less turns it off.
+// Run imports from the devices imported from before, shortly after the start and
+// then every interval, until stop is closed. An interval of 0 or less turns it off.
 func (p *Puller) Run(interval time.Duration, stop <-chan struct{}) {
 	if interval <= 0 {
 		return
@@ -207,13 +209,27 @@ func (p *Puller) Run(interval time.Duration, stop <-chan struct{}) {
 	}
 }
 
-// pullAll is one automatic import: every ready device, copying only files that
-// changed. Nobody is waiting on it, so what fails is logged and tried again
+// importedFrom says whether a file pulled off serial was ever imported, or off
+// any device for "". The first import of a device is the player's to press, so
+// a test emulator or someone else's phone is not taken in unasked.
+func (p *Puller) importedFrom(serial string) bool {
+	dir := p.dest
+	if serial != "" {
+		dir = filepath.Join(dir, safeName(serial))
+	}
+	var n int
+	err := p.importer.app.DB().NewQuery("SELECT COUNT(*) FROM ts_imports WHERE instr(path, {:d}) = 1").
+		Bind(dbx.Params{"d": filepath.Clean(dir) + string(filepath.Separator)}).Row(&n)
+	return err == nil && n > 0
+}
+
+// pullAll is one automatic import: every ready device imported from before,
+// copying only files that changed. Nobody is waiting on it, so what fails is logged and tried again
 // next time. The lock is taken per device, so a press of Import from devices
 // waits for no longer than one device takes.
 func (p *Puller) pullAll(ctx context.Context) {
-	if p.ADB() == "" {
-		return // not found, or still downloading
+	if p.ADB() == "" || !p.importedFrom("") {
+		return // no adb (yet), or no device to look for: leave adb alone
 	}
 	logger := p.importer.app.Logger()
 	devices, err := p.Devices(ctx)
@@ -225,7 +241,7 @@ func (p *Puller) pullAll(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if d.State != "device" {
+		if d.State != "device" || !p.importedFrom(d.Serial) {
 			continue
 		}
 		if !p.busy.TryLock() {
@@ -236,7 +252,7 @@ func (p *Puller) pullAll(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		// A device with no stats files is an ordinary phone, not a failure.
+		// Its stats files may have been deleted since: not a failure.
 		if len(r.Result.Errors) > 0 || (r.Error != "" && r.Found > 0) {
 			logger.Warn("Automatic import", "serial", d.Serial, "error", r.Error, "files", r.Result.Errors)
 		}

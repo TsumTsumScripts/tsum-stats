@@ -111,7 +111,14 @@ func TestAutomaticImport(t *testing.T) {
 		return strings.Count(string(b), "\n")
 	}
 
+	// Nothing was ever imported from a device: not one is even asked.
 	p.pullAll(context.Background())
+	if _, err := os.Stat(csv + ".asked"); len(imported) != 0 || !os.IsNotExist(err) {
+		t.Fatal("a device never imported from should be left alone")
+	}
+	if _, err := p.Pull(context.Background(), []string{"emu-1"}); err != nil {
+		t.Fatal(err)
+	}
 	if len(imported) != 1 || (<-imported).Lists != 1 || pulls() != 1 {
 		t.Fatalf("first import: %d pulls", pulls())
 	}
@@ -119,8 +126,8 @@ func TestAutomaticImport(t *testing.T) {
 	if len(imported) != 0 || pulls() != 1 {
 		t.Fatalf("an unchanged file should not be copied again: %d pulls", pulls())
 	}
-	if b, _ := os.ReadFile(csv + ".asked"); strings.Contains(string(b), "phone-2") || !strings.Contains(string(b), "phone-3") {
-		t.Fatalf("only ready devices should be asked for files: %q", b)
+	if b, _ := os.ReadFile(csv + ".asked"); strings.Contains(string(b), "phone") {
+		t.Fatalf("only the device imported from before should be asked for files: %q", b)
 	}
 	write(header+"1,tsum_mickey,Mickey,11,50,2,6,2026-01-01\n2,tsum_minnie,Minnie,1,50,1,6,2026-01-02\n", 1700000100)
 

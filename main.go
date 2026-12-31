@@ -65,7 +65,7 @@ func main() {
 		"scan this folder for stats_*.csv and tsum_list_*.csv (repeatable)")
 	flags.DurationVar(&cfg.ScanInterval, "scan-interval", 10*time.Second, "how often the import folders are rescanned")
 	flags.DurationVar(&cfg.PullInterval, "device-import-interval", 30*time.Minute,
-		"how often stats files are imported from every device adb can see (0 turns it off)")
+		"how often stats files are imported again from connected devices you have imported from before (0 turns it off)")
 	flags.StringVar(&cfg.ADB, "adb", "", "adb used to import stats files from devices (default: adb on PATH or in the Android SDK)")
 	flags.StringVar(&cfg.DeviceStorage, "device-storage", stats.DefaultDeviceStorage, "the automation app's storage folder on the device")
 	flags.StringVar(&cfg.WebDir, "web-dir", "",
