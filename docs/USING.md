@@ -226,7 +226,8 @@ instance runs, `adb connect 127.0.0.1:<own port>` for each running instance and
 reads the boot id of every device on this computer (so an entry on `5555` counts
 for the instance it is), and whether GAP is installed (an instance without GAP
 is asked again after 10 minutes). So `adb devices` lists those own ports while
-this program runs. On a computer without a running one it runs no adb at all.
+this program runs. On a computer without a running one, restart help runs no adb (the
+[automatic import](#getting-your-data-in) still does).
 The page's switches take effect at once; a hand edit to `watch.json` within a
 minute.
 

@@ -65,13 +65,15 @@ case "$3" in
   shell)
     case "$4" in
       *boot_id*) echo "boot-$2" ;;
-      *) [ "$2" = emu-1 ] || exit 0
+      *) echo "$2" >> "$FAKE_CSV.asked"; [ "$2" = emu-1 ] || exit 0
         case "$4" in
           *"stat -c"*) echo "$(wc -c < "$FAKE_CSV" | tr -d ' ') $(cat "$FAKE_CSV.mtime") $F" ;;
           *) echo "$F" ;;
         esac ;;
     esac ;;
-  pull) echo "$2" >> "$FAKE_CSV.pulls"; cp -p "$FAKE_CSV" "$6" ;;
+  pull) echo "$2" >> "$FAKE_CSV.pulls"
+    if [ -f "$FAKE_CSV.cut" ]; then head -c "$(cat "$FAKE_CSV.cut")" "$FAKE_CSV" > "$6"; exit 1; fi
+    cp -p "$FAKE_CSV" "$6" ;;
 esac
 `
 
@@ -117,6 +119,9 @@ func TestAutomaticImport(t *testing.T) {
 	if len(imported) != 0 || pulls() != 1 {
 		t.Fatalf("an unchanged file should not be copied again: %d pulls", pulls())
 	}
+	if b, _ := os.ReadFile(csv + ".asked"); strings.Contains(string(b), "phone-2") || !strings.Contains(string(b), "phone-3") {
+		t.Fatalf("only ready devices should be asked for files: %q", b)
+	}
 	write(header+"1,tsum_mickey,Mickey,11,50,2,6,2026-01-01\n2,tsum_minnie,Minnie,1,50,1,6,2026-01-02\n", 1700000100)
 
 	// The timer picks up the change, and stops when told to.
@@ -124,7 +129,7 @@ func TestAutomaticImport(t *testing.T) {
 	autoPullDelay = time.Millisecond
 	defer func() { autoPullDelay = old }()
 	stop, done := make(chan struct{}), make(chan struct{})
-	go func() { p.Run(time.Hour, stop); close(done) }()
+	go func() { p.Run(50*time.Millisecond, stop); close(done) }()
 	select {
 	case r := <-imported:
 		if r.Lists != 1 {
@@ -133,6 +138,13 @@ func TestAutomaticImport(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Fatal("the timer imported nothing")
 	}
+	// And again an interval later.
+	write(header+"1,tsum_mickey,Mickey,12,50,2,6,2026-01-01\n", 1700000200)
+	select {
+	case <-imported:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the timer ran only once")
+	}
 	close(stop)
 	select {
 	case <-done:
@@ -140,4 +152,83 @@ func TestAutomaticImport(t *testing.T) {
 		t.Fatal("Run should end when stop is closed")
 	}
 	p.Run(0, nil) // off: returns at once
+}
+
+// A copy cut short is not imported, and the good copy from before stays.
+func TestPullCutShort(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake adb is a shell script")
+	}
+	dir := t.TempDir()
+	adb, csv := filepath.Join(dir, "adb"), filepath.Join(dir, "src.csv")
+	list := "order,tsum,name,level,level_cap,skill,skill_max,acquired\n1,tsum_mickey,Mickey,10,50,1,6,2026-01-01\n"
+	for f, s := range map[string]string{adb: fakeAutoADB, csv: list, csv + ".mtime": "1", csv + ".cut": "70"} {
+		if err := os.WriteFile(f, []byte(s), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("FAKE_CSV", csv)
+	dest := filepath.Join(dir, "collected")
+	p := NewPuller(adb, "", dest, NewImporter(testApp(t), []string{dest}, nil))
+	to := filepath.Join(dest, "emu-1", "tsum", "tsum_record", "tsum_list_20260904-101500.csv")
+
+	for _, before := range []string{"", list} {
+		if before != "" {
+			if err := os.WriteFile(to, []byte(before), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		res, err := p.Pull(context.Background(), []string{"emu-1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := res[0]; r.Copied != 0 || r.Result.Files != 0 || len(r.Result.Errors) != 1 {
+			t.Fatalf("a cut copy should only be an error: %+v", r)
+		}
+		if b, _ := os.ReadFile(to); string(b) != before {
+			t.Fatalf("the copy from before should stay: %q", b)
+		}
+		if _, err := os.Stat(to + ".part"); !os.IsNotExist(err) {
+			t.Fatal("the cut copy should be removed")
+		}
+	}
+}
+
+// A press waits for the timer's import of a device instead of being refused.
+func TestPullWaitsForTheTimer(t *testing.T) {
+	p := NewPuller("unused", "", t.TempDir(), nil)
+	p.busy.Lock()
+	done := make(chan error, 1)
+	go func() { _, err := p.Pull(context.Background(), nil); done <- err }()
+	select {
+	case err := <-done:
+		t.Fatalf("Pull should wait, got %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	p.busy.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A list without a device column keeps its device when found in another folder.
+func TestListKeepsItsDevice(t *testing.T) {
+	dir := t.TempDir()
+	list := "order,tsum,name,level,level_cap,skill,skill_max,acquired\n1,tsum_mickey,Mickey,10,50,1,6,2026-01-01\n"
+	app := testApp(t)
+	im := NewImporter(app, []string{dir}, nil)
+	for _, folder := range []string{"first", "second"} {
+		f := filepath.Join(dir, folder, "tsum_list_20260904-101500.csv")
+		_ = os.MkdirAll(filepath.Dir(f), 0o755)
+		if err := os.WriteFile(f, []byte(list), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if res := im.ImportFiles([]string{f}); res.Lists != 1 {
+			t.Fatalf("%s: %+v", folder, res)
+		}
+	}
+	var device string
+	if err := app.DB().NewQuery("SELECT device FROM ts_tsum_lists").Row(&device); err != nil || device != "first" {
+		t.Fatalf("device %q, %v", device, err)
+	}
 }

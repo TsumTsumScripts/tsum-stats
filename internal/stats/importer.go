@@ -191,7 +191,14 @@ func (im *Importer) importData(name string, data []byte, fallbackDevice string, 
 			return err
 		}
 		if device == "" {
+			// A list already stored keeps its device: the same file is found again
+			// in another folder (a shared folder, then collected/<serial>).
 			device = fallbackDevice
+			var known string
+			if im.app.DB().NewQuery("SELECT device FROM ts_tsum_lists WHERE file = {:f} LIMIT 1").
+				Bind(dbx.Params{"f": name}).Row(&known) == nil && known != "" {
+				device = known
+			}
 		}
 		err = im.app.RunInTransaction(func(tx core.App) error {
 			return replaceTsumList(tx.DB(), name, build, device, m[1], rows)

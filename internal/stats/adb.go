@@ -37,7 +37,8 @@ type Puller struct {
 	storage  string
 	dest     string
 	importer *Importer
-	busy     sync.Mutex
+	manual   sync.Mutex // held by an import someone pressed for
+	busy     sync.Mutex // held while files are copied, pressed for or on the timer
 }
 
 // ADBDevice is one row of `adb devices -l`.
@@ -209,7 +210,7 @@ func (p *Puller) Run(interval time.Duration, stop <-chan struct{}) {
 // pullAll is one automatic import: every ready device, copying only files that
 // changed. Nobody is waiting on it, so what fails is logged and tried again
 // next time. The lock is taken per device, so a press of Import from devices
-// is refused for no longer than one device takes.
+// waits for no longer than one device takes.
 func (p *Puller) pullAll(ctx context.Context) {
 	if p.ADB() == "" {
 		return // not found, or still downloading
@@ -227,39 +228,42 @@ func (p *Puller) pullAll(ctx context.Context) {
 		if d.State != "device" {
 			continue
 		}
-		res, err := p.pull(ctx, []string{d.Serial}, true)
-		if err != nil {
-			logger.Info("Automatic import skipped", "serial", d.Serial, "error", err)
-			continue
+		if !p.busy.TryLock() {
+			return // someone pressed Import: the next run catches up
+		}
+		r := p.pullOne(ctx, d.Serial, true)
+		p.busy.Unlock()
+		if ctx.Err() != nil {
+			return
 		}
 		// A device with no stats files is an ordinary phone, not a failure.
-		if r := res[0]; len(r.Result.Errors) > 0 || (r.Error != "" && r.Found > 0) {
+		if len(r.Result.Errors) > 0 || (r.Error != "" && r.Found > 0) {
 			logger.Warn("Automatic import", "serial", d.Serial, "error", r.Error, "files", r.Result.Errors)
 		}
 	}
 }
 
-// Pull copies and imports each device's files, one device at a time.
+// Pull copies and imports each device's files, one device at a time. It waits
+// for the timer's import of a device, and is refused while another Pull runs.
 func (p *Puller) Pull(ctx context.Context, serials []string) ([]DevicePull, error) {
-	return p.pull(ctx, serials, false)
-}
-
-// pull is Pull; changedOnly skips copying a file the last pull already brought.
-func (p *Puller) pull(ctx context.Context, serials []string, changedOnly bool) ([]DevicePull, error) {
 	if p.ADB() == "" {
 		return nil, errors.New("adb was not found")
 	}
-	if !p.busy.TryLock() {
+	if !p.manual.TryLock() {
 		return nil, ErrPullBusy
 	}
+	defer p.manual.Unlock()
+	p.busy.Lock()
 	defer p.busy.Unlock()
 	results := make([]DevicePull, 0, len(serials))
 	for _, s := range serials {
-		results = append(results, p.pullOne(ctx, s, changedOnly))
+		results = append(results, p.pullOne(ctx, s, false))
 	}
 	return results, nil
 }
 
+// pullOne copies and imports one device's files; changedOnly skips copying a
+// file the last pull already brought.
 func (p *Puller) pullOne(ctx context.Context, serial string, changedOnly bool) DevicePull {
 	res := DevicePull{Serial: serial}
 	root, files, err := p.deviceFiles(ctx, serial)
@@ -295,11 +299,18 @@ func (p *Puller) pullOne(ctx context.Context, serial string, changedOnly bool) D
 		}
 		// -a keeps the device's mtime, so a file that has not changed is
 		// skipped by the import and by the folder scan.
-		if _, err := p.run(ctx, 60*time.Second, "-s", serial, "pull", "-a", remote, to); err != nil {
-			if _, statErr := os.Stat(to); statErr != nil {
-				res.Result.Errors = append(res.Result.Errors, fmt.Sprintf("%s: copy failed", rel))
-				continue
-			}
+		// It is copied under a name neither import reads and renamed once whole:
+		// a copy cut short (a timeout, the program stopping, an unplugged phone)
+		// would store its last round with wrong figures.
+		part := to + ".part"
+		_, err := p.run(ctx, 60*time.Second, "-s", serial, "pull", "-a", remote, part)
+		if err == nil {
+			err = os.Rename(part, to)
+		}
+		if err != nil {
+			_ = os.Remove(part)
+			res.Result.Errors = append(res.Result.Errors, fmt.Sprintf("%s: copy failed", rel))
+			continue
 		}
 		res.Copied++
 		local = append(local, to)

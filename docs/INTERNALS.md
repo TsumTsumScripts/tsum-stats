@@ -569,10 +569,11 @@ tooltips come back as data that `Legend.svelte` and `Tip.svelte` render.
 
 ```
 cd ui && npm install && npm run build   # once, and after changing the page
-cd .. && go run . serve --dir /tmp/tsum-stats-data --import-dir ~/some/tsum_record
+cd .. && go run . serve --dir /tmp/tsum-stats-data --import-dir ~/some/tsum_record --device-import-interval 0
 ```
 
-The flags are listed in [USING.md](USING.md#options).
+`--device-import-interval 0` keeps a test run from importing off every device
+adb can see, into that folder. The flags are listed in [USING.md](USING.md#options).
 
 `go test ./...` covers:
 
