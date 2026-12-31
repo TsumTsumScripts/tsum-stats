@@ -103,7 +103,7 @@ Cloudflare account only, never the GAP one (`global/README.md`,
 | `internal/stats/csv.go` | Reading `stats_*.csv` and `tsum_list_*.csv`: header-keyed cells, `T`/`F`, setting values |
 | `internal/stats/importer.go` | `Importer`: scanning the import folders, files already seen, the device name from the folder, dropped files |
 | `internal/stats/events.go` | `Events`: the TCP listener (and dialler) for the script's live events, live devices, a round end stored as a row |
-| `internal/stats/adb.go` | `Puller`: Import from devices over adb -- find adb, connect emulators, pull the device's files into the importer |
+| `internal/stats/adb.go` | `Puller`: Import from devices over adb -- find adb, connect emulators, pull the device's files into the importer; `Run`, the same on a timer for every device |
 | `internal/stats/adb_install.go` | Downloading platform-tools when no adb is found |
 | `internal/stats/queries.go` | `Filter` (`ParseFilter`, the WHERE), the play settings (`PlaySettings`, `playSettingSQL`), the rounds page and its sort columns, played Tsums, devices, skill types and play settings, the latest Tsum list |
 | `internal/stats/summary.go` | `Summarize`: everything above the tables (KPIs, per day / hour / Tsum / mix, spreads, the coin histogram); item sets and their cost (`itemBits`) |

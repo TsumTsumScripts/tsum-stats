@@ -60,6 +60,7 @@ Databases made by 0.6 and earlier are migrated on first start.
 | `--events-connect HOST:PORT` | none. Repeatable |
 | `--import-dir DIR` | none. Repeatable |
 | `--scan-interval` | `10s` |
+| `--device-import-interval` | `30m`: how often round stats and Tsum lists are imported from every device adb can see. `0` turns it off |
 | `--web-dir DIR` | none. Files here replace the built-in site's — see [Changing the site](#changing-the-site) |
 | `--companion-url URL` | `https://companion.gapapp.app`: GAP Companion's server, for keeping a private copy of your stats in your Companion account once you link this computer. A link belongs to one server, so a test server takes another `--dir`. `""` turns it off — see [Publishing to GAP Companion](#publishing-to-gap-companion) |
 | `--global-url URL` | `https://tsumstats.page`: the global stats site that contributing sends rounds to, and only once you join. A data folder contributes to one site, so a test site takes another `--dir`. `""` turns contributing off — see [Contributing to the global stats](#contributing-to-the-global-stats) |
@@ -238,6 +239,7 @@ minute.
 | `tsum_list_*.csv` | Found the same way. The script rewrites the file after every page, so a re-import replaces the list; the newest export per device and build is the one shown |
 | Dropped or picked files | Drag them onto the page, or use the file picker |
 | Help › Import from devices | Lists the devices adb can see, pulls both kinds of CSV from each, and imports them |
+| Automatic import from devices | The same import from every device adb can see, a minute after the program starts and then every 30 minutes (`--device-import-interval`). Only files that changed since the last copy are copied |
 
 **A live round and its CSV row are one row**, matched on the round's id, so
 recording live and importing the CSV later does not double-count. The import

@@ -127,7 +127,7 @@ has the focus.
 | Live rounds over TCP | `internal/stats/events.go` |
 | `stats_*.csv` and `tsum_list_*.csv` | `internal/stats/importer.go`, `csv.go` |
 | Dropped or picked files (`POST /api/stats/import`) | `server.go` |
-| Import from devices (adb) | `internal/stats/adb.go`, `adb_install.go` |
+| Import from devices (adb), pressed or on the timer (`Puller.Run`) | `internal/stats/adb.go`, `adb_install.go` |
 
 **A live round and its CSV row are one row.** They share the round's UUIDv7,
 which is the `id` on both the round events and the CSV row. An event inserts

@@ -27,13 +27,14 @@ type Config struct {
 	EventsToken   string
 	ImportDirs    []string
 	ScanInterval  time.Duration
-	WebDir        string      // files here override the embedded site's
-	ADB           string      // adb for importing from devices; "" looks for one
-	DeviceStorage string      // the app's storage root on the device
-	Version       string      // this build's, for WebDir's override.json
-	Starter       StarterHook // the service starter's page and routes; nil without --starter
-	GlobalURL     string      // the global stats site Contribute sends to; "" turns it off
-	CompanionURL  string      // GAP Companion's server, for publishing to the player's account; "" turns it off
+	PullInterval  time.Duration // how often every device adb can see is imported from; 0 turns it off
+	WebDir        string        // files here override the embedded site's
+	ADB           string        // adb for importing from devices; "" looks for one
+	DeviceStorage string        // the app's storage root on the device
+	Version       string        // this build's, for WebDir's override.json
+	Starter       StarterHook   // the service starter's page and routes; nil without --starter
+	GlobalURL     string        // the global stats site Contribute sends to; "" turns it off
+	CompanionURL  string        // GAP Companion's server, for publishing to the player's account; "" turns it off
 }
 
 // StarterHook mounts the service starter (internal/starter) beside the stats
@@ -123,6 +124,9 @@ func Register(app core.App, cfg *Config, embedded fs.FS) *Quiet {
 			close(stop)
 			return e.Next()
 		})
+
+		// After the starter has had its say on which adb.
+		go puller.Run(cfg.PullInterval, stop)
 
 		site, overlay, err := SiteFS(embedded, cfg.WebDir, cfg.Version)
 		if err != nil {

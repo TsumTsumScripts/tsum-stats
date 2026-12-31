@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 // A fake adb: `shell` lists two files (and noise), `pull -a REMOTE LOCAL`
@@ -48,4 +51,93 @@ func TestPullImportsDeviceFiles(t *testing.T) {
 	if res[0].Result.Unchanged != 1 || res[0].Result.Rounds != 0 {
 		t.Fatalf("second pull: %+v", res[0])
 	}
+}
+
+// A fake adb with one ready device, one unauthorized and one without stats.
+// The size and mtime `stat` reports are the source file's; pulls are logged.
+const fakeAutoADB = `#!/bin/sh
+F=/sdcard/Download/GeneralAutomationPlatform/tsum/tsum_record/tsum_list_20260904-101500.csv
+case "$1" in
+  devices) printf 'List of devices attached\nemu-1 device model:A\nphone-2 unauthorized\nphone-3 device model:B\n'; exit ;;
+  connect) exit ;;
+esac
+case "$3" in
+  shell)
+    case "$4" in
+      *boot_id*) echo "boot-$2" ;;
+      *) [ "$2" = emu-1 ] || exit 0
+        case "$4" in
+          *"stat -c"*) echo "$(wc -c < "$FAKE_CSV" | tr -d ' ') $(cat "$FAKE_CSV.mtime") $F" ;;
+          *) echo "$F" ;;
+        esac ;;
+    esac ;;
+  pull) echo "$2" >> "$FAKE_CSV.pulls"; cp -p "$FAKE_CSV" "$6" ;;
+esac
+`
+
+func TestAutomaticImport(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake adb is a shell script")
+	}
+	dir := t.TempDir()
+	adb := filepath.Join(dir, "adb")
+	csv := filepath.Join(dir, "src.csv")
+	write := func(text string, at int64) {
+		t.Helper()
+		for f, s := range map[string]string{csv: text, csv + ".mtime": strconv.FormatInt(at, 10)} {
+			if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Chtimes(csv, time.Unix(at, 0), time.Unix(at, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(adb, []byte(fakeAutoADB), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAKE_CSV", csv)
+	const header = "order,tsum,name,level,level_cap,skill,skill_max,acquired\n"
+	write(header+"1,tsum_mickey,Mickey,10,50,1,6,2026-01-01\n", 1700000000)
+
+	app := testApp(t)
+	dest := filepath.Join(dir, "collected")
+	imported := make(chan ImportResult, 10)
+	p := NewPuller(adb, "", dest, NewImporter(app, []string{dest}, func(r ImportResult) { imported <- r }))
+	pulls := func() int {
+		b, _ := os.ReadFile(csv + ".pulls")
+		return strings.Count(string(b), "\n")
+	}
+
+	p.pullAll(context.Background())
+	if len(imported) != 1 || (<-imported).Lists != 1 || pulls() != 1 {
+		t.Fatalf("first import: %d pulls", pulls())
+	}
+	p.pullAll(context.Background())
+	if len(imported) != 0 || pulls() != 1 {
+		t.Fatalf("an unchanged file should not be copied again: %d pulls", pulls())
+	}
+	write(header+"1,tsum_mickey,Mickey,11,50,2,6,2026-01-01\n2,tsum_minnie,Minnie,1,50,1,6,2026-01-02\n", 1700000100)
+
+	// The timer picks up the change, and stops when told to.
+	old := autoPullDelay
+	autoPullDelay = time.Millisecond
+	defer func() { autoPullDelay = old }()
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() { p.Run(time.Hour, stop); close(done) }()
+	select {
+	case r := <-imported:
+		if r.Lists != 1 {
+			t.Fatalf("changed list: %+v", r)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the timer imported nothing")
+	}
+	close(stop)
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("Run should end when stop is closed")
+	}
+	p.Run(0, nil) // off: returns at once
 }

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -173,8 +174,78 @@ func (p *Puller) connectEmulators(ctx context.Context) {
 	wg.Wait()
 }
 
+// autoPullDelay is how long after the start the first automatic import runs:
+// time for the page to come up and for adb to be found. A var so tests can shorten it.
+var autoPullDelay = time.Minute
+
+// Run imports from every device adb can see, shortly after the start and then
+// every interval, until stop is closed. An interval of 0 or less turns it off.
+func (p *Puller) Run(interval time.Duration, stop <-chan struct{}) {
+	if interval <= 0 {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	t := time.NewTimer(autoPullDelay)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		p.pullAll(ctx)
+		t.Reset(interval)
+	}
+}
+
+// pullAll is one automatic import: every ready device, copying only files that
+// changed. Nobody is waiting on it, so what fails is logged and tried again
+// next time. The lock is taken per device, so a press of Import from devices
+// is refused for no longer than one device takes.
+func (p *Puller) pullAll(ctx context.Context) {
+	if p.ADB() == "" {
+		return // not found, or still downloading
+	}
+	logger := p.importer.app.Logger()
+	devices, err := p.Devices(ctx)
+	if err != nil {
+		logger.Warn("Automatic import: listing devices", "error", err)
+		return
+	}
+	for _, d := range devices {
+		if ctx.Err() != nil {
+			return
+		}
+		if d.State != "device" {
+			continue
+		}
+		res, err := p.pull(ctx, []string{d.Serial}, true)
+		if err != nil {
+			logger.Info("Automatic import skipped", "serial", d.Serial, "error", err)
+			continue
+		}
+		// A device with no stats files is an ordinary phone, not a failure.
+		if r := res[0]; len(r.Result.Errors) > 0 || (r.Error != "" && r.Found > 0) {
+			logger.Warn("Automatic import", "serial", d.Serial, "error", r.Error, "files", r.Result.Errors)
+		}
+	}
+}
+
 // Pull copies and imports each device's files, one device at a time.
 func (p *Puller) Pull(ctx context.Context, serials []string) ([]DevicePull, error) {
+	return p.pull(ctx, serials, false)
+}
+
+// pull is Pull; changedOnly skips copying a file the last pull already brought.
+func (p *Puller) pull(ctx context.Context, serials []string, changedOnly bool) ([]DevicePull, error) {
 	if p.ADB() == "" {
 		return nil, errors.New("adb was not found")
 	}
@@ -184,12 +255,12 @@ func (p *Puller) Pull(ctx context.Context, serials []string) ([]DevicePull, erro
 	defer p.busy.Unlock()
 	results := make([]DevicePull, 0, len(serials))
 	for _, s := range serials {
-		results = append(results, p.pullOne(ctx, s))
+		results = append(results, p.pullOne(ctx, s, changedOnly))
 	}
 	return results, nil
 }
 
-func (p *Puller) pullOne(ctx context.Context, serial string) DevicePull {
+func (p *Puller) pullOne(ctx context.Context, serial string, changedOnly bool) DevicePull {
 	res := DevicePull{Serial: serial}
 	root, files, err := p.deviceFiles(ctx, serial)
 	if err != nil {
@@ -201,6 +272,10 @@ func (p *Puller) pullOne(ctx context.Context, serial string) DevicePull {
 		res.Error = fmt.Sprintf("no stats files under %s", p.storage)
 		return res
 	}
+	var stamps map[string]fileStamp
+	if changedOnly {
+		stamps = p.stamps(ctx, serial, root)
+	}
 	var local []string
 	for _, remote := range files {
 		rel := filepath.FromSlash(strings.TrimPrefix(remote, root+"/"))
@@ -211,6 +286,12 @@ func (p *Puller) pullOne(ctx context.Context, serial string) DevicePull {
 		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 			res.Result.Errors = append(res.Result.Errors, err.Error())
 			continue
+		}
+		if want, ok := stamps[remote]; ok {
+			if st, err := os.Stat(to); err == nil && want == (fileStamp{st.Size(), st.ModTime().Unix()}) {
+				local = append(local, to) // still imported, should an earlier import have failed
+				continue
+			}
 		}
 		// -a keeps the device's mtime, so a file that has not changed is
 		// skipped by the import and by the folder scan.
@@ -265,6 +346,29 @@ func (p *Puller) filesUnder(ctx context.Context, serial, root string) ([]string,
 		}
 	}
 	return files, nil
+}
+
+// fileStamp is a file's size and mtime in seconds, which `adb pull -a` keeps.
+type fileStamp struct{ size, mtime int64 }
+
+// stamps is the stamp of each stats file under root. A device whose tools
+// cannot say gives none, and its files are all copied.
+func (p *Puller) stamps(ctx context.Context, serial, root string) map[string]fileStamp {
+	out, _ := p.run(ctx, 30*time.Second, "-s", serial, "shell",
+		fmt.Sprintf("find '%s' -type f \\( -name 'stats_*.csv' -o -name 'tsum_list_*.csv' \\) -exec stat -c '%%s %%Y %%n' {} + 2>/dev/null", root))
+	stamps := map[string]fileStamp{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.SplitN(strings.TrimSpace(line), " ", 3)
+		if len(f) != 3 {
+			continue
+		}
+		size, err1 := strconv.ParseInt(f[0], 10, 64)
+		mtime, err2 := strconv.ParseInt(f[1], 10, 64)
+		if err1 == nil && err2 == nil {
+			stamps[f[2]] = fileStamp{size, mtime}
+		}
+	}
+	return stamps
 }
 
 // safeName makes a serial usable as a folder name: 127.0.0.1:16384 has a colon,
